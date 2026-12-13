@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
-    "db:migrate": "node scripts/migrate.js"
+    "db:migrate": "node scripts/migrate.js",
+    "seed:problems": "node scripts/seed-problems.js"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

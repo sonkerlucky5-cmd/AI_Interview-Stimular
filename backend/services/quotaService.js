@@ -12,6 +12,8 @@ const TIER_LIMITS = {
     maxMonthlyInterviews: 2,
     maxQuestionsPerSession: 3,
     maxMonthlyResumes: 3,
+    maxResumeBuilderDocs: 2,
+    maxMonthlyResumeImproves: 10,
     monthlyTokenQuota: 25000,
     voiceEnabled: false,
     pdfDownloadEnabled: false,
@@ -21,6 +23,8 @@ const TIER_LIMITS = {
     maxMonthlyInterviews: Infinity,
     maxQuestionsPerSession: 10,
     maxMonthlyResumes: Infinity,
+    maxResumeBuilderDocs: 25,
+    maxMonthlyResumeImproves: 200,
     monthlyTokenQuota: 500000,
     voiceEnabled: true,
     pdfDownloadEnabled: true,
@@ -30,6 +34,8 @@ const TIER_LIMITS = {
     maxMonthlyInterviews: Infinity,
     maxQuestionsPerSession: 20,
     maxMonthlyResumes: Infinity,
+    maxResumeBuilderDocs: Infinity,
+    maxMonthlyResumeImproves: 1000,
     monthlyTokenQuota: 2000000,
     voiceEnabled: true,
     pdfDownloadEnabled: true,
@@ -101,6 +107,46 @@ function assertResumeUploadQuota(userTier = TIERS.FREE, currentMonthlyUploads = 
   return true;
 }
 
+/**
+ * Validates whether the user can create another saved resume builder document.
+ * @param {string} userTier
+ * @param {number} currentDocCount
+ * @returns {boolean}
+ * @throws {ApiError}
+ */
+function assertResumeBuilderQuota(userTier = TIERS.FREE, currentDocCount = 0) {
+  const limits = getTierLimits(userTier);
+  if (currentDocCount >= limits.maxResumeBuilderDocs) {
+    throw new ApiError(
+      403,
+      `Resume Builder document limit reached. Free tier allows ${limits.maxResumeBuilderDocs} saved builder resumes.`,
+      "QUOTA_EXCEEDED",
+      { tier: userTier, currentUsage: currentDocCount, limit: limits.maxResumeBuilderDocs }
+    );
+  }
+  return true;
+}
+
+/**
+ * Validates whether the user can run another AI improve call this month.
+ * @param {string} userTier
+ * @param {number} currentMonthlyImproves
+ * @returns {boolean}
+ * @throws {ApiError}
+ */
+function assertResumeImproveQuota(userTier = TIERS.FREE, currentMonthlyImproves = 0) {
+  const limits = getTierLimits(userTier);
+  if (currentMonthlyImproves >= limits.maxMonthlyResumeImproves) {
+    throw new ApiError(
+      403,
+      `Monthly AI improve quota reached. Free tier allows ${limits.maxMonthlyResumeImproves} improve calls per month.`,
+      "QUOTA_EXCEEDED",
+      { tier: userTier, currentUsage: currentMonthlyImproves, limit: limits.maxMonthlyResumeImproves }
+    );
+  }
+  return true;
+}
+
 module.exports = {
   TIERS,
   TIER_LIMITS,
@@ -108,4 +154,6 @@ module.exports = {
   assertInterviewQuota,
   clampQuestionsPerTier,
   assertResumeUploadQuota,
+  assertResumeBuilderQuota,
+  assertResumeImproveQuota,
 };

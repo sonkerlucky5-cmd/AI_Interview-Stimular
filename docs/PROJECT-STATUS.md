@@ -27,7 +27,7 @@
 | **Phase 4** | History, Analytics & Reports | **COMPLETED** | Paginated history, metrics calculation & print-ready assessment reports verified |
 | **Phase 5** | Personalized Learning Roadmap | **COMPLETED** | Multi-stage curriculum, regeneration preserving completed items & progress verified |
 | **Phase 6** | Voice Interview (Speech) | **BROWSER-ONLY** | Browser WebSpeech dictation only; zero server-side audio models or recording storage |
-| **Phase 7** | DSA Coding Arena | **IMPLEMENTED; ACTIVATION BLOCKED** | DB-backed catalogue and Judge0 integration implemented behind execution and separate security-review flags; migration and live runner not activated |
+| **Phase 7** | DSA Coding Arena | **SEEDED LOCALLY (50 PROBLEMS); EXECUTION GATED** | Local `001_dsa_runner.sql` migration verified; 47 new stdin/stdout problems verified (`270/270` cases) and seeded alongside 3 existing rows (`50` total active); Judge0 execution remains disabled behind env flags |
 | **Phase 8** | UI Polish & Responsive Audit | **COMPLETED & AUDITED** | Design tokens, focus-visible rings, motion reduction & mobile breakpoints (375px, 768px, 1280px) audited |
 | **Phase 9** | SaaS Release Hardening & Quotas | **PARTIAL (QUOTAS ONLY)** | Local quota rules and question limits enforced; payments/billing not implemented |
 | **NEXA AI (Stages 1–5)** | Full-Stack Brand Overhaul & MCP Integration | **COMPLETED & AUDITED** | Geometric 3D 'N' brand logo, Dark/Light theme engine, 3D crystalline neural core, Interactive simulation terminal preview, cohesive auth/footer, and 10 MCP tools verified |
@@ -51,7 +51,7 @@
 | **Voice Mode** | **BROWSER-ONLY** | WebSpeech microphone toggle | No raw audio files sent or stored | **BROWSER-ONLY** (No server speech API or transcription model) |
 | **CSRF Protection** | **NOT IMPLEMENTED** | N/A | SameSite cookie + CORS origin check only; no CSRF tokens | **NOT IMPLEMENTED** |
 | **Payments & Billing** | **NOT IMPLEMENTED** | Pricing cards displayed on Home | No Stripe/Razorpay SDKs, webhooks, or payment routes exist | **NOT IMPLEMENTED** |
-| **DSA Code Execution** | DB-backed API (migration pending) | Monaco editor, starter templates | Sandbox execution disabled (`DSA_EXECUTION_ENABLED=false`) | **ACTIVATION BLOCKED** (Judge0 not contacted, DB migration unrun) |
+| **DSA Code Execution** | DB-backed API (50 problems in local PostgreSQL) | Topic filter, 20/page pagination, JS/Python editor | Sandbox execution disabled (`DSA_EXECUTION_ENABLED=false`); `test_cases`/`reference_solution` unexposed | **CATALOGUE SEEDED LOCALLY; EXECUTION GATED** (47 new + 3 existing = 50 local DB problems; Judge0 not contacted) |
 
 ---
 
@@ -60,6 +60,6 @@
 1. **Payments Not Implemented**: The pricing table on the landing page displays illustrative tiers. No Stripe, Razorpay, or billing integration exists in the backend or frontend.
 2. **CSRF Not Implemented**: Authentication relies on `SameSite=Lax` cookies and CORS origin whitelisting. CSRF anti-forgery tokens are not currently implemented.
 3. **Voice Interview Is Browser-Only**: Voice dictation uses the browser's native `window.webkitSpeechRecognition` / `window.SpeechRecognition` API. Zero server-side audio models, speech servers, or audio file storage exist.
-4. **Strictly No Candidate Code Execution in API Process**: DSA execution defaults off and requires explicit separate security review approval. Judge0 was not contacted; migration is pending.
+4. **Strictly No Candidate Code Execution in API Process**: 50 DSA problems (`3` from `001_dsa_runner.sql` + `47` seeded from `backend/data/problems/`) are active in the local PostgreSQL database, while Judge0 execution defaults off (`DSA_EXECUTION_ENABLED=false`, `DSA_SECURITY_REVIEW_APPROVED=false`) and was not contacted.
 5. **Read-Only Mode by Default**: No code edits, migrations, or package installs without Lucky's explicit advance approval.
 6. **No Automatic Git Pushes**: All changes remain local for review until a specific push is requested and approved.

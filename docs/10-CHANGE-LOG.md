@@ -1,5 +1,36 @@
 # 10 — Change Log
- 
+
+## [DSA Problem Bank Expansion — 50 Stdin/Stdout Problems] — 2026-12-13
+
+### Approved Scope
+- Approved by Lucky: expand the DSA Coding Arena problem bank to 50 stdin/stdout problems (47 new problems across 8 topic batches + 3 existing problems from `001_dsa_runner.sql`), add local verification and idempotent DB seeding scripts, update `frontend/src/pages/Dsa.jsx` with topic filtering and pagination, add non-DB seed tests, and seed the local PostgreSQL database only (no production DB access, no git push).
+
+### Added
+- `backend/data/problems/problems_01_arrays.json` through `problems_08_misc.json`: 47 new stdin/stdout problems (`javascript` and `python` starter code with `TODO`, 5–6 deterministic test cases each = 270 test cases, and Python `reference_solution` for local verification only).
+- `backend/scripts/verify-problems.js`: Validates batch JSON schema, size limits (`<= 16 KB`), starter code, and executes every `reference_solution` locally against Python (`python` / `py`).
+- `backend/scripts/seed-problems.js`: Validates all problem batches and inserts rows inside a single PostgreSQL transaction using `INSERT ... ON CONFLICT (slug) DO NOTHING` (omitting `reference_solution` and refusing production `NODE_ENV`).
+- `backend/tests/problems-seed.test.js`: Offline test suite validating all 8 JSON batch files, slug uniqueness, schema limits, and public query column safety.
+
+### Modified
+- `backend/package.json`: Added `"seed:problems": "node scripts/seed-problems.js"`.
+- `frontend/src/pages/Dsa.jsx`: Added topic filter dropdown, pagination (`20` problems per page), and updated header/modal text for the stdin/stdout runner.
+- `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`: Updated Phase 7 / DSA status and changelog.
+
+### Verification
+- **Local Migration Check:** Confirmed `backend/migrations/001_dsa_runner.sql` columns (`test_cases`, `time_limit_ms`, `memory_limit_kb`, `verdict`, `test_results`) and 3 starter rows (`two-sum`, `maximum-subarray`, `valid-parentheses`) were already present in local PostgreSQL (`localhost:5432/ai_interview_simulator`).
+- **Problem Verification (`node scripts/verify-problems.js`):** 47/47 new problems and 270/270 test cases passed via `python` (`Python 3.11.9`).
+- **Local DB Seed (`npm run seed:problems`):** First run inserted 47, skipped 0; second run inserted 0, skipped 47 (`50` active `coding_questions` rows verified in local DB).
+- **Test Suites:**
+  - `node tests/problems-seed.test.js` -> 4/4 passed.
+  - `node tests/dsa-runner.test.js` -> 10 passed, 0 failed.
+  - `node tests/phase7-dsa.test.js` -> 3 passed, 0 failed.
+  - `node tests/security-critical.test.js` -> 5 passed, 0 failed.
+  - `node mcp/test-mcp.js` -> exited 0 (`10` tools registered, health check succeeded).
+- **Frontend Production Build:** `npm run build` in `frontend/` succeeded in `6.73s`.
+- **GitHub Push:** **NOT PERFORMED.**
+
+---
+
 ## [NEXA AI Transformation — Stages 1–5] — 2026-10-25
  
 ### Approved Scope

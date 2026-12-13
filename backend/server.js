@@ -9,6 +9,7 @@ const rateLimit = require("./middleware/rateLimitMiddleware");
 const { errorHandler, notFound } = require("./middleware/errorMiddleware");
 const authRoutes = require("./routes/authRoutes");
 const resumeRoutes = require("./routes/resumeRoutes");
+const resumeBuilderRoutes = require("./routes/resumeBuilderRoutes");
 const jobDescriptionRoutes = require("./routes/jobDescriptionRoutes");
 const resumeMatchRoutes = require("./routes/resumeMatchRoutes");
 const interviewRoutes = require("./routes/interviewRoutes");
@@ -55,6 +56,7 @@ app.use(
   authRoutes
 );
 app.use("/api/resumes", resumeRoutes);
+app.use("/api/resume-builder", resumeBuilderRoutes);
 app.use("/api/job-descriptions", jobDescriptionRoutes);
 app.use("/api/resume-matches", resumeMatchRoutes);
 app.use("/api/interviews", interviewRoutes);

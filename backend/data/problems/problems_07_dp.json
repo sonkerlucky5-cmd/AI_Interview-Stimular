@@ -1,0 +1,268 @@
+[
+  {
+    "slug": "climbing-stairs",
+    "title": "Climbing Stairs",
+    "statement": "Read a single integer n from standard input representing the number of steps in a staircase. Each move climbs either 1 or 2 steps. Print the total number of distinct ways to reach step n.",
+    "difficulty": "Easy",
+    "topics": ["Dynamic Programming"],
+    "constraints": [
+      "1 <= n <= 45"
+    ],
+    "examples": [
+      {
+        "input": "3\n",
+        "output": "3\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst n = Number(fs.readFileSync(0, \"utf8\").trim());\n\nfunction climbStairs(steps) {\n  // TODO: return number of distinct ways to climb steps\n  return 0;\n}\n\nconsole.log(climbStairs(n));\n",
+      "python": "import sys\n\ndef climb_stairs(n):\n    # TODO: return number of distinct ways to climb n steps\n    return 0\n\nn = int(sys.stdin.read().strip())\nprint(climb_stairs(n))\n"
+    },
+    "test_cases": [
+      { "input": "1\n", "expected_output": "1\n" },
+      { "input": "2\n", "expected_output": "2\n" },
+      { "input": "3\n", "expected_output": "3\n" },
+      { "input": "5\n", "expected_output": "8\n" },
+      { "input": "10\n", "expected_output": "89\n" },
+      { "input": "45\n", "expected_output": "1836311903\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\nn = int(sys.stdin.read().strip())\na, b = 1, 1\nfor _ in range(n - 1):\n    a, b = b, a + b\nprint(b)\n"
+  },
+  {
+    "slug": "house-robber",
+    "title": "House Robber",
+    "statement": "Read n on the first line, followed by n space-separated non-negative integers representing stash amounts in houses along a street. You cannot take money from two adjacent houses. Print the maximum total amount you can collect.",
+    "difficulty": "Medium",
+    "topics": ["Dynamic Programming", "Arrays"],
+    "constraints": [
+      "1 <= n <= 10000",
+      "0 <= nums[i] <= 10000"
+    ],
+    "examples": [
+      {
+        "input": "4\n1 2 3 1\n",
+        "output": "4\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst nums = data.slice(1, n + 1);\n\nfunction rob(arr) {\n  // TODO: return maximum amount without taking adjacent elements\n  return 0;\n}\n\nconsole.log(rob(nums));\n",
+      "python": "import sys\n\ndef rob(nums):\n    # TODO: return maximum amount without taking adjacent elements\n    return 0\n\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\nnums = data[1:n + 1]\nprint(rob(nums))\n"
+    },
+    "test_cases": [
+      { "input": "4\n1 2 3 1\n", "expected_output": "4\n" },
+      { "input": "5\n2 7 9 3 1\n", "expected_output": "12\n" },
+      { "input": "1\n15\n", "expected_output": "15\n" },
+      { "input": "4\n0 0 0 0\n", "expected_output": "0\n" },
+      { "input": "4\n2 1 1 2\n", "expected_output": "4\n" },
+      { "input": "6\n5 10 5 1 10 5\n", "expected_output": "20\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\nnums = data[1:n + 1]\nprev2 = prev1 = 0\nfor x in nums:\n    prev2, prev1 = prev1, max(prev1, prev2 + x)\nprint(prev1)\n"
+  },
+  {
+    "slug": "coin-change",
+    "title": "Coin Change",
+    "statement": "Read integers n and amount on the first line, followed by n positive coin denominations on the second line. Assuming an unlimited supply of each coin, print the minimum number of coins required to make exactly amount, or -1 if impossible.",
+    "difficulty": "Medium",
+    "topics": ["Dynamic Programming", "BFS"],
+    "constraints": [
+      "1 <= n <= 20",
+      "0 <= amount <= 10000",
+      "1 <= coins[i] <= 100000"
+    ],
+    "examples": [
+      {
+        "input": "3 11\n1 2 5\n",
+        "output": "3\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0], amount = data[1];\nconst coins = data.slice(2, 2 + n);\n\nfunction coinChange(c, target) {\n  // TODO: return minimum coin count to sum to target, or -1\n  return -1;\n}\n\nconsole.log(coinChange(coins, amount));\n",
+      "python": "import sys\n\ndef coin_change(coins, amount):\n    # TODO: return minimum coin count to sum to amount, or -1\n    return -1\n\ndata = list(map(int, sys.stdin.read().split()))\nn, amount = data[0], data[1]\ncoins = data[2:2 + n]\nprint(coin_change(coins, amount))\n"
+    },
+    "test_cases": [
+      { "input": "3 11\n1 2 5\n", "expected_output": "3\n" },
+      { "input": "1 3\n2\n", "expected_output": "-1\n" },
+      { "input": "1 0\n1\n", "expected_output": "0\n" },
+      { "input": "3 6\n1 3 4\n", "expected_output": "2\n" },
+      { "input": "2 100\n3 7\n", "expected_output": "16\n" },
+      { "input": "2 5\n10 20\n", "expected_output": "-1\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, amount = data[0], data[1]\ncoins = data[2:2 + n]\nINF = amount + 1\ndp = [INF] * (amount + 1)\ndp[0] = 0\nfor a in range(1, amount + 1):\n    for c in coins:\n        if c <= a and dp[a - c] + 1 < dp[a]:\n            dp[a] = dp[a - c] + 1\nprint(dp[amount] if dp[amount] <= amount else -1)\n"
+  },
+  {
+    "slug": "longest-increasing-subsequence",
+    "title": "Longest Increasing Subsequence",
+    "statement": "Read n on the first line, followed by n space-separated integers on the second line. Print the length of the longest strictly increasing subsequence (elements preserve relative order without needing to be contiguous).",
+    "difficulty": "Medium",
+    "topics": ["Dynamic Programming", "Binary Search"],
+    "constraints": [
+      "1 <= n <= 2500",
+      "-10000 <= nums[i] <= 10000"
+    ],
+    "examples": [
+      {
+        "input": "8\n10 9 2 5 3 7 101 18\n",
+        "output": "4\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst nums = data.slice(1, n + 1);\n\nfunction lengthOfLIS(arr) {\n  // TODO: return length of longest strictly increasing subsequence\n  return 0;\n}\n\nconsole.log(lengthOfLIS(nums));\n",
+      "python": "import sys\n\ndef length_of_lis(nums):\n    # TODO: return length of longest strictly increasing subsequence\n    return 0\n\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\nnums = data[1:n + 1]\nprint(length_of_lis(nums))\n"
+    },
+    "test_cases": [
+      { "input": "8\n10 9 2 5 3 7 101 18\n", "expected_output": "4\n" },
+      { "input": "6\n0 1 0 3 2 3\n", "expected_output": "4\n" },
+      { "input": "7\n7 7 7 7 7 7 7\n", "expected_output": "1\n" },
+      { "input": "1\n-5\n", "expected_output": "1\n" },
+      { "input": "5\n5 4 3 2 1\n", "expected_output": "1\n" },
+      { "input": "6\n-10 -5 -8 -3 0 4\n", "expected_output": "5\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import bisect\nimport sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\nnums = data[1:n + 1]\ntails = []\nfor x in nums:\n    pos = bisect.bisect_left(tails, x)\n    if pos == len(tails):\n        tails.append(x)\n    else:\n        tails[pos] = x\nprint(len(tails))\n"
+  },
+  {
+    "slug": "longest-common-subsequence",
+    "title": "Longest Common Subsequence",
+    "statement": "Read two strings text1 and text2 on separate lines from standard input. Print the length of their longest common subsequence (0 if they share no common characters).",
+    "difficulty": "Medium",
+    "topics": ["Dynamic Programming", "Strings"],
+    "constraints": [
+      "0 <= length of text1, text2 <= 1000",
+      "Both strings consist of lowercase English letters"
+    ],
+    "examples": [
+      {
+        "input": "abcde\nace\n",
+        "output": "3\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst lines = fs.readFileSync(0, \"utf8\").split(/\\r?\\n/);\nconst text1 = lines[0] || \"\";\nconst text2 = lines[1] || \"\";\n\nfunction longestCommonSubsequence(a, b) {\n  // TODO: return length of longest common subsequence between a and b\n  return 0;\n}\n\nconsole.log(longestCommonSubsequence(text1, text2));\n",
+      "python": "import sys\n\ndef longest_common_subsequence(text1, text2):\n    # TODO: return length of longest common subsequence between text1 and text2\n    return 0\n\nlines = sys.stdin.read().splitlines()\ntext1 = lines[0] if len(lines) > 0 else \"\"\ntext2 = lines[1] if len(lines) > 1 else \"\"\nprint(longest_common_subsequence(text1, text2))\n"
+    },
+    "test_cases": [
+      { "input": "abcde\nace\n", "expected_output": "3\n" },
+      { "input": "abc\nabc\n", "expected_output": "3\n" },
+      { "input": "abc\ndef\n", "expected_output": "0\n" },
+      { "input": "\nabc\n", "expected_output": "0\n" },
+      { "input": "bl\nyby\n", "expected_output": "1\n" },
+      { "input": "aggtab\ngxtxayb\n", "expected_output": "4\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\nlines = sys.stdin.read().splitlines()\na = lines[0] if len(lines) > 0 else \"\"\nb = lines[1] if len(lines) > 1 else \"\"\nm, n = len(a), len(b)\ndp = [0] * (n + 1)\nfor i in range(1, m + 1):\n    prev = 0\n    for j in range(1, n + 1):\n        cur = dp[j]\n        if a[i - 1] == b[j - 1]:\n            dp[j] = prev + 1\n        else:\n            dp[j] = max(dp[j], dp[j - 1])\n        prev = cur\nprint(dp[n])\n"
+  },
+  {
+    "slug": "unique-paths",
+    "title": "Unique Paths",
+    "statement": "Read two integers m and n from standard input representing the dimensions of an m x n grid. Starting at top-left cell (0, 0), you may move only right or down each step. Print the total number of distinct paths to bottom-right cell (m - 1, n - 1).",
+    "difficulty": "Medium",
+    "topics": ["Dynamic Programming", "Math"],
+    "constraints": [
+      "1 <= m, n <= 100",
+      "The answer fits in a 64-bit integer for test inputs"
+    ],
+    "examples": [
+      {
+        "input": "3 7\n",
+        "output": "28\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst [m, n] = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\n\nfunction uniquePaths(rows, cols) {\n  // TODO: return number of unique paths from top-left to bottom-right\n  return 0;\n}\n\nconsole.log(uniquePaths(m, n));\n",
+      "python": "import sys\n\ndef unique_paths(m, n):\n    # TODO: return number of unique paths from top-left to bottom-right\n    return 0\n\nm, n = map(int, sys.stdin.read().split())\nprint(unique_paths(m, n))\n"
+    },
+    "test_cases": [
+      { "input": "3 7\n", "expected_output": "28\n" },
+      { "input": "3 2\n", "expected_output": "3\n" },
+      { "input": "1 1\n", "expected_output": "1\n" },
+      { "input": "1 10\n", "expected_output": "1\n" },
+      { "input": "7 3\n", "expected_output": "28\n" },
+      { "input": "10 10\n", "expected_output": "48620\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import math\nimport sys\nm, n = map(int, sys.stdin.read().split())\nprint(math.comb(m + n - 2, m - 1))\n"
+  },
+  {
+    "slug": "zero-one-knapsack",
+    "title": "0/1 Knapsack",
+    "statement": "Read integers n and capacity on the first line, n positive item weights on the second line, and n non-negative item values on the third line. Each item may be selected at most once. Print the maximum total value achievable without exceeding capacity.",
+    "difficulty": "Medium",
+    "topics": ["Dynamic Programming"],
+    "constraints": [
+      "1 <= n <= 500",
+      "0 <= capacity <= 10000",
+      "1 <= weight[i] <= 10000",
+      "0 <= value[i] <= 100000"
+    ],
+    "examples": [
+      {
+        "input": "3 4\n4 5 1\n1 2 3\n",
+        "output": "3\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0], capacity = data[1];\nconst weights = data.slice(2, 2 + n);\nconst values = data.slice(2 + n, 2 + 2 * n);\n\nfunction knapsack01(w, v, cap) {\n  // TODO: return maximum value achievable with total weight <= cap\n  return 0;\n}\n\nconsole.log(knapsack01(weights, values, capacity));\n",
+      "python": "import sys\n\ndef knapsack_01(weights, values, capacity):\n    # TODO: return maximum value achievable with total weight <= capacity\n    return 0\n\ndata = list(map(int, sys.stdin.read().split()))\nn, capacity = data[0], data[1]\nweights = data[2:2 + n]\nvalues = data[2 + n:2 + 2 * n]\nprint(knapsack_01(weights, values, capacity))\n"
+    },
+    "test_cases": [
+      { "input": "3 4\n4 5 1\n1 2 3\n", "expected_output": "3\n" },
+      { "input": "4 7\n1 3 4 5\n1 4 5 7\n", "expected_output": "9\n" },
+      { "input": "3 0\n1 2 3\n10 20 30\n", "expected_output": "0\n" },
+      { "input": "2 5\n6 7\n10 20\n", "expected_output": "0\n" },
+      { "input": "4 5\n2 2 2 2\n5 6 7 8\n", "expected_output": "15\n" },
+      { "input": "1 10\n10\n99\n", "expected_output": "99\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, cap = data[0], data[1]\nweights = data[2:2 + n]\nvalues = data[2 + n:2 + 2 * n]\ndp = [0] * (cap + 1)\nfor w, v in zip(weights, values):\n    for c in range(cap, w - 1, -1):\n        if dp[c - w] + v > dp[c]:\n            dp[c] = dp[c - w] + v\nprint(dp[cap])\n"
+  },
+  {
+    "slug": "edit-distance",
+    "title": "Edit Distance",
+    "statement": "Read two strings word1 and word2 on separate lines from standard input. In one operation you can insert, delete, or replace a single character in word1. Print the minimum number of operations needed to transform word1 into word2.",
+    "difficulty": "Medium",
+    "topics": ["Dynamic Programming", "Strings"],
+    "constraints": [
+      "0 <= length of word1, word2 <= 500",
+      "Both words consist of lowercase English letters"
+    ],
+    "examples": [
+      {
+        "input": "horse\nros\n",
+        "output": "3\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst lines = fs.readFileSync(0, \"utf8\").split(/\\r?\\n/);\nconst word1 = lines[0] || \"\";\nconst word2 = lines[1] || \"\";\n\nfunction minDistance(w1, w2) {\n  // TODO: return minimum edit distance between w1 and w2\n  return 0;\n}\n\nconsole.log(minDistance(word1, word2));\n",
+      "python": "import sys\n\ndef min_distance(word1, word2):\n    # TODO: return minimum edit distance between word1 and word2\n    return 0\n\nlines = sys.stdin.read().splitlines()\nword1 = lines[0] if len(lines) > 0 else \"\"\nword2 = lines[1] if len(lines) > 1 else \"\"\nprint(min_distance(word1, word2))\n"
+    },
+    "test_cases": [
+      { "input": "horse\nros\n", "expected_output": "3\n" },
+      { "input": "intention\nexecution\n", "expected_output": "5\n" },
+      { "input": "\n\n", "expected_output": "0\n" },
+      { "input": "\nabc\n", "expected_output": "3\n" },
+      { "input": "abc\n\n", "expected_output": "3\n" },
+      { "input": "kitten\nsitting\n", "expected_output": "3\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\nlines = sys.stdin.read().splitlines()\na = lines[0] if len(lines) > 0 else \"\"\nb = lines[1] if len(lines) > 1 else \"\"\nm, n = len(a), len(b)\ndp = list(range(n + 1))\nfor i in range(1, m + 1):\n    prev = dp[0]\n    dp[0] = i\n    for j in range(1, n + 1):\n        cur = dp[j]\n        if a[i - 1] == b[j - 1]:\n            dp[j] = prev\n        else:\n            dp[j] = 1 + min(prev, dp[j], dp[j - 1])\n        prev = cur\nprint(dp[n])\n"
+  }
+]
