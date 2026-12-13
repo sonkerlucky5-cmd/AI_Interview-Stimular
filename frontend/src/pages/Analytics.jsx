@@ -122,7 +122,7 @@ function Analytics() {
               )}
 
               {/* Dimension Scorecard Grid */}
-              <div className="glass-card" style={{ padding: "2rem", marginBottom: "2rem" }}>
+              <div className="glass-card glass-card--static" style={{ padding: "2rem", marginBottom: "2rem" }}>
                 <span className="eyebrow">Rubric Dimensions</span>
                 <h2 style={{ fontSize: "1.25rem", margin: "0.2rem 0 1.25rem" }}>
                   Engineering Competency Averages
@@ -151,7 +151,7 @@ function Analytics() {
                       <div
                         style={{
                           height: "7px",
-                          background: "rgba(120, 148, 210, 0.15)",
+                          background: "var(--ring-track, rgba(120, 148, 210, 0.15))",
                           borderRadius: "4px",
                           overflow: "hidden",
                         }}
@@ -173,9 +173,8 @@ function Analytics() {
 
               {/* Competencies: Top Strengths vs Practice Gaps */}
               <div
+                className="responsive-grid-2"
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
                   gap: "1.5rem",
                   marginBottom: "2rem",
                 }}

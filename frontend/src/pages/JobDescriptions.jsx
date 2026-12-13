@@ -145,13 +145,13 @@ function JobDescriptions() {
 
           {/* Form */}
           {showForm && (
-            <div className="glass-card" style={{ marginBottom: "2rem", padding: "1.75rem" }}>
+            <div className="glass-card glass-card--static" style={{ marginBottom: "2rem", padding: "1.75rem" }}>
               <h2 style={{ fontSize: "1.25rem", marginBottom: "1rem" }}>
                 {editingId ? "Edit Job Description" : "Add New Job Description"}
               </h2>
 
               <form onSubmit={handleSubmit}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
+                <div className="responsive-grid-2" style={{ gap: "1rem", marginBottom: "1rem" }}>
                   <div>
                     <label style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
                       Role / Job Title *

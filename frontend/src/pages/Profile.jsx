@@ -57,7 +57,7 @@ export default function Profile() {
         >
           Candidate Workspace
         </span>
-        <h1 style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)", fontWeight: 800, margin: "0.4rem 0", color: "#fff" }}>
+        <h1 style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)", fontWeight: 800, margin: "0.4rem 0", color: "var(--title)" }}>
           Candidate Profile & Settings
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", margin: 0 }}>
@@ -70,7 +70,7 @@ export default function Profile() {
         style={{
           padding: "2.5rem 2rem",
           borderRadius: "24px",
-          border: "1px solid rgba(255, 255, 255, 0.12)",
+          border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.12))",
         }}
       >
         <div
@@ -79,7 +79,7 @@ export default function Profile() {
             alignItems: "center",
             gap: "1.5rem",
             paddingBottom: "2rem",
-            borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+            borderBottom: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))",
             marginBottom: "2rem",
             flexWrap: "wrap",
           }}
@@ -102,7 +102,7 @@ export default function Profile() {
           </div>
 
           <div>
-            <h2 style={{ fontSize: "1.3rem", fontWeight: 800, color: "#fff", margin: 0 }}>
+            <h2 style={{ fontSize: "1.3rem", fontWeight: 800, color: "var(--title)", margin: 0 }}>
               {profile.name || "Candidate"}
             </h2>
             <span style={{ fontSize: "0.85rem", color: "var(--accent-mint)", fontWeight: 600 }}>
@@ -117,7 +117,7 @@ export default function Profile() {
         <form onSubmit={handleSave} style={{ display: "grid", gap: "1.5rem" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1.2rem" }}>
             <div>
-              <label htmlFor="profile-name" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "#fff", marginBottom: "0.4rem" }}>
+              <label htmlFor="profile-name" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                 Full Name
               </label>
               <input
@@ -130,9 +130,9 @@ export default function Profile() {
                   width: "100%",
                   padding: "0.85rem 1rem",
                   borderRadius: "12px",
-                  background: "rgba(255, 255, 255, 0.05)",
-                  border: "1px solid rgba(255, 255, 255, 0.12)",
-                  color: "#fff",
+                  background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
+                  border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.12))",
+                  color: "var(--text-primary)",
                   fontSize: "0.95rem",
                   outline: "none",
                 }}
@@ -140,7 +140,7 @@ export default function Profile() {
             </div>
 
             <div>
-              <label htmlFor="profile-email" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "#fff", marginBottom: "0.4rem" }}>
+              <label htmlFor="profile-email" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                 Email Address
               </label>
               <input
@@ -152,8 +152,8 @@ export default function Profile() {
                   width: "100%",
                   padding: "0.85rem 1rem",
                   borderRadius: "12px",
-                  background: "rgba(255, 255, 255, 0.03)",
-                  border: "1px solid rgba(255, 255, 255, 0.08)",
+                  background: "var(--surface-subtle, rgba(255, 255, 255, 0.03))",
+                  border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))",
                   color: "var(--text-muted)",
                   fontSize: "0.95rem",
                   outline: "none",
@@ -164,7 +164,7 @@ export default function Profile() {
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1.2rem" }}>
             <div>
-              <label htmlFor="profile-role" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "#fff", marginBottom: "0.4rem" }}>
+              <label htmlFor="profile-role" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                 Target Role Track
               </label>
               <input
@@ -177,9 +177,9 @@ export default function Profile() {
                   width: "100%",
                   padding: "0.85rem 1rem",
                   borderRadius: "12px",
-                  background: "rgba(255, 255, 255, 0.05)",
-                  border: "1px solid rgba(255, 255, 255, 0.12)",
-                  color: "#fff",
+                  background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
+                  border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.12))",
+                  color: "var(--text-primary)",
                   fontSize: "0.95rem",
                   outline: "none",
                 }}
@@ -187,7 +187,7 @@ export default function Profile() {
             </div>
 
             <div>
-              <label htmlFor="profile-experience" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "#fff", marginBottom: "0.4rem" }}>
+              <label htmlFor="profile-experience" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                 Years of Experience
               </label>
               <input
@@ -201,9 +201,9 @@ export default function Profile() {
                   width: "100%",
                   padding: "0.85rem 1rem",
                   borderRadius: "12px",
-                  background: "rgba(255, 255, 255, 0.05)",
-                  border: "1px solid rgba(255, 255, 255, 0.12)",
-                  color: "#fff",
+                  background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
+                  border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.12))",
+                  color: "var(--text-primary)",
                   fontSize: "0.95rem",
                   outline: "none",
                 }}
@@ -212,7 +212,7 @@ export default function Profile() {
           </div>
 
           <div>
-            <label htmlFor="profile-bio" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "#fff", marginBottom: "0.4rem" }}>
+            <label htmlFor="profile-bio" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
               Short Bio / Goals
             </label>
             <textarea
@@ -224,9 +224,9 @@ export default function Profile() {
                 width: "100%",
                 padding: "0.85rem 1rem",
                 borderRadius: "12px",
-                background: "rgba(255, 255, 255, 0.05)",
-                border: "1px solid rgba(255, 255, 255, 0.12)",
-                color: "#fff",
+                background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
+                border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.12))",
+                color: "var(--text-primary)",
                 fontSize: "0.95rem",
                 outline: "none",
                 resize: "vertical",
@@ -242,7 +242,7 @@ export default function Profile() {
               borderRadius: "9999px",
               background: "var(--accent-mint)",
               border: "none",
-              color: "#050907",
+              color: "var(--btn-primary-text, #050907)",
               fontWeight: 800,
               fontSize: "1rem",
               cursor: isSaving ? "wait" : "pointer",

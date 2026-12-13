@@ -84,7 +84,7 @@ function InterviewHistory() {
 
           {/* Filter Bar */}
           <div
-            className="glass-card"
+            className="glass-card glass-card--static"
             style={{
               padding: "1.25rem",
               marginBottom: "1.75rem",
@@ -108,7 +108,7 @@ function InterviewHistory() {
                   type="button"
                   style={{
                     background: statusFilter === tab.id ? "var(--accent-mint)" : "rgba(98, 245, 160, 0.08)",
-                    color: statusFilter === tab.id ? "#050907" : "var(--text)",
+                    color: statusFilter === tab.id ? "var(--btn-primary-text, #050907)" : "var(--text)",
                     border: statusFilter === tab.id ? "none" : "1px solid rgba(98, 245, 160, 0.18)",
                     padding: "0.4rem 0.95rem",
                     borderRadius: "9999px",
@@ -125,14 +125,14 @@ function InterviewHistory() {
             </div>
 
             {/* Role Search Form */}
-            <form onSubmit={handleSearchSubmit} style={{ display: "flex", gap: "0.5rem" }}>
+            <form onSubmit={handleSearchSubmit} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", flex: "1 1 220px", maxWidth: "340px" }}>
               <input
                 type="text"
                 className="form-input"
                 placeholder="Search by role..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                style={{ padding: "0.4rem 0.75rem", fontSize: "0.85rem", width: "200px" }}
+                style={{ padding: "0.4rem 0.75rem", fontSize: "0.85rem", flex: "1 1 150px", minWidth: 0 }}
               />
               <button type="submit" className="btn btn--outline" style={{ padding: "0.4rem 0.75rem", fontSize: "0.85rem" }}>
                 Search

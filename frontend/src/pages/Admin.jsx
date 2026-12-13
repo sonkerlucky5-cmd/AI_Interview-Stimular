@@ -32,7 +32,7 @@ export default function Admin() {
             Admin Control Center (Demo Guard)
           </span>
         </div>
-        <h1 style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)", fontWeight: 800, margin: "0.4rem 0", color: "#fff" }}>
+        <h1 style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)", fontWeight: 800, margin: "0.4rem 0", color: "var(--title)" }}>
           Platform Analytics & User Oversight
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", margin: 0 }}>
@@ -60,20 +60,20 @@ export default function Admin() {
         className="glass-panel responsive-table-wrapper"
         style={{
           borderRadius: "24px",
-          border: "1px solid rgba(255, 255, 255, 0.1)",
+          border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.1))",
           overflow: "hidden",
         }}
       >
         <div
           style={{
             padding: "1.5rem 1.75rem",
-            borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+            borderBottom: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
           }}
         >
-          <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "#fff", margin: 0 }}>
+          <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--title)", margin: 0 }}>
             Recent Candidates
           </h2>
           <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
@@ -83,7 +83,7 @@ export default function Admin() {
 
         <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
           <thead>
-            <tr style={{ background: "rgba(11, 17, 15, 0.95)", borderBottom: "1px solid rgba(150, 255, 195, 0.12)" }}>
+            <tr style={{ background: "var(--bg-surface, rgba(11, 17, 15, 0.95))", borderBottom: "1px solid rgba(150, 255, 195, 0.12)" }}>
               <th style={{ padding: "1.1rem 1.5rem", fontSize: "0.82rem", color: "var(--text-muted)", textTransform: "uppercase" }}>User Name</th>
               <th style={{ padding: "1.1rem 1.5rem", fontSize: "0.82rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Email</th>
               <th style={{ padding: "1.1rem 1.5rem", fontSize: "0.82rem", color: "var(--text-muted)", textTransform: "uppercase" }}>Role</th>
@@ -94,8 +94,8 @@ export default function Admin() {
           </thead>
           <tbody>
             {users.map((u) => (
-              <tr key={u.id} style={{ borderBottom: "1px solid rgba(255, 255, 255, 0.04)" }}>
-                <td style={{ padding: "1.1rem 1.5rem", fontWeight: 700, color: "#fff", fontSize: "0.95rem" }}>
+              <tr key={u.id} style={{ borderBottom: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.04))" }}>
+                <td style={{ padding: "1.1rem 1.5rem", fontWeight: 700, color: "var(--title)", fontSize: "0.95rem" }}>
                   {u.name}
                 </td>
                 <td style={{ padding: "1.1rem 1.5rem", color: "var(--text-muted)", fontSize: "0.88rem" }}>
@@ -116,14 +116,14 @@ export default function Admin() {
                     {u.role}
                   </span>
                 </td>
-                <td style={{ padding: "1.1rem 1.5rem", color: "#fff", fontWeight: 700 }}>
+                <td style={{ padding: "1.1rem 1.5rem", color: "var(--title)", fontWeight: 700 }}>
                   {u.interviews}
                 </td>
                 <td style={{ padding: "1.1rem 1.5rem" }}>
                   <span
                     style={{
                       fontSize: "0.82rem",
-                      color: u.status === "Active" ? "var(--accent-mint)" : "var(--warning)",
+                      color: u.status === "Active" ? "var(--accent-mint)" : "var(--accent-amber)",
                       fontWeight: 600,
                     }}
                   >

@@ -115,7 +115,7 @@ export default function Register() {
           REFERENCE PANEL 03: CENTERED REGISTER CARD
           ═════════════════════════════════════════════ */}
       <div
-        className="glass-card"
+        className="glass-card glass-card--static"
         style={{
           width: "100%",
           maxWidth: "480px",

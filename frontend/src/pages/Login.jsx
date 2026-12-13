@@ -76,7 +76,7 @@ function Login() {
           REFERENCE PANEL 02: CENTERED LOGIN CARD
           ═════════════════════════════════════════════ */}
       <div
-        className="glass-card"
+        className="glass-card glass-card--static"
         style={{
           width: "100%",
           maxWidth: "460px",

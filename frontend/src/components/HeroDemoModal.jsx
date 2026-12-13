@@ -9,21 +9,25 @@ function HeroDemoModal({ isOpen, onClose }) {
   const isLight = theme === "light";
 
   useEffect(() => {
-    if (!isOpen) {
-      setStep(0);
-      return;
-    }
+    if (!isOpen) return undefined;
 
+    const timer0 = setTimeout(() => setStep(0), 0);
     const timer1 = setTimeout(() => setStep(1), 1200);
     const timer2 = setTimeout(() => setStep(2), 3000);
     const timer3 = setTimeout(() => setStep(3), 4800);
 
     return () => {
+      clearTimeout(timer0);
       clearTimeout(timer1);
       clearTimeout(timer2);
       clearTimeout(timer3);
     };
   }, [isOpen]);
+
+  const handleClose = () => {
+    setStep(0);
+    onClose();
+  };
 
   if (!isOpen) return null;
 
@@ -42,7 +46,7 @@ function HeroDemoModal({ isOpen, onClose }) {
         zIndex: 2000,
         animation: "fadeIn 0.25s ease-out",
       }}
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="glass-card glass-card--static"
@@ -88,7 +92,7 @@ function HeroDemoModal({ isOpen, onClose }) {
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             style={{
               background: isLight ? "rgba(5, 150, 105, 0.06)" : "rgba(255, 255, 255, 0.05)",
               border: isLight ? "1px solid rgba(5, 150, 105, 0.2)" : "1px solid rgba(255, 255, 255, 0.1)",
@@ -264,7 +268,7 @@ function HeroDemoModal({ isOpen, onClose }) {
               <button
                 type="button"
                 className="btn btn--outline"
-                onClick={onClose}
+                onClick={handleClose}
                 style={{ fontSize: "0.85rem", padding: "0.5rem 1rem" }}
               >
                 Close Preview
@@ -272,7 +276,7 @@ function HeroDemoModal({ isOpen, onClose }) {
               <Link
                 to="/signup"
                 className="button button--primary pill-btn-primary"
-                onClick={onClose}
+                onClick={handleClose}
                 style={{
                   fontSize: "0.85rem",
                   padding: "0.55rem 1.4rem",

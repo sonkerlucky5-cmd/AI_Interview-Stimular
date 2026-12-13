@@ -27,7 +27,7 @@ export default function NotFound() {
         404
       </div>
 
-      <h1 style={{ fontSize: "2rem", fontWeight: 800, color: "#fff", marginBottom: "0.5rem" }}>
+      <h1 style={{ fontSize: "2rem", fontWeight: 800, color: "var(--title)", marginBottom: "0.5rem" }}>
         Lost in Holographic Space
       </h1>
 
