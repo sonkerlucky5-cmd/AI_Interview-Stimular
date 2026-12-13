@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Reveal from "./Reveal";
+import { useTheme } from "../context/ThemeContext";
 
 function TrackIcon({ id }) {
   if (id === "backend") {
@@ -139,6 +140,8 @@ function onWebSocketTick(tick) {
 
 export default function InterviewSimulationPreview() {
   const [activeTab, setActiveTab] = useState("backend");
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const current = SIMULATION_TRACKS.find((t) => t.id === activeTab) || SIMULATION_TRACKS[0];
 
   return (
@@ -206,8 +209,9 @@ export default function InterviewSimulationPreview() {
               gap: "0.5rem",
               padding: "0.4rem",
               borderRadius: "999px",
-              background: "rgba(10, 30, 26, 0.75)",
-              border: "1px solid rgba(0, 245, 184, 0.25)",
+              background: isLight ? "rgba(255, 255, 255, 0.9)" : "rgba(10, 30, 26, 0.75)",
+              border: isLight ? "1px solid rgba(5, 150, 105, 0.22)" : "1px solid rgba(0, 245, 184, 0.25)",
+              boxShadow: isLight ? "0 6px 20px rgba(11, 23, 19, 0.06)" : "none",
               backdropFilter: "blur(16px)",
               marginTop: "2rem",
               flexWrap: "wrap",
@@ -227,9 +231,21 @@ export default function InterviewSimulationPreview() {
                     gap: "0.5rem",
                     padding: "0.55rem 1.15rem",
                     borderRadius: "999px",
-                    border: active ? "1px solid #94FF00" : "1px solid transparent",
-                    background: active ? "rgba(148, 255, 0, 0.16)" : "transparent",
-                    color: active ? "#94FF00" : "var(--text-muted, #9CB5AD)",
+                    border: active
+                      ? isLight
+                        ? "1px solid #16A34A"
+                        : "1px solid #94FF00"
+                      : "1px solid transparent",
+                    background: active
+                      ? isLight
+                        ? "rgba(22, 163, 74, 0.12)"
+                        : "rgba(148, 255, 0, 0.16)"
+                      : "transparent",
+                    color: active
+                      ? isLight
+                        ? "#15803D"
+                        : "#94FF00"
+                      : "var(--text-muted, #9CB5AD)",
                     fontSize: "0.88rem",
                     fontWeight: 700,
                     cursor: "pointer",
@@ -325,7 +341,7 @@ export default function InterviewSimulationPreview() {
                   border: "1px solid rgba(255, 255, 255, 0.1)",
                   fontSize: "0.78rem",
                   fontFamily: "monospace",
-                  color: "var(--text-muted, #9CB5AD)",
+                  color: "#9CB5AD",
                 }}
               >
                 SESSION: {current.timer}
@@ -429,7 +445,7 @@ export default function InterviewSimulationPreview() {
                     margin: 0,
                     fontSize: "0.92rem",
                     lineHeight: 1.65,
-                    color: "var(--text-muted, #9CB5AD)",
+                    color: "#9CB5AD",
                     fontStyle: "italic",
                   }}
                 >
@@ -510,7 +526,7 @@ export default function InterviewSimulationPreview() {
                   {current.scores.map((score) => (
                     <div key={score.name}>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "0.35rem" }}>
-                        <span style={{ color: "var(--text-muted, #9CB5AD)" }}>{score.name}</span>
+                        <span style={{ color: "#9CB5AD" }}>{score.name}</span>
                         <span style={{ fontWeight: 800, color: score.color }}>{score.val}%</span>
                       </div>
                       <div

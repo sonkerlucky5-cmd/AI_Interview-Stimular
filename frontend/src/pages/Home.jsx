@@ -5,9 +5,12 @@ import InterviewSimulationPreview from "../components/InterviewSimulationPreview
 import Reveal from "../components/Reveal";
 import Footer from "../components/Footer";
 import { features, howItWorksSteps, pricingPlans, faqItems } from "../data/mockData";
+import { useTheme } from "../context/ThemeContext";
 
 export default function Home() {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
+  const { theme } = useTheme();
+  const isLight = theme === "light";
 
   const handleScrollTo = (selector) => {
     if (window.__lenis) {
@@ -89,7 +92,7 @@ export default function Home() {
                 fontSize: "clamp(2.2rem, 4vw, 3.4rem)",
                 fontWeight: 800,
                 lineHeight: 1.2,
-                color: "#FFFFFF",
+                color: isLight ? "#0B1713" : "#FFFFFF",
                 maxWidth: "880px",
                 margin: 0,
               }}
@@ -122,8 +125,10 @@ export default function Home() {
                 flexDirection: "column",
                 justifyContent: "space-between",
                 position: "relative",
-                background: "linear-gradient(145deg, rgba(16, 24, 22, 0.9) 0%, rgba(8, 14, 11, 0.95) 100%)",
-                border: "1px solid rgba(150, 255, 195, 0.18)",
+                background: isLight
+                  ? "linear-gradient(145deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 253, 244, 0.92) 100%)"
+                  : "linear-gradient(145deg, rgba(16, 24, 22, 0.9) 0%, rgba(8, 14, 11, 0.95) 100%)",
+                border: isLight ? "1px solid rgba(5, 150, 105, 0.22)" : "1px solid rgba(150, 255, 195, 0.18)",
               }}
             >
               <div>
@@ -147,7 +152,7 @@ export default function Home() {
                     fontSize: "clamp(3.5rem, 5.5vw, 5rem)",
                     fontWeight: 900,
                     lineHeight: 1,
-                    color: "#FFFFFF",
+                    color: isLight ? "#0B1713" : "#FFFFFF",
                     marginBottom: "0.5rem",
                   }}
                 >
@@ -163,12 +168,26 @@ export default function Home() {
 
                 {/* Sub-Metrics Row */}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem", marginBottom: "2rem" }}>
-                  <div style={{ padding: "1.2rem", borderRadius: "16px", background: "rgba(255, 255, 255, 0.03)", border: "1px solid rgba(150, 255, 195, 0.1)" }}>
-                    <div style={{ fontSize: "1.35rem", fontWeight: 800, color: "#94FF00" }}>Adaptive</div>
+                  <div
+                    style={{
+                      padding: "1.2rem",
+                      borderRadius: "16px",
+                      background: isLight ? "rgba(5, 150, 105, 0.05)" : "rgba(255, 255, 255, 0.03)",
+                      border: isLight ? "1px solid rgba(5, 150, 105, 0.16)" : "1px solid rgba(150, 255, 195, 0.1)",
+                    }}
+                  >
+                    <div style={{ fontSize: "1.35rem", fontWeight: 800, color: isLight ? "var(--accent-lime)" : "#94FF00" }}>Adaptive</div>
                     <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "0.2rem" }}>Dynamic Questioning</div>
                   </div>
-                  <div style={{ padding: "1.2rem", borderRadius: "16px", background: "rgba(255, 255, 255, 0.03)", border: "1px solid rgba(150, 255, 195, 0.1)" }}>
-                    <div style={{ fontSize: "1.35rem", fontWeight: 800, color: "#00F5B8" }}>Real-time</div>
+                  <div
+                    style={{
+                      padding: "1.2rem",
+                      borderRadius: "16px",
+                      background: isLight ? "rgba(5, 150, 105, 0.05)" : "rgba(255, 255, 255, 0.03)",
+                      border: isLight ? "1px solid rgba(5, 150, 105, 0.16)" : "1px solid rgba(150, 255, 195, 0.1)",
+                    }}
+                  >
+                    <div style={{ fontSize: "1.35rem", fontWeight: 800, color: isLight ? "var(--accent-mint)" : "#00F5B8" }}>Real-time</div>
                     <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "0.2rem" }}>Rubric Feedback</div>
                   </div>
                 </div>
@@ -203,7 +222,7 @@ export default function Home() {
                         {f.tag}
                       </span>
                     </div>
-                    <h3 style={{ fontSize: "1.2rem", color: "#FFFFFF", marginBottom: "0.6rem", fontWeight: 700 }}>
+                    <h3 style={{ fontSize: "1.2rem", color: isLight ? "#0B1713" : "#FFFFFF", marginBottom: "0.6rem", fontWeight: 700 }}>
                       {f.title}
                     </h3>
                     <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6, margin: 0 }}>
@@ -237,7 +256,7 @@ export default function Home() {
               style={{
                 fontSize: "clamp(2.2rem, 4vw, 3.2rem)",
                 fontWeight: 800,
-                color: "#FFFFFF",
+                color: isLight ? "#0B1713" : "#FFFFFF",
                 margin: 0,
               }}
             >
@@ -277,14 +296,14 @@ export default function Home() {
                       fontSize: "2.8rem",
                       fontWeight: 900,
                       color: "transparent",
-                      WebkitTextStroke: "1px rgba(98, 245, 160, 0.45)",
+                      WebkitTextStroke: isLight ? "1.25px rgba(5, 150, 105, 0.55)" : "1px rgba(98, 245, 160, 0.45)",
                       lineHeight: 1,
                       marginBottom: "1.2rem",
                     }}
                   >
                     {s.step}
                   </div>
-                  <h3 style={{ fontSize: "1.25rem", color: "#FFFFFF", marginBottom: "0.6rem", fontWeight: 700 }}>
+                  <h3 style={{ fontSize: "1.25rem", color: isLight ? "#0B1713" : "#FFFFFF", marginBottom: "0.6rem", fontWeight: 700 }}>
                     {s.title}
                   </h3>
                   <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", lineHeight: 1.65, margin: 0 }}>
@@ -309,7 +328,7 @@ export default function Home() {
             <span className="pill-tag" style={{ marginBottom: "1rem" }}>
               TRANSPARENT PLANS
             </span>
-            <h2 style={{ fontSize: "clamp(2.2rem, 4vw, 3.2rem)", fontWeight: 800, margin: 0, color: "#FFFFFF" }}>
+            <h2 style={{ fontSize: "clamp(2.2rem, 4vw, 3.2rem)", fontWeight: 800, margin: 0, color: isLight ? "#0B1713" : "#FFFFFF" }}>
               Pricing <span style={{ color: "var(--accent-mint)" }}>Plans</span> —{" "}
               <span className="italic-accent">for every stage of your growth</span>
             </h2>
@@ -339,9 +358,17 @@ export default function Home() {
                   justifyContent: "space-between",
                   height: "100%",
                   position: "relative",
-                  border: plan.popular ? "2px solid #62F5A0" : "1px solid rgba(150, 255, 195, 0.14)",
+                  border: plan.popular
+                    ? isLight
+                      ? "2px solid #059669"
+                      : "2px solid #62F5A0"
+                    : isLight
+                    ? "1px solid rgba(5, 150, 105, 0.18)"
+                    : "1px solid rgba(150, 255, 195, 0.14)",
                   boxShadow: plan.popular
-                    ? "0 20px 60px rgba(98, 245, 160, 0.18), var(--shadow-glass)"
+                    ? isLight
+                      ? "0 20px 50px rgba(5, 150, 105, 0.15), var(--shadow-glass)"
+                      : "0 20px 60px rgba(98, 245, 160, 0.18), var(--shadow-glass)"
                     : "var(--shadow-glass)",
                 }}
               >
@@ -354,7 +381,7 @@ export default function Home() {
                       transform: "translateX(-50%)",
                       padding: "0.3rem 1.1rem",
                       background: "var(--accent-mint)",
-                      color: "#050907",
+                      color: isLight ? "#FFFFFF" : "#050907",
                       fontSize: "0.75rem",
                       fontWeight: 800,
                       borderRadius: "999px",
@@ -367,14 +394,14 @@ export default function Home() {
                 )}
 
                 <div>
-                  <h3 style={{ fontSize: "1.45rem", color: "#FFFFFF", marginBottom: "0.5rem", fontWeight: 700 }}>
+                  <h3 style={{ fontSize: "1.45rem", color: isLight ? "#0B1713" : "#FFFFFF", marginBottom: "0.5rem", fontWeight: 700 }}>
                     {plan.name}
                   </h3>
                   <p style={{ color: "var(--text-muted)", fontSize: "0.88rem", marginBottom: "1.75rem", minHeight: "40px" }}>
                     {plan.description}
                   </p>
                   <div style={{ display: "flex", alignItems: "baseline", gap: "0.3rem", marginBottom: "2rem" }}>
-                    <span style={{ fontSize: "3rem", fontWeight: 900, color: "#FFFFFF", lineHeight: 1 }}>
+                    <span style={{ fontSize: "3rem", fontWeight: 900, color: isLight ? "#0B1713" : "#FFFFFF", lineHeight: 1 }}>
                       {plan.price}
                     </span>
                     <span style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>/{plan.period}</span>
@@ -415,16 +442,18 @@ export default function Home() {
               gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
               gap: "3rem",
               alignItems: "center",
-              background: "linear-gradient(145deg, rgba(10, 30, 26, 0.95) 0%, rgba(6, 18, 15, 0.98) 100%)",
-              border: "1px solid rgba(0, 245, 184, 0.25)",
-              boxShadow: "0 25px 80px rgba(0, 0, 0, 0.7), 0 0 40px rgba(0, 245, 184, 0.12)",
+              background: isLight
+                ? "linear-gradient(145deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 253, 244, 0.94) 100%)"
+                : "linear-gradient(145deg, rgba(10, 30, 26, 0.95) 0%, rgba(6, 18, 15, 0.98) 100%)",
+              border: isLight ? "1px solid rgba(5, 150, 105, 0.22)" : "1px solid rgba(0, 245, 184, 0.25)",
+              boxShadow: isLight ? "var(--shadow-xl)" : "0 25px 80px rgba(0, 0, 0, 0.7), 0 0 40px rgba(0, 245, 184, 0.12)",
             }}
           >
             <div>
               <span className="pill-tag" style={{ marginBottom: "1rem" }}>
                 EVALUATION FRAMEWORK
               </span>
-              <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)", fontWeight: 800, margin: "0 0 1rem", color: "#FFFFFF" }}>
+              <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)", fontWeight: 800, margin: "0 0 1rem", color: isLight ? "#0B1713" : "#FFFFFF" }}>
                 How Your Responses Are Evaluated —{" "}
                 <span className="italic-accent">Objective engineering criteria.</span>
               </h2>
@@ -442,8 +471,8 @@ export default function Home() {
               style={{
                 padding: "2.2rem",
                 borderRadius: "24px",
-                background: "rgba(3, 9, 7, 0.75)",
-                border: "1px solid rgba(0, 245, 184, 0.2)",
+                background: isLight ? "rgba(247, 250, 248, 0.9)" : "rgba(3, 9, 7, 0.75)",
+                border: isLight ? "1px solid rgba(5, 150, 105, 0.18)" : "1px solid rgba(0, 245, 184, 0.2)",
                 display: "grid",
                 gap: "1.1rem",
               }}
@@ -467,7 +496,7 @@ export default function Home() {
                     }}
                   />
                   <div>
-                    <strong style={{ color: "#FFFFFF", fontSize: "0.95rem", display: "block" }}>{dim.name}</strong>
+                    <strong style={{ color: isLight ? "#0B1713" : "#FFFFFF", fontSize: "0.95rem", display: "block" }}>{dim.name}</strong>
                     <span style={{ color: "var(--text-muted)", fontSize: "0.83rem", lineHeight: 1.5 }}>{dim.desc}</span>
                   </div>
                 </div>
@@ -484,7 +513,7 @@ export default function Home() {
             <span className="pill-tag" style={{ marginBottom: "1rem" }}>
               FREQUENTLY ASKED QUESTIONS
             </span>
-            <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)", fontWeight: 800, margin: 0, color: "#FFFFFF" }}>
+            <h2 style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)", fontWeight: 800, margin: 0, color: isLight ? "#0B1713" : "#FFFFFF" }}>
               Everything You Need to <span style={{ color: "var(--accent-mint)" }}>Know</span>
             </h2>
             <p style={{ maxWidth: "520px", margin: "0.8rem auto 0", color: "var(--text-muted)", fontSize: "1rem" }}>
@@ -502,8 +531,18 @@ export default function Home() {
                   className="glass-panel"
                   style={{
                     borderRadius: "18px",
-                    border: isOpen ? "1px solid var(--accent-mint)" : "1px solid rgba(0, 245, 184, 0.2)",
-                    background: isOpen ? "rgba(10, 30, 26, 0.85)" : "rgba(10, 30, 26, 0.55)",
+                    border: isOpen
+                      ? "1px solid var(--accent-mint)"
+                      : isLight
+                      ? "1px solid rgba(5, 150, 105, 0.18)"
+                      : "1px solid rgba(0, 245, 184, 0.2)",
+                    background: isLight
+                      ? isOpen
+                        ? "#FFFFFF"
+                        : "rgba(255, 255, 255, 0.85)"
+                      : isOpen
+                      ? "rgba(10, 30, 26, 0.85)"
+                      : "rgba(10, 30, 26, 0.55)",
                     transition: "all 0.25s ease",
                     overflow: "hidden",
                   }}
@@ -522,7 +561,7 @@ export default function Home() {
                       gap: "1rem",
                       cursor: "pointer",
                       textAlign: "left",
-                      color: isOpen ? "#FFFFFF" : "var(--text-main)",
+                      color: isLight ? "#0B1713" : isOpen ? "#FFFFFF" : "var(--text-main)",
                       fontSize: "1.05rem",
                       fontWeight: 700,
                     }}
@@ -561,12 +600,14 @@ export default function Home() {
               padding: "4.5rem 2rem",
               borderRadius: "32px",
               textAlign: "center",
-              background: "radial-gradient(ellipse at 50% 0%, rgba(148, 255, 0, 0.16), transparent 70%), rgba(10, 30, 26, 0.75)",
-              border: "1px solid rgba(148, 255, 0, 0.35)",
-              boxShadow: "0 20px 60px rgba(0, 0, 0, 0.6), 0 0 35px rgba(148, 255, 0, 0.15)",
+              background: isLight
+                ? "radial-gradient(ellipse at 50% 0%, rgba(22, 163, 74, 0.1), transparent 70%), rgba(255, 255, 255, 0.94)"
+                : "radial-gradient(ellipse at 50% 0%, rgba(148, 255, 0, 0.16), transparent 70%), rgba(10, 30, 26, 0.75)",
+              border: isLight ? "1px solid rgba(5, 150, 105, 0.25)" : "1px solid rgba(148, 255, 0, 0.35)",
+              boxShadow: isLight ? "var(--shadow-xl)" : "0 20px 60px rgba(0, 0, 0, 0.6), 0 0 35px rgba(148, 255, 0, 0.15)",
             }}
           >
-            <h2 style={{ fontSize: "clamp(2.2rem, 4vw, 3.4rem)", fontWeight: 800, margin: "0 0 1rem", color: "#FFFFFF", letterSpacing: "-0.02em" }}>
+            <h2 style={{ fontSize: "clamp(2.2rem, 4vw, 3.4rem)", fontWeight: 800, margin: "0 0 1rem", color: isLight ? "#0B1713" : "#FFFFFF", letterSpacing: "-0.02em" }}>
               Build confidence <span style={{ color: "var(--accent-lime, #94FF00)" }}>before the real interview.</span>
             </h2>
             <p style={{ maxWidth: "620px", margin: "0 auto 2.2rem", color: "var(--text-muted, #9CB5AD)", fontSize: "1.08rem", lineHeight: 1.65 }}>
@@ -582,7 +623,7 @@ export default function Home() {
                   fontSize: "1.05rem",
                   borderRadius: "9999px",
                   background: "var(--accent-mint, #00F5B8)",
-                  color: "#030907",
+                  color: isLight ? "#FFFFFF" : "#030907",
                   fontWeight: 800,
                   textDecoration: "none",
                   boxShadow: "0 10px 30px rgba(0, 245, 184, 0.4)",

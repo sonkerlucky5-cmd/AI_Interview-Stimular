@@ -1,0 +1,107 @@
+[
+  {
+    "slug": "daily-temperatures",
+    "title": "Daily Temperatures",
+    "statement": "Read an integer n on the first line, followed by n space-separated daily temperatures. For each day i, compute how many days you must wait until a strictly warmer temperature occurs (or 0 if no warmer day follows). Print the n resulting counts separated by spaces.",
+    "difficulty": "Medium",
+    "topics": ["Stack", "Monotonic Stack", "Arrays"],
+    "constraints": [
+      "1 <= n <= 100000",
+      "30 <= temperatures[i] <= 100"
+    ],
+    "examples": [
+      {
+        "input": "8\n73 74 75 71 69 72 76 73\n",
+        "output": "1 1 4 2 1 1 0 0\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst temps = data.slice(1, n + 1);\n\nfunction dailyTemperatures(t) {\n  // TODO: return array of wait days until a warmer temperature\n  return new Array(t.length).fill(0);\n}\n\nconsole.log(dailyTemperatures(temps).join(\" \"));\n",
+      "python": "import sys\n\ndef daily_temperatures(temps):\n    # TODO: return list of wait days until a warmer temperature\n    return [0] * len(temps)\n\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\ntemps = data[1:n + 1]\nprint(\" \".join(map(str, daily_temperatures(temps))))\n"
+    },
+    "test_cases": [
+      { "input": "8\n73 74 75 71 69 72 76 73\n", "expected_output": "1 1 4 2 1 1 0 0\n" },
+      { "input": "4\n30 40 50 60\n", "expected_output": "1 1 1 0\n" },
+      { "input": "4\n60 50 40 30\n", "expected_output": "0 0 0 0\n" },
+      { "input": "1\n55\n", "expected_output": "0\n" },
+      { "input": "4\n70 70 70 71\n", "expected_output": "3 2 1 0\n" },
+      { "input": "5\n70 65 70 65 75\n", "expected_output": "4 1 2 1 0\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\ntemps = data[1:n + 1]\nans = [0] * n\nstack = []\nfor i, temp in enumerate(temps):\n    while stack and temps[stack[-1]] < temp:\n        prev = stack.pop()\n        ans[prev] = i - prev\n    stack.append(i)\nprint(\" \".join(map(str, ans)))\n"
+  },
+  {
+    "slug": "evaluate-reverse-polish-notation",
+    "title": "Evaluate Reverse Polish Notation",
+    "statement": "Read an integer n on the first line, followed by n whitespace-separated tokens representing a valid arithmetic expression in Reverse Polish Notation (operators +, -, *, / and integer operands). Integer division truncates toward zero. Print the single integer value of the expression.",
+    "difficulty": "Medium",
+    "topics": ["Stack", "Math"],
+    "constraints": [
+      "1 <= n <= 10000",
+      "-200 <= operand <= 200",
+      "Division by zero never occurs and intermediate results fit in a 32-bit signed integer"
+    ],
+    "examples": [
+      {
+        "input": "5\n2 1 + 3 *\n",
+        "output": "9\n"
+      },
+      {
+        "input": "5\n4 13 5 / +\n",
+        "output": "6\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst tokens = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/);\nconst n = Number(tokens[0]);\nconst expr = tokens.slice(1, n + 1);\n\nfunction evalRPN(arr) {\n  // TODO: evaluate Reverse Polish Notation expression (truncate division toward 0)\n  return 0;\n}\n\nconst ans = evalRPN(expr);\nconsole.log(ans === 0 ? 0 : ans);\n",
+      "python": "import sys\n\ndef eval_rpn(tokens):\n    # TODO: evaluate Reverse Polish Notation expression (truncate division toward 0)\n    return 0\n\ndata = sys.stdin.read().split()\nn = int(data[0])\ntokens = data[1:n + 1]\nprint(eval_rpn(tokens))\n"
+    },
+    "test_cases": [
+      { "input": "5\n2 1 + 3 *\n", "expected_output": "9\n" },
+      { "input": "5\n4 13 5 / +\n", "expected_output": "6\n" },
+      { "input": "13\n10 6 9 3 + -11 * / * 17 + 5 +\n", "expected_output": "22\n" },
+      { "input": "1\n-42\n", "expected_output": "-42\n" },
+      { "input": "3\n-7 3 /\n", "expected_output": "-2\n" },
+      { "input": "3\n7 -3 /\n", "expected_output": "-2\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = sys.stdin.read().split()\nn = int(data[0])\ntokens = data[1:n + 1]\nstack = []\nfor tok in tokens:\n    if tok in {\"+\", \"-\", \"*\", \"/\"}:\n        b = stack.pop()\n        a = stack.pop()\n        if tok == \"+\":\n            stack.append(a + b)\n        elif tok == \"-\":\n            stack.append(a - b)\n        elif tok == \"*\":\n            stack.append(a * b)\n        else:\n            sign = -1 if (a < 0) ^ (b < 0) else 1\n            stack.append(sign * (abs(a) // abs(b)))\n    else:\n        stack.append(int(tok))\nprint(stack[0])\n"
+  },
+  {
+    "slug": "next-greater-element",
+    "title": "Next Greater Element",
+    "statement": "Read integers n1 and n2 on the first line, n1 distinct integers (nums1) on the second line, and n2 distinct integers (nums2) on the third line, where every element of nums1 appears in nums2. For each value in nums1, find the first strictly greater value to its right in nums2 (or -1 if none exists), and print the n1 answers separated by spaces.",
+    "difficulty": "Easy",
+    "topics": ["Stack", "Monotonic Stack", "Hash Map"],
+    "constraints": [
+      "1 <= n1 <= n2 <= 10000",
+      "-10^9 <= values <= 10^9",
+      "All values in nums1 and nums2 are distinct"
+    ],
+    "examples": [
+      {
+        "input": "3 4\n4 1 2\n1 3 4 2\n",
+        "output": "-1 3 -1\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n1 = data[0], n2 = data[1];\nconst nums1 = data.slice(2, 2 + n1);\nconst nums2 = data.slice(2 + n1, 2 + n1 + n2);\n\nfunction nextGreaterElement(a, b) {\n  // TODO: return next greater element in b for each value in a\n  return new Array(a.length).fill(-1);\n}\n\nconsole.log(nextGreaterElement(nums1, nums2).join(\" \"));\n",
+      "python": "import sys\n\ndef next_greater_element(nums1, nums2):\n    # TODO: return next greater element in nums2 for each value in nums1\n    return [-1] * len(nums1)\n\ndata = list(map(int, sys.stdin.read().split()))\nn1, n2 = data[0], data[1]\nnums1 = data[2:2 + n1]\nnums2 = data[2 + n1:2 + n1 + n2]\nprint(\" \".join(map(str, next_greater_element(nums1, nums2))))\n"
+    },
+    "test_cases": [
+      { "input": "3 4\n4 1 2\n1 3 4 2\n", "expected_output": "-1 3 -1\n" },
+      { "input": "2 4\n2 4\n1 2 3 4\n", "expected_output": "3 -1\n" },
+      { "input": "1 1\n5\n5\n", "expected_output": "-1\n" },
+      { "input": "3 5\n5 3 1\n5 4 3 2 1\n", "expected_output": "-1 -1 -1\n" },
+      { "input": "2 4\n-1 -3\n-3 -2 -1 0\n", "expected_output": "0 -2\n" },
+      { "input": "5 5\n10 8 6 4 2\n2 4 6 8 10\n", "expected_output": "-1 10 8 6 4\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn1, n2 = data[0], data[1]\nnums1 = data[2:2 + n1]\nnums2 = data[2 + n1:2 + n1 + n2]\nnge = {}\nstack = []\nfor x in nums2:\n    while stack and stack[-1] < x:\n        nge[stack.pop()] = x\n    stack.append(x)\nprint(\" \".join(str(nge.get(x, -1)) for x in nums1))\n"
+  }
+]

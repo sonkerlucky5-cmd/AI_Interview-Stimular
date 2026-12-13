@@ -1,0 +1,305 @@
+[
+  {
+    "slug": "reverse-linked-list",
+    "title": "Reverse Linked List",
+    "statement": "Read a JSON array of integers representing a singly linked list on one line (for example, [1,2,3,4,5] or []). Build the linked list, reverse its node links, and print the resulting list values as a compact JSON array with no extra spaces.",
+    "difficulty": "Easy",
+    "topics": ["Linked List"],
+    "constraints": [
+      "0 <= number of nodes <= 5000",
+      "-5000 <= Node.val <= 5000"
+    ],
+    "examples": [
+      {
+        "input": "[1,2,3,4,5]\n",
+        "output": "[5,4,3,2,1]\n"
+      },
+      {
+        "input": "[]\n",
+        "output": "[]\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass ListNode { constructor(val = 0, next = null) { this.val = val; this.next = next; } }\nfunction buildList(arr) { const dummy = new ListNode(); let cur = dummy; for (const v of arr) { cur.next = new ListNode(v); cur = cur.next; } return dummy.next; }\nfunction toArray(head) { const out = []; while (head) { out.push(head.val); head = head.next; } return out; }\n\nfunction reverseList(head) {\n  // TODO: reverse the singly linked list and return the new head\n  return head;\n}\n\nconst arr = JSON.parse(fs.readFileSync(0, \"utf8\").trim() || \"[]\");\nconsole.log(JSON.stringify(toArray(reverseList(buildList(arr)))));\n",
+      "python": "import json\nimport sys\n\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\ndef build_list(arr):\n    dummy = ListNode()\n    cur = dummy\n    for v in arr:\n        cur.next = ListNode(v)\n        cur = cur.next\n    return dummy.next\n\ndef to_array(head):\n    out = []\n    while head:\n        out.append(head.val)\n        head = head.next\n    return out\n\ndef reverse_list(head):\n    # TODO: reverse the singly linked list and return the new head\n    return head\n\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(json.dumps(to_array(reverse_list(build_list(arr))), separators=(\",\", \":\")))\n"
+    },
+    "test_cases": [
+      { "input": "[1,2,3,4,5]\n", "expected_output": "[5,4,3,2,1]\n" },
+      { "input": "[1,2]\n", "expected_output": "[2,1]\n" },
+      { "input": "[]\n", "expected_output": "[]\n" },
+      { "input": "[42]\n", "expected_output": "[42]\n" },
+      { "input": "[-3,0,-3,9]\n", "expected_output": "[9,-3,0,-3]\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import json, sys\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\ndef build_list(arr):\n    dummy = ListNode()\n    cur = dummy\n    for v in arr:\n        cur.next = ListNode(v)\n        cur = cur.next\n    return dummy.next\ndef to_array(head):\n    out = []\n    while head:\n        out.append(head.val)\n        head = head.next\n    return out\ndef reverse_list(head):\n    prev = None\n    cur = head\n    while cur:\n        nxt = cur.next\n        cur.next = prev\n        prev = cur\n        cur = nxt\n    return prev\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(json.dumps(to_array(reverse_list(build_list(arr))), separators=(\",\", \":\")))\n"
+  },
+  {
+    "slug": "merge-two-sorted-lists",
+    "title": "Merge Two Sorted Lists",
+    "statement": "Read two lines from standard input, each containing a JSON array of integers sorted in non-decreasing order. Build two singly linked lists, merge them into one sorted linked list by splicing nodes, and print the resulting values as a compact JSON array with no extra spaces.",
+    "difficulty": "Easy",
+    "topics": ["Linked List", "Recursion"],
+    "constraints": [
+      "0 <= length of each list <= 5000",
+      "-1000 <= Node.val <= 1000",
+      "Both input lists are sorted non-decreasingly"
+    ],
+    "examples": [
+      {
+        "input": "[1,2,4]\n[1,3,4]\n",
+        "output": "[1,1,2,3,4,4]\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass ListNode { constructor(val = 0, next = null) { this.val = val; this.next = next; } }\nfunction buildList(arr) { const dummy = new ListNode(); let cur = dummy; for (const v of arr) { cur.next = new ListNode(v); cur = cur.next; } return dummy.next; }\nfunction toArray(head) { const out = []; while (head) { out.push(head.val); head = head.next; } return out; }\n\nfunction mergeTwoLists(l1, l2) {\n  // TODO: merge two sorted linked lists and return the merged head\n  return null;\n}\n\nconst lines = fs.readFileSync(0, \"utf8\").trim().split(/\\r?\\n/);\nconst a = JSON.parse(lines[0] || \"[]\");\nconst b = JSON.parse(lines[1] || \"[]\");\nconsole.log(JSON.stringify(toArray(mergeTwoLists(buildList(a), buildList(b)))));\n",
+      "python": "import json\nimport sys\n\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\ndef build_list(arr):\n    dummy = ListNode()\n    cur = dummy\n    for v in arr:\n        cur.next = ListNode(v)\n        cur = cur.next\n    return dummy.next\n\ndef to_array(head):\n    out = []\n    while head:\n        out.append(head.val)\n        head = head.next\n    return out\n\ndef merge_two_lists(l1, l2):\n    # TODO: merge two sorted linked lists and return the merged head\n    return None\n\nlines = sys.stdin.read().splitlines()\na = json.loads(lines[0] if len(lines) > 0 else \"[]\")\nb = json.loads(lines[1] if len(lines) > 1 else \"[]\")\nprint(json.dumps(to_array(merge_two_lists(build_list(a), build_list(b))), separators=(\",\", \":\")))\n"
+    },
+    "test_cases": [
+      { "input": "[1,2,4]\n[1,3,4]\n", "expected_output": "[1,1,2,3,4,4]\n" },
+      { "input": "[]\n[]\n", "expected_output": "[]\n" },
+      { "input": "[]\n[0]\n", "expected_output": "[0]\n" },
+      { "input": "[-5,-2,0]\n[-3,-2,4]\n", "expected_output": "[-5,-3,-2,-2,0,4]\n" },
+      { "input": "[1,2,3]\n[4,5,6]\n", "expected_output": "[1,2,3,4,5,6]\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import json, sys\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\ndef build_list(arr):\n    dummy = ListNode()\n    cur = dummy\n    for v in arr:\n        cur.next = ListNode(v)\n        cur = cur.next\n    return dummy.next\ndef to_array(head):\n    out = []\n    while head:\n        out.append(head.val)\n        head = head.next\n    return out\ndef merge_two_lists(l1, l2):\n    dummy = ListNode()\n    cur = dummy\n    while l1 and l2:\n        if l1.val <= l2.val:\n            cur.next = l1\n            l1 = l1.next\n        else:\n            cur.next = l2\n            l2 = l2.next\n        cur = cur.next\n    cur.next = l1 or l2\n    return dummy.next\nlines = sys.stdin.read().splitlines()\na = json.loads(lines[0] if len(lines) > 0 else \"[]\")\nb = json.loads(lines[1] if len(lines) > 1 else \"[]\")\nprint(json.dumps(to_array(merge_two_lists(build_list(a), build_list(b))), separators=(\",\", \":\")))\n"
+  },
+  {
+    "slug": "linked-list-cycle",
+    "title": "Linked List Cycle",
+    "statement": "Read a JSON array of integers on the first line and an integer pos on the second line. If pos >= 0, the last node in the linked list points back to the node at 0-based index pos; if pos == -1, the list has no cycle. Print true if the constructed linked list contains a cycle, else false.",
+    "difficulty": "Easy",
+    "topics": ["Linked List", "Two Pointers"],
+    "constraints": [
+      "0 <= number of nodes <= 10000",
+      "pos is -1 or a valid 0-based index in the list"
+    ],
+    "examples": [
+      {
+        "input": "[3,2,0,-4]\n1\n",
+        "output": "true\n"
+      },
+      {
+        "input": "[1]\n-1\n",
+        "output": "false\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass ListNode { constructor(val = 0, next = null) { this.val = val; this.next = next; } }\nfunction buildCycleList(arr, pos) {\n  if (!arr.length) return null;\n  const nodes = arr.map((v) => new ListNode(v));\n  for (let i = 0; i < nodes.length - 1; i++) nodes[i].next = nodes[i + 1];\n  if (pos >= 0 && pos < nodes.length) nodes[nodes.length - 1].next = nodes[pos];\n  return nodes[0];\n}\n\nfunction hasCycle(head) {\n  // TODO: detect whether the linked list has a cycle\n  return false;\n}\n\nconst lines = fs.readFileSync(0, \"utf8\").trim().split(/\\r?\\n/);\nconst arr = JSON.parse(lines[0] || \"[]\");\nconst pos = Number(lines[1] ?? -1);\nconsole.log(hasCycle(buildCycleList(arr, pos)) ? \"true\" : \"false\");\n",
+      "python": "import json\nimport sys\n\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\ndef build_cycle_list(arr, pos):\n    if not arr:\n        return None\n    nodes = [ListNode(v) for v in arr]\n    for i in range(len(nodes) - 1):\n        nodes[i].next = nodes[i + 1]\n    if 0 <= pos < len(nodes):\n        nodes[-1].next = nodes[pos]\n    return nodes[0]\n\ndef has_cycle(head):\n    # TODO: detect whether the linked list has a cycle\n    return False\n\nlines = sys.stdin.read().splitlines()\narr = json.loads(lines[0] if len(lines) > 0 else \"[]\")\npos = int(lines[1]) if len(lines) > 1 else -1\nprint(\"true\" if has_cycle(build_cycle_list(arr, pos)) else \"false\")\n"
+    },
+    "test_cases": [
+      { "input": "[3,2,0,-4]\n1\n", "expected_output": "true\n" },
+      { "input": "[1,2]\n0\n", "expected_output": "true\n" },
+      { "input": "[1]\n-1\n", "expected_output": "false\n" },
+      { "input": "[]\n-1\n", "expected_output": "false\n" },
+      { "input": "[1]\n0\n", "expected_output": "true\n" },
+      { "input": "[1,2,3,4,5]\n-1\n", "expected_output": "false\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import json, sys\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\ndef build_cycle_list(arr, pos):\n    if not arr:\n        return None\n    nodes = [ListNode(v) for v in arr]\n    for i in range(len(nodes) - 1):\n        nodes[i].next = nodes[i + 1]\n    if 0 <= pos < len(nodes):\n        nodes[-1].next = nodes[pos]\n    return nodes[0]\ndef has_cycle(head):\n    slow = fast = head\n    while fast and fast.next:\n        slow = slow.next\n        fast = fast.next.next\n        if slow is fast:\n            return True\n    return False\nlines = sys.stdin.read().splitlines()\narr = json.loads(lines[0] if len(lines) > 0 else \"[]\")\npos = int(lines[1]) if len(lines) > 1 else -1\nprint(\"true\" if has_cycle(build_cycle_list(arr, pos)) else \"false\")\n"
+  },
+  {
+    "slug": "remove-nth-node-from-end",
+    "title": "Remove Nth Node From End of List",
+    "statement": "Read a JSON array of integers on the first line and an integer n on the second line. Build the singly linked list, remove the n-th node from the end in one pass, and print the remaining values as a compact JSON array with no extra spaces.",
+    "difficulty": "Medium",
+    "topics": ["Linked List", "Two Pointers"],
+    "constraints": [
+      "1 <= length of list <= 5000",
+      "1 <= n <= length of list"
+    ],
+    "examples": [
+      {
+        "input": "[1,2,3,4,5]\n2\n",
+        "output": "[1,2,3,5]\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass ListNode { constructor(val = 0, next = null) { this.val = val; this.next = next; } }\nfunction buildList(arr) { const dummy = new ListNode(); let cur = dummy; for (const v of arr) { cur.next = new ListNode(v); cur = cur.next; } return dummy.next; }\nfunction toArray(head) { const out = []; while (head) { out.push(head.val); head = head.next; } return out; }\n\nfunction removeNthFromEnd(head, n) {\n  // TODO: remove the n-th node from the end and return head\n  return head;\n}\n\nconst lines = fs.readFileSync(0, \"utf8\").trim().split(/\\r?\\n/);\nconst arr = JSON.parse(lines[0] || \"[]\");\nconst n = Number(lines[1]);\nconsole.log(JSON.stringify(toArray(removeNthFromEnd(buildList(arr), n))));\n",
+      "python": "import json\nimport sys\n\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\ndef build_list(arr):\n    dummy = ListNode()\n    cur = dummy\n    for v in arr:\n        cur.next = ListNode(v)\n        cur = cur.next\n    return dummy.next\n\ndef to_array(head):\n    out = []\n    while head:\n        out.append(head.val)\n        head = head.next\n    return out\n\ndef remove_nth_from_end(head, n):\n    # TODO: remove the n-th node from the end and return head\n    return head\n\nlines = sys.stdin.read().splitlines()\narr = json.loads(lines[0])\nn = int(lines[1])\nprint(json.dumps(to_array(remove_nth_from_end(build_list(arr), n)), separators=(\",\", \":\")))\n"
+    },
+    "test_cases": [
+      { "input": "[1,2,3,4,5]\n2\n", "expected_output": "[1,2,3,5]\n" },
+      { "input": "[1]\n1\n", "expected_output": "[]\n" },
+      { "input": "[1,2]\n1\n", "expected_output": "[1]\n" },
+      { "input": "[1,2]\n2\n", "expected_output": "[2]\n" },
+      { "input": "[10,20,30,40]\n4\n", "expected_output": "[20,30,40]\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import json, sys\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\ndef build_list(arr):\n    dummy = ListNode()\n    cur = dummy\n    for v in arr:\n        cur.next = ListNode(v)\n        cur = cur.next\n    return dummy.next\ndef to_array(head):\n    out = []\n    while head:\n        out.append(head.val)\n        head = head.next\n    return out\ndef remove_nth_from_end(head, n):\n    dummy = ListNode(0, head)\n    slow = fast = dummy\n    for _ in range(n):\n        fast = fast.next\n    while fast.next:\n        slow = slow.next\n        fast = fast.next\n    slow.next = slow.next.next\n    return dummy.next\nlines = sys.stdin.read().splitlines()\narr = json.loads(lines[0])\nn = int(lines[1])\nprint(json.dumps(to_array(remove_nth_from_end(build_list(arr), n)), separators=(\",\", \":\")))\n"
+  },
+  {
+    "slug": "maximum-depth-of-binary-tree",
+    "title": "Maximum Depth of Binary Tree",
+    "statement": "Read a JSON array representing a binary tree in level-order traversal (using null for absent children, e.g. [3,9,20,null,null,15,7]). Build the tree and print its maximum root-to-leaf depth (0 for an empty tree).",
+    "difficulty": "Easy",
+    "topics": ["Tree", "Binary Tree", "DFS", "BFS"],
+    "constraints": [
+      "0 <= number of nodes <= 10000",
+      "-100 <= Node.val <= 100"
+    ],
+    "examples": [
+      {
+        "input": "[3,9,20,null,null,15,7]\n",
+        "output": "3\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass TreeNode { constructor(val = 0, left = null, right = null) { this.val = val; this.left = left; this.right = right; } }\nfunction buildTree(arr) {\n  if (!arr.length || arr[0] === null) return null;\n  const root = new TreeNode(arr[0]);\n  const q = [root];\n  let i = 1;\n  while (q.length && i < arr.length) {\n    const node = q.shift();\n    if (i < arr.length && arr[i] !== null) { node.left = new TreeNode(arr[i]); q.push(node.left); }\n    i++;\n    if (i < arr.length && arr[i] !== null) { node.right = new TreeNode(arr[i]); q.push(node.right); }\n    i++;\n  }\n  return root;\n}\n\nfunction maxDepth(root) {\n  // TODO: return maximum depth of binary tree\n  return 0;\n}\n\nconst arr = JSON.parse(fs.readFileSync(0, \"utf8\").trim() || \"[]\");\nconsole.log(maxDepth(buildTree(arr)));\n",
+      "python": "from collections import deque\nimport json\nimport sys\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\n\ndef max_depth(root):\n    # TODO: return maximum depth of binary tree\n    return 0\n\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(max_depth(build_tree(arr)))\n"
+    },
+    "test_cases": [
+      { "input": "[3,9,20,null,null,15,7]\n", "expected_output": "3\n" },
+      { "input": "[1,null,2]\n", "expected_output": "2\n" },
+      { "input": "[]\n", "expected_output": "0\n" },
+      { "input": "[7]\n", "expected_output": "1\n" },
+      { "input": "[1,2,null,3,null,4,null,5]\n", "expected_output": "5\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "from collections import deque\nimport json, sys\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\ndef max_depth(root):\n    if not root:\n        return 0\n    q = deque([(root, 1)])\n    best = 0\n    while q:\n        node, d = q.popleft()\n        best = max(best, d)\n        if node.left:\n            q.append((node.left, d + 1))\n        if node.right:\n            q.append((node.right, d + 1))\n    return best\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(max_depth(build_tree(arr)))\n"
+  },
+  {
+    "slug": "invert-binary-tree",
+    "title": "Invert Binary Tree",
+    "statement": "Read a JSON array representing a binary tree in level-order traversal (using null for absent nodes). Swap the left and right subtrees of every node, and print the inverted tree in compact level-order JSON array format (with trailing nulls removed).",
+    "difficulty": "Easy",
+    "topics": ["Tree", "Binary Tree", "DFS", "BFS"],
+    "constraints": [
+      "0 <= number of nodes <= 5000",
+      "-100 <= Node.val <= 100"
+    ],
+    "examples": [
+      {
+        "input": "[4,2,7,1,3,6,9]\n",
+        "output": "[4,7,2,9,6,3,1]\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass TreeNode { constructor(val = 0, left = null, right = null) { this.val = val; this.left = left; this.right = right; } }\nfunction buildTree(arr) {\n  if (!arr.length || arr[0] === null) return null;\n  const root = new TreeNode(arr[0]);\n  const q = [root]; let i = 1;\n  while (q.length && i < arr.length) {\n    const node = q.shift();\n    if (i < arr.length && arr[i] !== null) { node.left = new TreeNode(arr[i]); q.push(node.left); }\n    i++;\n    if (i < arr.length && arr[i] !== null) { node.right = new TreeNode(arr[i]); q.push(node.right); }\n    i++;\n  }\n  return root;\n}\nfunction serializeTree(root) {\n  if (!root) return [];\n  const out = [], q = [root];\n  while (q.length) {\n    const n = q.shift();\n    if (n) { out.push(n.val); q.push(n.left); q.push(n.right); } else out.push(null);\n  }\n  while (out.length && out[out.length - 1] === null) out.pop();\n  return out;\n}\n\nfunction invertTree(root) {\n  // TODO: invert binary tree and return root\n  return root;\n}\n\nconst arr = JSON.parse(fs.readFileSync(0, \"utf8\").trim() || \"[]\");\nconsole.log(JSON.stringify(serializeTree(invertTree(buildTree(arr)))));\n",
+      "python": "from collections import deque\nimport json\nimport sys\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\n\ndef serialize_tree(root):\n    if not root:\n        return []\n    out = []\n    q = deque([root])\n    while q:\n        node = q.popleft()\n        if node:\n            out.append(node.val)\n            q.append(node.left)\n            q.append(node.right)\n        else:\n            out.append(None)\n    while out and out[-1] is None:\n        out.pop()\n    return out\n\ndef invert_tree(root):\n    # TODO: invert binary tree and return root\n    return root\n\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(json.dumps(serialize_tree(invert_tree(build_tree(arr))), separators=(\",\", \":\")))\n"
+    },
+    "test_cases": [
+      { "input": "[4,2,7,1,3,6,9]\n", "expected_output": "[4,7,2,9,6,3,1]\n" },
+      { "input": "[2,1,3]\n", "expected_output": "[2,3,1]\n" },
+      { "input": "[]\n", "expected_output": "[]\n" },
+      { "input": "[1,2]\n", "expected_output": "[1,null,2]\n" },
+      { "input": "[1,null,2,null,3]\n", "expected_output": "[1,2,null,3]\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "from collections import deque\nimport json, sys\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\ndef serialize_tree(root):\n    if not root:\n        return []\n    out = []\n    q = deque([root])\n    while q:\n        node = q.popleft()\n        if node:\n            out.append(node.val)\n            q.append(node.left)\n            q.append(node.right)\n        else:\n            out.append(None)\n    while out and out[-1] is None:\n        out.pop()\n    return out\ndef invert_tree(root):\n    if not root:\n        return None\n    q = deque([root])\n    while q:\n        node = q.popleft()\n        node.left, node.right = node.right, node.left\n        if node.left:\n            q.append(node.left)\n        if node.right:\n            q.append(node.right)\n    return root\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(json.dumps(serialize_tree(invert_tree(build_tree(arr))), separators=(\",\", \":\")))\n"
+  },
+  {
+    "slug": "level-order-traversal",
+    "title": "Binary Tree Level Order Traversal",
+    "statement": "Read a JSON array representing a binary tree in level-order (with null for missing nodes). Build the binary tree and print its level-by-level left-to-right traversal as a compact 2D JSON array (for example, [[3],[9,20],[15,7]] or [] for an empty tree).",
+    "difficulty": "Medium",
+    "topics": ["Tree", "Binary Tree", "BFS"],
+    "constraints": [
+      "0 <= number of nodes <= 5000",
+      "-1000 <= Node.val <= 1000"
+    ],
+    "examples": [
+      {
+        "input": "[3,9,20,null,null,15,7]\n",
+        "output": "[[3],[9,20],[15,7]]\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass TreeNode { constructor(val = 0, left = null, right = null) { this.val = val; this.left = left; this.right = right; } }\nfunction buildTree(arr) {\n  if (!arr.length || arr[0] === null) return null;\n  const root = new TreeNode(arr[0]); const q = [root]; let i = 1;\n  while (q.length && i < arr.length) {\n    const node = q.shift();\n    if (i < arr.length && arr[i] !== null) { node.left = new TreeNode(arr[i]); q.push(node.left); }\n    i++;\n    if (i < arr.length && arr[i] !== null) { node.right = new TreeNode(arr[i]); q.push(node.right); }\n    i++;\n  }\n  return root;\n}\n\nfunction levelOrder(root) {\n  // TODO: return 2D array of node values level by level\n  return [];\n}\n\nconst arr = JSON.parse(fs.readFileSync(0, \"utf8\").trim() || \"[]\");\nconsole.log(JSON.stringify(levelOrder(buildTree(arr))));\n",
+      "python": "from collections import deque\nimport json\nimport sys\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\n\ndef level_order(root):\n    # TODO: return 2D list of node values level by level\n    return []\n\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(json.dumps(level_order(build_tree(arr)), separators=(\",\", \":\")))\n"
+    },
+    "test_cases": [
+      { "input": "[3,9,20,null,null,15,7]\n", "expected_output": "[[3],[9,20],[15,7]]\n" },
+      { "input": "[1]\n", "expected_output": "[[1]]\n" },
+      { "input": "[]\n", "expected_output": "[]\n" },
+      { "input": "[1,2,null,3,null,4]\n", "expected_output": "[[1],[2],[3],[4]]\n" },
+      { "input": "[10,-5,15,null,0,12,null]\n", "expected_output": "[[10],[-5,15],[0,12]]\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "from collections import deque\nimport json, sys\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\ndef level_order(root):\n    if not root:\n        return []\n    res = []\n    q = deque([root])\n    while q:\n        level = []\n        for _ in range(len(q)):\n            node = q.popleft()\n            level.append(node.val)\n            if node.left:\n                q.append(node.left)\n            if node.right:\n                q.append(node.right)\n        res.append(level)\n    return res\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(json.dumps(level_order(build_tree(arr)), separators=(\",\", \":\")))\n"
+  },
+  {
+    "slug": "validate-bst",
+    "title": "Validate Binary Search Tree",
+    "statement": "Read a JSON array representing a binary tree in level-order (using null for missing nodes). Determine whether every node's left subtree holds strictly smaller values and its right subtree holds strictly larger values. Print true or false.",
+    "difficulty": "Medium",
+    "topics": ["Tree", "Binary Search Tree", "DFS"],
+    "constraints": [
+      "1 <= number of nodes <= 10000",
+      "-2^31 <= Node.val <= 2^31 - 1"
+    ],
+    "examples": [
+      {
+        "input": "[2,1,3]\n",
+        "output": "true\n"
+      },
+      {
+        "input": "[5,1,4,null,null,3,6]\n",
+        "output": "false\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass TreeNode { constructor(val = 0, left = null, right = null) { this.val = val; this.left = left; this.right = right; } }\nfunction buildTree(arr) {\n  if (!arr.length || arr[0] === null) return null;\n  const root = new TreeNode(arr[0]); const q = [root]; let i = 1;\n  while (q.length && i < arr.length) {\n    const node = q.shift();\n    if (i < arr.length && arr[i] !== null) { node.left = new TreeNode(arr[i]); q.push(node.left); }\n    i++;\n    if (i < arr.length && arr[i] !== null) { node.right = new TreeNode(arr[i]); q.push(node.right); }\n    i++;\n  }\n  return root;\n}\n\nfunction isValidBST(root) {\n  // TODO: return true if root is a valid strict BST, else false\n  return false;\n}\n\nconst arr = JSON.parse(fs.readFileSync(0, \"utf8\").trim() || \"[]\");\nconsole.log(isValidBST(buildTree(arr)) ? \"true\" : \"false\");\n",
+      "python": "from collections import deque\nimport json\nimport sys\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\n\ndef is_valid_bst(root):\n    # TODO: return True if root is a valid strict BST, else False\n    return False\n\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(\"true\" if is_valid_bst(build_tree(arr)) else \"false\")\n"
+    },
+    "test_cases": [
+      { "input": "[2,1,3]\n", "expected_output": "true\n" },
+      { "input": "[5,1,4,null,null,3,6]\n", "expected_output": "false\n" },
+      { "input": "[5,4,6,null,null,3,7]\n", "expected_output": "false\n" },
+      { "input": "[2,2,2]\n", "expected_output": "false\n" },
+      { "input": "[-2147483648,null,2147483647]\n", "expected_output": "true\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "from collections import deque\nimport json, sys\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\ndef is_valid_bst(root):\n    stack = []\n    cur = root\n    prev = None\n    while cur or stack:\n        while cur:\n            stack.append(cur)\n            cur = cur.left\n        cur = stack.pop()\n        if prev is not None and cur.val <= prev:\n            return False\n        prev = cur.val\n        cur = cur.right\n    return True\narr = json.loads(sys.stdin.read().strip() or \"[]\")\nprint(\"true\" if is_valid_bst(build_tree(arr)) else \"false\")\n"
+  },
+  {
+    "slug": "lowest-common-ancestor-of-bst",
+    "title": "Lowest Common Ancestor of a Binary Search Tree",
+    "statement": "Read a level-order JSON array representing a valid Binary Search Tree with unique values on the first line, and two integers p and q on the second line (both present in the tree). Build the BST and print the integer value of the lowest common ancestor node of p and q.",
+    "difficulty": "Medium",
+    "topics": ["Tree", "Binary Search Tree"],
+    "constraints": [
+      "2 <= number of nodes <= 10000",
+      "All node values are unique and satisfy strict BST ordering",
+      "p and q exist in the tree and p != q"
+    ],
+    "examples": [
+      {
+        "input": "[6,2,8,0,4,7,9,null,null,3,5]\n2 8\n",
+        "output": "6\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nclass TreeNode { constructor(val = 0, left = null, right = null) { this.val = val; this.left = left; this.right = right; } }\nfunction buildTree(arr) {\n  if (!arr.length || arr[0] === null) return null;\n  const root = new TreeNode(arr[0]); const q = [root]; let i = 1;\n  while (q.length && i < arr.length) {\n    const node = q.shift();\n    if (i < arr.length && arr[i] !== null) { node.left = new TreeNode(arr[i]); q.push(node.left); }\n    i++;\n    if (i < arr.length && arr[i] !== null) { node.right = new TreeNode(arr[i]); q.push(node.right); }\n    i++;\n  }\n  return root;\n}\nfunction findNode(root, target) { while (root && root.val !== target) root = target < root.val ? root.left : root.right; return root; }\n\nfunction lowestCommonAncestor(root, p, q) {\n  // TODO: return the lowest common ancestor TreeNode of p and q\n  return null;\n}\n\nconst lines = fs.readFileSync(0, \"utf8\").trim().split(/\\r?\\n/);\nconst root = buildTree(JSON.parse(lines[0]));\nconst [pv, qv] = lines[1].trim().split(/\\s+/).map(Number);\nconst ans = lowestCommonAncestor(root, findNode(root, pv), findNode(root, qv));\nconsole.log(ans ? ans.val : \"\");\n",
+      "python": "from collections import deque\nimport json\nimport sys\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\n\ndef find_node(root, target):\n    while root and root.val != target:\n        root = root.left if target < root.val else root.right\n    return root\n\ndef lowest_common_ancestor(root, p, q):\n    # TODO: return the lowest common ancestor TreeNode of p and q\n    return None\n\nlines = sys.stdin.read().splitlines()\nroot = build_tree(json.loads(lines[0]))\npv, qv = map(int, lines[1].split())\nans = lowest_common_ancestor(root, find_node(root, pv), find_node(root, qv))\nprint(ans.val if ans else \"\")\n"
+    },
+    "test_cases": [
+      { "input": "[6,2,8,0,4,7,9,null,null,3,5]\n2 8\n", "expected_output": "6\n" },
+      { "input": "[6,2,8,0,4,7,9,null,null,3,5]\n2 4\n", "expected_output": "2\n" },
+      { "input": "[2,1]\n2 1\n", "expected_output": "2\n" },
+      { "input": "[6,2,8,0,4,7,9,null,null,3,5]\n3 5\n", "expected_output": "4\n" },
+      { "input": "[10,-5,20,-10,0,15,25]\n-10 0\n", "expected_output": "-5\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "from collections import deque\nimport json, sys\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\ndef build_tree(arr):\n    if not arr or arr[0] is None:\n        return None\n    root = TreeNode(arr[0])\n    q = deque([root])\n    i = 1\n    while q and i < len(arr):\n        node = q.popleft()\n        if i < len(arr) and arr[i] is not None:\n            node.left = TreeNode(arr[i])\n            q.append(node.left)\n        i += 1\n        if i < len(arr) and arr[i] is not None:\n            node.right = TreeNode(arr[i])\n            q.append(node.right)\n        i += 1\n    return root\ndef find_node(root, target):\n    while root and root.val != target:\n        root = root.left if target < root.val else root.right\n    return root\ndef lowest_common_ancestor(root, p, q):\n    cur = root\n    while cur:\n        if p.val < cur.val and q.val < cur.val:\n            cur = cur.left\n        elif p.val > cur.val and q.val > cur.val:\n            cur = cur.right\n        else:\n            return cur\n    return None\nlines = sys.stdin.read().splitlines()\nroot = build_tree(json.loads(lines[0]))\npv, qv = map(int, lines[1].split())\nans = lowest_common_ancestor(root, find_node(root, pv), find_node(root, qv))\nprint(ans.val)\n"
+  }
+]

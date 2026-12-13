@@ -308,12 +308,6 @@
   border: 1px solid rgba(5, 150, 105, 0.18);
 }
 
-[data-theme="light"] .navbar__panel {
-  background: rgba(255, 255, 255, 0.98);
-  border: 1px solid rgba(5, 150, 105, 0.18);
-  box-shadow: 0 24px 60px rgba(11, 23, 19, 0.15);
-}
-
 /* ── Buttons ── */
 .navbar__btn {
   display: inline-flex;
@@ -511,6 +505,12 @@
   .navbar__panel.is-open {
     display: flex;
     animation: navPanelFade 0.22s var(--ease-out) both;
+  }
+
+  [data-theme="light"] .navbar__panel {
+    background: rgba(255, 255, 255, 0.98);
+    border: 1px solid rgba(5, 150, 105, 0.18);
+    box-shadow: 0 24px 60px rgba(11, 23, 19, 0.15);
   }
 
   .navbar__links {

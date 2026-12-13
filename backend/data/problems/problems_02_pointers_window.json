@@ -1,0 +1,180 @@
+[
+  {
+    "slug": "valid-palindrome",
+    "title": "Valid Palindrome",
+    "statement": "Read a single line string s from standard input. Keep only ASCII alphanumeric characters, convert uppercase letters to lowercase, and print true if the resulting string reads the same forwards and backwards; otherwise print false.",
+    "difficulty": "Easy",
+    "topics": ["Two Pointers", "Strings"],
+    "constraints": [
+      "0 <= length of s <= 100000",
+      "s consists of printable ASCII characters"
+    ],
+    "examples": [
+      {
+        "input": "A man, a plan, a canal: Panama\n",
+        "output": "true\n"
+      },
+      {
+        "input": "race a car\n",
+        "output": "false\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst s = fs.readFileSync(0, \"utf8\").replace(/\\r?\\n$/, \"\");\n\nfunction isPalindrome(str) {\n  // TODO: return true if alphanumeric characters form a palindrome ignoring case\n  return false;\n}\n\nconsole.log(isPalindrome(s) ? \"true\" : \"false\");\n",
+      "python": "import sys\n\ndef is_palindrome(s):\n    # TODO: return True if alphanumeric characters form a palindrome ignoring case\n    return False\n\ns = sys.stdin.read().rstrip(\"\\r\\n\")\nprint(\"true\" if is_palindrome(s) else \"false\")\n"
+    },
+    "test_cases": [
+      { "input": "A man, a plan, a canal: Panama\n", "expected_output": "true\n" },
+      { "input": "race a car\n", "expected_output": "false\n" },
+      { "input": "   \n", "expected_output": "true\n" },
+      { "input": "\n", "expected_output": "true\n" },
+      { "input": "0P\n", "expected_output": "false\n" },
+      { "input": "12ab!@#21\n", "expected_output": "false\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ns = sys.stdin.read().rstrip(\"\\r\\n\")\nfiltered = [ch.lower() for ch in s if ch.isalnum()]\nprint(\"true\" if filtered == filtered[::-1] else \"false\")\n"
+  },
+  {
+    "slug": "container-with-most-water",
+    "title": "Container With Most Water",
+    "statement": "Read n on the first line, followed by n space-separated non-negative integers representing vertical wall heights. Choose two indices i < j to maximize (j - i) * min(height[i], height[j]), and print that maximum area.",
+    "difficulty": "Medium",
+    "topics": ["Two Pointers", "Arrays", "Greedy"],
+    "constraints": [
+      "2 <= n <= 100000",
+      "0 <= height[i] <= 10000"
+    ],
+    "examples": [
+      {
+        "input": "9\n1 8 6 2 5 4 8 3 7\n",
+        "output": "49\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst height = data.slice(1, n + 1);\n\nfunction maxArea(h) {\n  // TODO: compute the maximum water container area\n  return 0;\n}\n\nconsole.log(maxArea(height));\n",
+      "python": "import sys\n\ndef max_area(height):\n    # TODO: compute the maximum water container area\n    return 0\n\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\nheight = data[1:n + 1]\nprint(max_area(height))\n"
+    },
+    "test_cases": [
+      { "input": "9\n1 8 6 2 5 4 8 3 7\n", "expected_output": "49\n" },
+      { "input": "2\n1 1\n", "expected_output": "1\n" },
+      { "input": "5\n0 5 0 5 0\n", "expected_output": "10\n" },
+      { "input": "5\n1 2 3 4 5\n", "expected_output": "6\n" },
+      { "input": "4\n5 5 5 5\n", "expected_output": "15\n" },
+      { "input": "6\n1 2 100 100 2 1\n", "expected_output": "100\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\nh = data[1:n + 1]\nl, r = 0, n - 1\nbest = 0\nwhile l < r:\n    best = max(best, min(h[l], h[r]) * (r - l))\n    if h[l] < h[r]:\n        l += 1\n    else:\n        r -= 1\nprint(best)\n"
+  },
+  {
+    "slug": "three-sum",
+    "title": "3Sum",
+    "statement": "Read n on the first line, followed by n space-separated integers on the second line (when n > 0). Find all unique triplets (a, b, c) from distinct array indices such that a <= b <= c and a + b + c = 0. Sort the triplets lexicographically and print one triplet per line as three space-separated integers. If no valid triplet exists, print NONE.",
+    "difficulty": "Medium",
+    "topics": ["Two Pointers", "Arrays", "Sorting"],
+    "constraints": [
+      "0 <= n <= 3000",
+      "-100000 <= nums[i] <= 100000"
+    ],
+    "examples": [
+      {
+        "input": "6\n-1 0 1 2 -1 -4\n",
+        "output": "-1 -1 2\n-1 0 1\n"
+      },
+      {
+        "input": "3\n0 1 1\n",
+        "output": "NONE\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst tokens = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).filter(Boolean);\nconst n = tokens.length ? Number(tokens[0]) : 0;\nconst nums = tokens.slice(1, n + 1).map(Number);\n\nfunction threeSum(arr) {\n  // TODO: return unique sorted triplets [a, b, c] summing to 0\n  return [];\n}\n\nconst res = threeSum(nums);\nif (res.length === 0) console.log(\"NONE\");\nelse for (const t of res) console.log(t.join(\" \"));\n",
+      "python": "import sys\n\ndef three_sum(nums):\n    # TODO: return unique sorted triplets [a, b, c] summing to 0\n    return []\n\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0] if data else 0\nnums = data[1:n + 1]\nres = three_sum(nums)\nif not res:\n    print(\"NONE\")\nelse:\n    for t in res:\n        print(t[0], t[1], t[2])\n"
+    },
+    "test_cases": [
+      { "input": "6\n-1 0 1 2 -1 -4\n", "expected_output": "-1 -1 2\n-1 0 1\n" },
+      { "input": "3\n0 1 1\n", "expected_output": "NONE\n" },
+      { "input": "4\n0 0 0 0\n", "expected_output": "0 0 0\n" },
+      { "input": "0\n", "expected_output": "NONE\n" },
+      { "input": "5\n-2 0 1 1 2\n", "expected_output": "-2 0 2\n-2 1 1\n" },
+      { "input": "11\n-4 -2 -2 0 1 2 2 3 4 4 6\n", "expected_output": "-4 -2 6\n-4 0 4\n-4 1 3\n-4 2 2\n-2 -2 4\n-2 0 2\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0] if data else 0\nnums = sorted(data[1:n + 1])\nres = []\nfor i in range(n - 2):\n    if i > 0 and nums[i] == nums[i - 1]:\n        continue\n    l, r = i + 1, n - 1\n    while l < r:\n        total = nums[i] + nums[l] + nums[r]\n        if total == 0:\n            res.append((nums[i], nums[l], nums[r]))\n            l += 1\n            r -= 1\n            while l < r and nums[l] == nums[l - 1]:\n                l += 1\n            while l < r and nums[r] == nums[r + 1]:\n                r -= 1\n        elif total < 0:\n            l += 1\n        else:\n            r -= 1\nif not res:\n    print(\"NONE\")\nelse:\n    for a, b, c in res:\n        print(a, b, c)\n"
+  },
+  {
+    "slug": "longest-substring-without-repeating",
+    "title": "Longest Substring Without Repeating Characters",
+    "statement": "Read a single line string s from standard input. Print the length of the longest contiguous substring that contains no duplicate characters.",
+    "difficulty": "Medium",
+    "topics": ["Sliding Window", "Strings", "Hash Map"],
+    "constraints": [
+      "0 <= length of s <= 100000",
+      "s consists of printable ASCII characters"
+    ],
+    "examples": [
+      {
+        "input": "abcabcbb\n",
+        "output": "3\n"
+      },
+      {
+        "input": "pwwkew\n",
+        "output": "3\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst s = fs.readFileSync(0, \"utf8\").replace(/\\r?\\n$/, \"\");\n\nfunction lengthOfLongestSubstring(str) {\n  // TODO: return length of longest substring without repeating characters\n  return 0;\n}\n\nconsole.log(lengthOfLongestSubstring(s));\n",
+      "python": "import sys\n\ndef length_of_longest_substring(s):\n    # TODO: return length of longest substring without repeating characters\n    return 0\n\ns = sys.stdin.read().rstrip(\"\\r\\n\")\nprint(length_of_longest_substring(s))\n"
+    },
+    "test_cases": [
+      { "input": "abcabcbb\n", "expected_output": "3\n" },
+      { "input": "bbbbb\n", "expected_output": "1\n" },
+      { "input": "pwwkew\n", "expected_output": "3\n" },
+      { "input": "\n", "expected_output": "0\n" },
+      { "input": " \n", "expected_output": "1\n" },
+      { "input": "dvdf\n", "expected_output": "3\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ns = sys.stdin.read().rstrip(\"\\r\\n\")\nlast = {}\nleft = 0\nbest = 0\nfor right, ch in enumerate(s):\n    if ch in last and last[ch] >= left:\n        left = last[ch] + 1\n    last[ch] = right\n    best = max(best, right - left + 1)\nprint(best)\n"
+  },
+  {
+    "slug": "minimum-size-subarray-sum",
+    "title": "Minimum Size Subarray Sum",
+    "statement": "Read integers n and target on the first line, followed by n positive integers on the second line. Print the minimum length of a contiguous subarray whose sum is at least target, or 0 if no such subarray exists.",
+    "difficulty": "Medium",
+    "topics": ["Sliding Window", "Arrays"],
+    "constraints": [
+      "1 <= n <= 100000",
+      "1 <= target <= 10^9",
+      "1 <= nums[i] <= 10000"
+    ],
+    "examples": [
+      {
+        "input": "6 7\n2 3 1 2 4 3\n",
+        "output": "2\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0], target = data[1];\nconst nums = data.slice(2, 2 + n);\n\nfunction minSubArrayLen(t, arr) {\n  // TODO: return minimum subarray length with sum >= t, or 0\n  return 0;\n}\n\nconsole.log(minSubArrayLen(target, nums));\n",
+      "python": "import sys\n\ndef min_subarray_len(target, nums):\n    # TODO: return minimum subarray length with sum >= target, or 0\n    return 0\n\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\nnums = data[2:2 + n]\nprint(min_subarray_len(target, nums))\n"
+    },
+    "test_cases": [
+      { "input": "6 7\n2 3 1 2 4 3\n", "expected_output": "2\n" },
+      { "input": "3 4\n1 4 4\n", "expected_output": "1\n" },
+      { "input": "8 11\n1 1 1 1 1 1 1 1\n", "expected_output": "0\n" },
+      { "input": "1 5\n5\n", "expected_output": "1\n" },
+      { "input": "1 10\n5\n", "expected_output": "0\n" },
+      { "input": "5 15\n1 2 3 4 5\n", "expected_output": "5\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\nnums = data[2:2 + n]\nleft = 0\ncur = 0\nbest = n + 1\nfor right in range(n):\n    cur += nums[right]\n    while cur >= target:\n        best = min(best, right - left + 1)\n        cur -= nums[left]\n        left += 1\nprint(0 if best > n else best)\n"
+  }
+]

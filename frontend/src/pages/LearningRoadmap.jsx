@@ -14,8 +14,11 @@ import {
   deleteLearningPlanRequest,
 } from "../services/learningPlanService";
 import { getApiErrorMessage } from "../services/api";
+import { useTheme } from "../context/ThemeContext";
 
 function LearningRoadmap() {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const [searchParams] = useSearchParams();
   const [plans, setPlans] = useState([]);
   const [selectedPlanId, setSelectedPlanId] = useState(null);
@@ -294,18 +297,48 @@ function LearningRoadmap() {
               <Loader />
             </div>
           ) : plans.length === 0 ? (
-            <div className="glass-card" style={{ textAlign: "center", padding: "3.5rem" }}>
-              <span style={{ fontSize: "3rem", display: "block", marginBottom: "1rem" }}>🗺️</span>
-              <h2 style={{ fontSize: "1.4rem", margin: "0 0 0.5rem" }}>No Learning Roadmaps Active</h2>
-              <p style={{ color: "var(--text-muted)", maxWidth: "520px", margin: "0 auto 1.5rem" }}>
+            <div
+              className="glass-card glass-card--accent"
+              style={{
+                textAlign: "center",
+                padding: "3.75rem 2rem",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+              }}
+            >
+              <div
+                style={{
+                  width: "68px",
+                  height: "68px",
+                  borderRadius: "20px",
+                  display: "grid",
+                  placeItems: "center",
+                  fontSize: "2rem",
+                  marginBottom: "1.25rem",
+                  background: isLight ? "rgba(5, 150, 105, 0.1)" : "rgba(0, 245, 184, 0.1)",
+                  border: isLight ? "1px solid rgba(5, 150, 105, 0.25)" : "1px solid rgba(0, 245, 184, 0.28)",
+                  boxShadow: isLight ? "0 8px 24px rgba(5, 150, 105, 0.12)" : "0 0 28px rgba(0, 245, 184, 0.16)",
+                }}
+              >
+                🗺️
+              </div>
+              <span className="eyebrow" style={{ marginBottom: "0.45rem" }}>
+                AI Study Planner
+              </span>
+              <h2 style={{ fontSize: "1.5rem", margin: "0 0 0.65rem", color: "var(--title)" }}>
+                No Learning Roadmaps Active
+              </h2>
+              <p style={{ color: "var(--text-muted)", maxWidth: "520px", margin: "0 auto 1.75rem", lineHeight: 1.7 }}>
                 Generate a structured, staged study plan based on your target role and skill gaps, with daily time budgets and vetted documentation references.
               </p>
               <button
                 type="button"
                 className="btn btn--primary"
+                style={{ padding: "0.85rem 1.85rem", fontSize: "0.95rem" }}
                 onClick={() => setShowCreateModal(true)}
               >
-                Generate Your First Roadmap
+                Generate Your First Roadmap →
               </button>
             </div>
           ) : (
@@ -362,8 +395,8 @@ function LearningRoadmap() {
                   </button>
                   <button
                     type="button"
-                    className="btn btn--ghost"
-                    style={{ padding: "0.4rem 0.75rem", fontSize: "0.85rem", color: "var(--danger)" }}
+                    className="btn btn--danger"
+                    style={{ padding: "0.4rem 0.85rem", fontSize: "0.85rem" }}
                     onClick={handleDeletePlan}
                   >
                     Delete Plan
@@ -422,8 +455,8 @@ function LearningRoadmap() {
                     <div
                       style={{
                         height: "9px",
-                        background: "rgba(120, 148, 210, 0.15)",
-                        borderRadius: "5px",
+                        background: isLight ? "rgba(5, 150, 105, 0.12)" : "rgba(0, 245, 184, 0.12)",
+                        borderRadius: "999px",
                         overflow: "hidden",
                         marginBottom: "1rem",
                       }}
@@ -432,8 +465,8 @@ function LearningRoadmap() {
                         style={{
                           height: "100%",
                           width: `${Math.max(2, activePlan.progressPercentage || 0)}%`,
-                          background: "linear-gradient(90deg, var(--blue), var(--teal))",
-                          borderRadius: "5px",
+                          background: "linear-gradient(90deg, var(--accent-mint), var(--accent-lime))",
+                          borderRadius: "999px",
                           transition: "width 0.4s ease",
                         }}
                       />
@@ -447,13 +480,13 @@ function LearningRoadmap() {
                           <span
                             key={gIdx}
                             style={{
-                              background: "rgba(98, 245, 160, 0.12)",
+                              background: isLight ? "rgba(5, 150, 105, 0.09)" : "rgba(98, 245, 160, 0.12)",
                               color: "var(--accent-mint)",
                               padding: "0.25rem 0.65rem",
                               borderRadius: "9999px",
                               fontSize: "0.78rem",
                               fontWeight: 600,
-                              border: "1px solid rgba(98, 245, 160, 0.22)",
+                              border: isLight ? "1px solid rgba(5, 150, 105, 0.22)" : "1px solid rgba(98, 245, 160, 0.22)",
                             }}
                           >
                             {gap}
@@ -464,7 +497,7 @@ function LearningRoadmap() {
                   </div>
 
                   {/* Filter Tabs */}
-                  <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.25rem" }}>
+                  <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.25rem", flexWrap: "wrap" }}>
                     {[
                       { id: "all", label: "All Tasks" },
                       { id: "pending", label: "Incomplete" },
@@ -474,10 +507,25 @@ function LearningRoadmap() {
                         key={tab.id}
                         type="button"
                         style={{
-                          background: statusFilter === tab.id ? "var(--accent-mint)" : "rgba(98, 245, 160, 0.08)",
-                          color: statusFilter === tab.id ? "#050907" : "var(--text)",
-                          border: statusFilter === tab.id ? "none" : "1px solid rgba(98, 245, 160, 0.18)",
-                          padding: "0.38rem 0.9rem",
+                          background:
+                            statusFilter === tab.id
+                              ? "var(--accent-mint)"
+                              : isLight
+                              ? "rgba(5, 150, 105, 0.08)"
+                              : "rgba(98, 245, 160, 0.08)",
+                          color:
+                            statusFilter === tab.id
+                              ? isLight
+                                ? "#ffffff"
+                                : "#050907"
+                              : "var(--title)",
+                          border:
+                            statusFilter === tab.id
+                              ? "1px solid transparent"
+                              : isLight
+                              ? "1px solid rgba(5, 150, 105, 0.2)"
+                              : "1px solid rgba(98, 245, 160, 0.18)",
+                          padding: "0.42rem 0.95rem",
                           borderRadius: "9999px",
                           fontSize: "0.85rem",
                           cursor: "pointer",
@@ -521,9 +569,17 @@ function LearningRoadmap() {
                                     display: "flex",
                                     alignItems: "flex-start",
                                     gap: "1rem",
-                                    border: isDone ? "1px solid rgba(98, 245, 160, 0.35)" : "1px solid var(--panel-border)",
+                                    border: isDone
+                                      ? isLight
+                                        ? "1px solid rgba(5, 150, 105, 0.35)"
+                                        : "1px solid rgba(98, 245, 160, 0.35)"
+                                      : "1px solid var(--panel-border)",
                                     opacity: isDone ? 0.85 : 1,
-                                    background: isDone ? "rgba(98, 245, 160, 0.04)" : "var(--panel)",
+                                    background: isDone
+                                      ? isLight
+                                        ? "rgba(5, 150, 105, 0.05)"
+                                        : "rgba(98, 245, 160, 0.04)"
+                                      : "var(--bg-card)",
                                     transition: "all 0.2s ease",
                                   }}
                                 >
@@ -597,9 +653,10 @@ function LearningRoadmap() {
                                           fontSize: "0.8rem",
                                           color: "var(--text-muted)",
                                           marginBottom: "0.5rem",
-                                          background: "rgba(0,0,0,0.2)",
-                                          padding: "0.35rem 0.65rem",
-                                          borderRadius: "4px",
+                                          background: isLight ? "rgba(5, 150, 105, 0.07)" : "rgba(0, 245, 184, 0.06)",
+                                          border: isLight ? "1px solid rgba(5, 150, 105, 0.16)" : "1px solid rgba(0, 245, 184, 0.16)",
+                                          padding: "0.38rem 0.7rem",
+                                          borderRadius: "8px",
                                           display: "inline-block",
                                         }}
                                       >
@@ -643,45 +700,46 @@ function LearningRoadmap() {
           {/* Modal: Generate New Plan */}
           {showCreateModal && (
             <div
-              style={{
-                position: "fixed",
-                inset: 0,
-                background: "rgba(0,0,0,0.7)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: "1rem",
-                zIndex: 1000,
+              className="nexa-modal-backdrop"
+              role="presentation"
+              onClick={() => {
+                if (!isSubmitting) setShowCreateModal(false);
               }}
             >
               <div
-                className="glass-card"
-                style={{
-                  maxWidth: "520px",
-                  width: "100%",
-                  padding: "2rem",
-                  background: "#0d1527",
-                  border: "1px solid var(--panel-border)",
-                  borderRadius: "12px",
-                }}
+                className="nexa-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="create-roadmap-title"
+                onClick={(e) => e.stopPropagation()}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
-                  <h3 style={{ margin: 0, fontSize: "1.25rem" }}>Generate Personalized Roadmap</h3>
+                <div className="nexa-modal__header">
+                  <div>
+                    <span className="eyebrow" style={{ marginBottom: "0.35rem" }}>
+                      AI Roadmap Generator
+                    </span>
+                    <h3 id="create-roadmap-title" style={{ margin: 0, fontSize: "1.35rem", color: "var(--title)", fontWeight: 800 }}>
+                      Generate Personalized Roadmap
+                    </h3>
+                  </div>
                   <button
                     type="button"
+                    className="nexa-modal__close"
+                    aria-label="Close modal"
                     onClick={() => setShowCreateModal(false)}
-                    style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.2rem", cursor: "pointer" }}
+                    disabled={isSubmitting}
                   >
                     ✕
                   </button>
                 </div>
 
-                <form onSubmit={handleCreatePlan} style={{ display: "grid", gap: "1rem" }}>
+                <form onSubmit={handleCreatePlan} style={{ display: "grid", gap: "1.15rem" }}>
                   <div>
-                    <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                    <label htmlFor="roadmap-target-role" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                       Target Role *
                     </label>
                     <input
+                      id="roadmap-target-role"
                       type="text"
                       className="form-input"
                       value={targetRole}
@@ -692,10 +750,11 @@ function LearningRoadmap() {
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                    <label htmlFor="roadmap-skill-gaps" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                       Focus Areas / Skill Gaps (comma-separated)
                     </label>
                     <input
+                      id="roadmap-skill-gaps"
                       type="text"
                       className="form-input"
                       value={skillGapsInput}
@@ -704,12 +763,13 @@ function LearningRoadmap() {
                     />
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "1rem" }}>
                     <div>
-                      <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                      <label htmlFor="roadmap-daily-time" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                         Daily Study Time
                       </label>
                       <select
+                        id="roadmap-daily-time"
                         className="form-input"
                         value={minutesPerDay}
                         onChange={(e) => setMinutesPerDay(e.target.value)}
@@ -722,10 +782,11 @@ function LearningRoadmap() {
                     </div>
 
                     <div>
-                      <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                      <label htmlFor="roadmap-learning-style" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                         Learning Style
                       </label>
                       <select
+                        id="roadmap-learning-style"
                         className="form-input"
                         value={learningStyle}
                         onChange={(e) => setLearningStyle(e.target.value)}
@@ -738,10 +799,10 @@ function LearningRoadmap() {
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem", marginTop: "1rem" }}>
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
                     <button
                       type="button"
-                      className="btn btn--outline"
+                      className="btn btn--ghost"
                       onClick={() => setShowCreateModal(false)}
                       disabled={isSubmitting}
                     >
@@ -752,7 +813,8 @@ function LearningRoadmap() {
                       className="btn btn--primary"
                       disabled={isSubmitting}
                     >
-                      {isSubmitting ? "Generating Roadmap..." : "Generate Roadmap"}
+                      {isSubmitting && <span className="btn-spinner" aria-hidden="true" />}
+                      <span>{isSubmitting ? "Generating Roadmap..." : "Generate Roadmap →"}</span>
                     </button>
                   </div>
                 </form>
@@ -763,45 +825,47 @@ function LearningRoadmap() {
           {/* Modal: Add Custom Task */}
           {showAddTaskModal && (
             <div
-              style={{
-                position: "fixed",
-                inset: 0,
-                background: "rgba(0,0,0,0.7)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: "1rem",
-                zIndex: 1000,
+              className="nexa-modal-backdrop"
+              role="presentation"
+              onClick={() => {
+                if (!isSubmitting) setShowAddTaskModal(false);
               }}
             >
               <div
-                className="glass-card"
-                style={{
-                  maxWidth: "500px",
-                  width: "100%",
-                  padding: "2rem",
-                  background: "#0d1527",
-                  border: "1px solid var(--panel-border)",
-                  borderRadius: "12px",
-                }}
+                className="nexa-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="add-task-title"
+                style={{ maxWidth: "510px" }}
+                onClick={(e) => e.stopPropagation()}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
-                  <h3 style={{ margin: 0, fontSize: "1.25rem" }}>Add Custom Study Task</h3>
+                <div className="nexa-modal__header">
+                  <div>
+                    <span className="eyebrow" style={{ marginBottom: "0.35rem" }}>
+                      Custom Study Module
+                    </span>
+                    <h3 id="add-task-title" style={{ margin: 0, fontSize: "1.35rem", color: "var(--title)", fontWeight: 800 }}>
+                      Add Custom Study Task
+                    </h3>
+                  </div>
                   <button
                     type="button"
+                    className="nexa-modal__close"
+                    aria-label="Close modal"
                     onClick={() => setShowAddTaskModal(false)}
-                    style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "1.2rem", cursor: "pointer" }}
+                    disabled={isSubmitting}
                   >
                     ✕
                   </button>
                 </div>
 
-                <form onSubmit={handleAddCustomTask} style={{ display: "grid", gap: "1rem" }}>
+                <form onSubmit={handleAddCustomTask} style={{ display: "grid", gap: "1.1rem" }}>
                   <div>
-                    <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                    <label htmlFor="task-topic-name" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                       Topic Name *
                     </label>
                     <input
+                      id="task-topic-name"
                       type="text"
                       className="form-input"
                       value={newTaskTopic}
@@ -812,10 +876,11 @@ function LearningRoadmap() {
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                    <label htmlFor="task-description" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                       Task Description *
                     </label>
                     <textarea
+                      id="task-description"
                       className="form-input"
                       value={newTaskAction}
                       onChange={(e) => setNewTaskAction(e.target.value)}
@@ -825,12 +890,13 @@ function LearningRoadmap() {
                     />
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "1rem" }}>
                     <div>
-                      <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                      <label htmlFor="task-minutes" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                         Time Estimate (mins)
                       </label>
                       <input
+                        id="task-minutes"
                         type="number"
                         className="form-input"
                         value={newTaskMinutes}
@@ -841,10 +907,11 @@ function LearningRoadmap() {
                     </div>
 
                     <div>
-                      <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                      <label htmlFor="task-stage" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                         Stage / Category
                       </label>
                       <input
+                        id="task-stage"
                         type="text"
                         className="form-input"
                         value={newTaskStage}
@@ -855,10 +922,11 @@ function LearningRoadmap() {
                   </div>
 
                   <div>
-                    <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                    <label htmlFor="task-outcome" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                       Expected Outcome (optional)
                     </label>
                     <input
+                      id="task-outcome"
                       type="text"
                       className="form-input"
                       value={newTaskOutcome}
@@ -867,10 +935,10 @@ function LearningRoadmap() {
                     />
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem", marginTop: "1rem" }}>
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem", marginTop: "0.75rem", flexWrap: "wrap" }}>
                     <button
                       type="button"
-                      className="btn btn--outline"
+                      className="btn btn--ghost"
                       onClick={() => setShowAddTaskModal(false)}
                       disabled={isSubmitting}
                     >
@@ -881,7 +949,8 @@ function LearningRoadmap() {
                       className="btn btn--primary"
                       disabled={isSubmitting}
                     >
-                      {isSubmitting ? "Adding..." : "Add to Roadmap"}
+                      {isSubmitting && <span className="btn-spinner" aria-hidden="true" />}
+                      <span>{isSubmitting ? "Adding..." : "Add to Roadmap"}</span>
                     </button>
                   </div>
                 </form>

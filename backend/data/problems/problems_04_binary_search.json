@@ -1,0 +1,180 @@
+[
+  {
+    "slug": "binary-search",
+    "title": "Binary Search",
+    "statement": "Read integers n and target on the first line, followed by n strictly increasing integers on the second line. Use binary search to print the 0-based index of target, or -1 if target is not present.",
+    "difficulty": "Easy",
+    "topics": ["Binary Search", "Arrays"],
+    "constraints": [
+      "1 <= n <= 100000",
+      "-100000 <= nums[i], target <= 100000",
+      "All integers in nums are unique and sorted ascending"
+    ],
+    "examples": [
+      {
+        "input": "6 9\n-1 0 3 5 9 12\n",
+        "output": "4\n"
+      },
+      {
+        "input": "6 2\n-1 0 3 5 9 12\n",
+        "output": "-1\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0], target = data[1];\nconst nums = data.slice(2, 2 + n);\n\nfunction binarySearch(arr, t) {\n  // TODO: return 0-based index of t in sorted arr, or -1\n  return -1;\n}\n\nconsole.log(binarySearch(nums, target));\n",
+      "python": "import sys\n\ndef binary_search(nums, target):\n    # TODO: return 0-based index of target in sorted nums, or -1\n    return -1\n\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\nnums = data[2:2 + n]\nprint(binary_search(nums, target))\n"
+    },
+    "test_cases": [
+      { "input": "6 9\n-1 0 3 5 9 12\n", "expected_output": "4\n" },
+      { "input": "6 2\n-1 0 3 5 9 12\n", "expected_output": "-1\n" },
+      { "input": "1 5\n5\n", "expected_output": "0\n" },
+      { "input": "1 -3\n5\n", "expected_output": "-1\n" },
+      { "input": "5 -10\n-10 -5 0 5 10\n", "expected_output": "0\n" },
+      { "input": "5 10\n-10 -5 0 5 10\n", "expected_output": "4\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\nnums = data[2:2 + n]\nl, r = 0, n - 1\nans = -1\nwhile l <= r:\n    mid = (l + r) // 2\n    if nums[mid] == target:\n        ans = mid\n        break\n    if nums[mid] < target:\n        l = mid + 1\n    else:\n        r = mid - 1\nprint(ans)\n"
+  },
+  {
+    "slug": "search-in-rotated-sorted-array",
+    "title": "Search in Rotated Sorted Array",
+    "statement": "Read integers n and target on the first line, followed by n distinct integers that were originally sorted ascending and then rotated at an unknown pivot index. Print the 0-based index of target, or -1 if absent, in O(log n) time.",
+    "difficulty": "Medium",
+    "topics": ["Binary Search", "Arrays"],
+    "constraints": [
+      "1 <= n <= 100000",
+      "-100000 <= nums[i], target <= 100000",
+      "All values in nums are distinct"
+    ],
+    "examples": [
+      {
+        "input": "7 0\n4 5 6 7 0 1 2\n",
+        "output": "4\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0], target = data[1];\nconst nums = data.slice(2, 2 + n);\n\nfunction searchRotated(arr, t) {\n  // TODO: return 0-based index of t in rotated sorted arr, or -1\n  return -1;\n}\n\nconsole.log(searchRotated(nums, target));\n",
+      "python": "import sys\n\ndef search_rotated(nums, target):\n    # TODO: return 0-based index of target in rotated sorted nums, or -1\n    return -1\n\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\nnums = data[2:2 + n]\nprint(search_rotated(nums, target))\n"
+    },
+    "test_cases": [
+      { "input": "7 0\n4 5 6 7 0 1 2\n", "expected_output": "4\n" },
+      { "input": "7 3\n4 5 6 7 0 1 2\n", "expected_output": "-1\n" },
+      { "input": "1 0\n1\n", "expected_output": "-1\n" },
+      { "input": "1 1\n1\n", "expected_output": "0\n" },
+      { "input": "5 5\n1 2 3 4 5\n", "expected_output": "4\n" },
+      { "input": "6 -2\n3 5 8 -4 -2 0\n", "expected_output": "4\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\nnums = data[2:2 + n]\nl, r = 0, n - 1\nans = -1\nwhile l <= r:\n    mid = (l + r) // 2\n    if nums[mid] == target:\n        ans = mid\n        break\n    if nums[l] <= nums[mid]:\n        if nums[l] <= target < nums[mid]:\n            r = mid - 1\n        else:\n            l = mid + 1\n    else:\n        if nums[mid] < target <= nums[r]:\n            l = mid + 1\n        else:\n            r = mid - 1\nprint(ans)\n"
+  },
+  {
+    "slug": "find-minimum-in-rotated-sorted-array",
+    "title": "Find Minimum in Rotated Sorted Array",
+    "statement": "Read n on the first line, followed by n distinct integers that were sorted ascending and then rotated between 1 and n times. Print the minimum integer in O(log n) time.",
+    "difficulty": "Medium",
+    "topics": ["Binary Search", "Arrays"],
+    "constraints": [
+      "1 <= n <= 100000",
+      "-100000 <= nums[i] <= 100000",
+      "All values in nums are distinct"
+    ],
+    "examples": [
+      {
+        "input": "5\n3 4 5 1 2\n",
+        "output": "1\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0];\nconst nums = data.slice(1, n + 1);\n\nfunction findMin(arr) {\n  // TODO: return minimum integer in rotated sorted array\n  return arr[0];\n}\n\nconsole.log(findMin(nums));\n",
+      "python": "import sys\n\ndef find_min(nums):\n    # TODO: return minimum integer in rotated sorted array\n    return nums[0]\n\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\nnums = data[1:n + 1]\nprint(find_min(nums))\n"
+    },
+    "test_cases": [
+      { "input": "5\n3 4 5 1 2\n", "expected_output": "1\n" },
+      { "input": "7\n4 5 6 7 0 1 2\n", "expected_output": "0\n" },
+      { "input": "4\n11 13 15 17\n", "expected_output": "11\n" },
+      { "input": "1\n-7\n", "expected_output": "-7\n" },
+      { "input": "2\n2 1\n", "expected_output": "1\n" },
+      { "input": "6\n5 10 -8 -3 0 2\n", "expected_output": "-8\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn = data[0]\nnums = data[1:n + 1]\nl, r = 0, n - 1\nwhile l < r:\n    mid = (l + r) // 2\n    if nums[mid] > nums[r]:\n        l = mid + 1\n    else:\n        r = mid\nprint(nums[l])\n"
+  },
+  {
+    "slug": "koko-eating-bananas",
+    "title": "Koko Eating Bananas",
+    "statement": "Read integers n and h on the first line, followed by n positive integers representing banana pile sizes on the second line. Each hour you choose one pile and eat up to k bananas from it (finishing smaller piles without moving to another pile in the same hour). Print the smallest positive integer eating speed k that finishes all piles within h hours.",
+    "difficulty": "Medium",
+    "topics": ["Binary Search", "Arrays"],
+    "constraints": [
+      "1 <= n <= 100000",
+      "n <= h <= 10^9",
+      "1 <= piles[i] <= 10^9"
+    ],
+    "examples": [
+      {
+        "input": "4 8\n3 6 7 11\n",
+        "output": "4\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0], h = data[1];\nconst piles = data.slice(2, 2 + n);\n\nfunction minEatingSpeed(arr, hours) {\n  // TODO: return minimum integer eating speed k to finish within hours\n  return 1;\n}\n\nconsole.log(minEatingSpeed(piles, h));\n",
+      "python": "import sys\n\ndef min_eating_speed(piles, h):\n    # TODO: return minimum integer eating speed k to finish within h hours\n    return 1\n\ndata = list(map(int, sys.stdin.read().split()))\nn, h = data[0], data[1]\npiles = data[2:2 + n]\nprint(min_eating_speed(piles, h))\n"
+    },
+    "test_cases": [
+      { "input": "4 8\n3 6 7 11\n", "expected_output": "4\n" },
+      { "input": "5 5\n30 11 23 4 20\n", "expected_output": "30\n" },
+      { "input": "5 6\n30 11 23 4 20\n", "expected_output": "23\n" },
+      { "input": "1 1000000000\n1000000000\n", "expected_output": "1\n" },
+      { "input": "3 3\n1 1 1\n", "expected_output": "1\n" },
+      { "input": "4 10\n100 100 100 100\n", "expected_output": "50\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\ndata = list(map(int, sys.stdin.read().split()))\nn, h = data[0], data[1]\npiles = data[2:2 + n]\nl, r = 1, max(piles)\nwhile l < r:\n    mid = (l + r) // 2\n    hours = sum((p + mid - 1) // mid for p in piles)\n    if hours <= h:\n        r = mid\n    else:\n        l = mid + 1\nprint(l)\n"
+  },
+  {
+    "slug": "search-insert-position",
+    "title": "Search Insert Position",
+    "statement": "Read integers n and target on the first line, followed by n strictly increasing integers on the second line. Print the 0-based index of target if it exists in the array; otherwise print the index where target should be inserted to keep the array sorted.",
+    "difficulty": "Easy",
+    "topics": ["Binary Search", "Arrays"],
+    "constraints": [
+      "1 <= n <= 100000",
+      "-100000 <= nums[i], target <= 100000",
+      "All values in nums are distinct and sorted ascending"
+    ],
+    "examples": [
+      {
+        "input": "4 5\n1 3 5 6\n",
+        "output": "2\n"
+      },
+      {
+        "input": "4 2\n1 3 5 6\n",
+        "output": "1\n"
+      }
+    ],
+    "starter_code": {
+      "javascript": "const fs = require(\"fs\");\nconst data = fs.readFileSync(0, \"utf8\").trim().split(/\\s+/).map(Number);\nconst n = data[0], target = data[1];\nconst nums = data.slice(2, 2 + n);\n\nfunction searchInsert(arr, t) {\n  // TODO: return index of t or insertion index in O(log n)\n  return 0;\n}\n\nconsole.log(searchInsert(nums, target));\n",
+      "python": "import sys\n\ndef search_insert(nums, target):\n    # TODO: return index of target or insertion index in O(log n)\n    return 0\n\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\nnums = data[2:2 + n]\nprint(search_insert(nums, target))\n"
+    },
+    "test_cases": [
+      { "input": "4 5\n1 3 5 6\n", "expected_output": "2\n" },
+      { "input": "4 2\n1 3 5 6\n", "expected_output": "1\n" },
+      { "input": "4 7\n1 3 5 6\n", "expected_output": "4\n" },
+      { "input": "4 0\n1 3 5 6\n", "expected_output": "0\n" },
+      { "input": "1 -5\n-10\n", "expected_output": "1\n" },
+      { "input": "1 -10\n-10\n", "expected_output": "0\n" }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_kb": 131072,
+    "is_active": true,
+    "reference_solution": "import sys\nimport bisect\ndata = list(map(int, sys.stdin.read().split()))\nn, target = data[0], data[1]\nnums = data[2:2 + n]\nprint(bisect.bisect_left(nums, target))\n"
+  }
+]
