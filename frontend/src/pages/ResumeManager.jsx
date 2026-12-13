@@ -9,8 +9,11 @@ import {
   getResumeByIdRequest,
 } from "../services/resumeService";
 import { getApiErrorMessage } from "../services/api";
+import { useTheme } from "../context/ThemeContext";
 
 function ResumeManager() {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const [resumes, setResumes] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
@@ -146,7 +149,7 @@ function ResumeManager() {
 
           {/* Upload Dropzone */}
           <div
-            className={`glass-card upload-dropzone ${dragActive ? "drag-active" : ""}`}
+            className={`glass-card glass-card--static upload-dropzone ${dragActive ? "drag-active" : ""}`}
             onDragEnter={handleDrag}
             onDragLeave={handleDrag}
             onDragOver={handleDrag}
@@ -285,7 +288,7 @@ function ResumeManager() {
               style={{
                 position: "fixed",
                 inset: 0,
-                background: "rgba(0,0,0,0.75)",
+                background: isLight ? "rgba(11, 23, 19, 0.45)" : "rgba(0,0,0,0.75)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -295,14 +298,14 @@ function ResumeManager() {
               onClick={() => setIsInspecting(false)}
             >
               <div
-                className="glass-card"
+                className="glass-card glass-card--static"
                 style={{
                   maxWidth: "750px",
                   width: "100%",
                   maxHeight: "85vh",
                   overflowY: "auto",
                   padding: "2rem",
-                  background: "#080e1a",
+                  background: isLight ? "var(--bg-card)" : "#080e1a",
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
@@ -346,12 +349,12 @@ function ResumeManager() {
                   <span className="eyebrow">Extracted Text Content</span>
                   <pre
                     style={{
-                      background: "rgba(0,0,0,0.4)",
+                      background: "var(--code-bg, rgba(0,0,0,0.4))",
                       padding: "1rem",
                       borderRadius: "8px",
                       whiteSpace: "pre-wrap",
                       fontSize: "0.85rem",
-                      color: "var(--text-muted)",
+                      color: isLight ? "var(--text-primary)" : "var(--text-muted)",
                       maxHeight: "300px",
                       overflowY: "auto",
                       border: "1px solid var(--panel-border)",

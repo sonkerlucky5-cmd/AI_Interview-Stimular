@@ -5,6 +5,7 @@ import StatCard from "../components/StatCard";
 import SkillRadarChart from "../components/SkillRadarChart";
 import ProgressRing from "../components/ProgressRing";
 import useAuth from "../hooks/useAuth";
+import { useTheme } from "../context/ThemeContext";
 import { getResumesRequest } from "../services/resumeService";
 import { getJobsRequest } from "../services/jobService";
 import { getMatchesRequest } from "../services/matchService";
@@ -21,6 +22,8 @@ const emptyWeek = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) =>
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const [interviewCount, setInterviewCount] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
   const [inProgressCount, setInProgressCount] = useState(0);
@@ -190,7 +193,7 @@ export default function Dashboard() {
                     fontSize: "0.88rem",
                     fontWeight: 600,
                     borderRadius: "999px",
-                    background: "rgba(255, 255, 255, 0.05)",
+                    background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
                     border: "1px solid rgba(0, 245, 184, 0.25)",
                     color: "var(--title)",
                     textDecoration: "none",
@@ -303,10 +306,10 @@ export default function Dashboard() {
                 padding: "1.6rem 1.85rem",
                 borderRadius: "20px",
                 border: "1px solid rgba(0, 245, 184, 0.22)",
-                background: "rgba(10, 30, 26, 0.72)",
+                background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
               }}
             >
-              <h2 style={{ fontSize: "1.15rem", margin: "0 0 0.4rem", color: "#fff" }}>
+              <h2 style={{ fontSize: "1.15rem", margin: "0 0 0.4rem", color: "var(--title)" }}>
                 Start your first interview session
               </h2>
               <p style={{ color: "var(--text-muted)", margin: "0 0 1rem", fontSize: "0.9rem", lineHeight: 1.6 }}>
@@ -327,11 +330,11 @@ export default function Dashboard() {
                   <span className="eyebrow" style={{ color: "var(--accent-mint)", marginBottom: "0.2rem" }}>
                     Recent Activity
                   </span>
-                  <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "#fff", margin: 0 }}>
+                  <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--title)", margin: 0 }}>
                     Recent Interviews
                   </h2>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", width: "100%", maxWidth: "280px" }}>
                   <input
                     type="search"
                     placeholder="Filter interviews"
@@ -342,11 +345,12 @@ export default function Dashboard() {
                       padding: "0.4rem 0.85rem",
                       fontSize: "0.82rem",
                       borderRadius: "999px",
-                      background: "rgba(255, 255, 255, 0.04)",
+                      background: "var(--surface-subtle, rgba(255, 255, 255, 0.04))",
                       border: "1px solid rgba(0, 245, 184, 0.22)",
-                      color: "#fff",
+                      color: "var(--text-primary)",
                       outline: "none",
-                      width: "160px",
+                      flex: "1 1 130px",
+                      minWidth: 0,
                     }}
                   />
                   <Link to="/interviews" style={{ fontSize: "0.82rem", color: "var(--accent-mint)", fontWeight: 600 }}>
@@ -370,7 +374,7 @@ export default function Dashboard() {
                     <div key={item.id} className="session-item">
                       <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", minWidth: 0 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
-                          <strong style={{ color: "#fff", fontSize: "0.92rem" }}>
+                          <strong style={{ color: "var(--title)", fontSize: "0.92rem" }}>
                             {item.target_role || item.targetRole || "Technical Interview"}
                           </strong>
                           <span
@@ -400,7 +404,7 @@ export default function Dashboard() {
                             padding: "0.22rem 0.6rem",
                             borderRadius: "999px",
                             background: item.status === "completed" ? "rgba(0, 245, 184, 0.15)" : "rgba(255, 193, 7, 0.15)",
-                            color: item.status === "completed" ? "var(--accent-mint)" : "#ffc107",
+                            color: item.status === "completed" ? "var(--accent-mint)" : isLight ? "var(--accent-amber)" : "#ffc107",
                             border: `1px solid ${item.status === "completed" ? "rgba(0, 245, 184, 0.3)" : "rgba(255, 193, 7, 0.3)"}`,
                             textTransform: "capitalize",
                             whiteSpace: "nowrap",
@@ -435,7 +439,7 @@ export default function Dashboard() {
                 padding: "1.8rem 2rem",
                 borderRadius: "24px",
                 border: "1px solid rgba(0, 245, 184, 0.22)",
-                background: "rgba(10, 30, 26, 0.72)",
+                background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
                 backdropFilter: "blur(18px)",
                 display: "flex",
                 flexDirection: "column",
@@ -447,11 +451,11 @@ export default function Dashboard() {
                   <span className="eyebrow" style={{ color: "var(--accent-mint)", marginBottom: "0.2rem" }}>
                     Competency Matrix
                   </span>
-                  <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "#fff", margin: 0 }}>
+                  <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--title)", margin: 0 }}>
                     Skill Performance
                   </h2>
                 </div>
-                <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", background: "rgba(255, 255, 255, 0.05)", padding: "0.2rem 0.6rem", borderRadius: "999px" }}>
+                <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))", padding: "0.2rem 0.6rem", borderRadius: "999px" }}>
                   5 Dimensions
                 </span>
               </div>
@@ -464,7 +468,7 @@ export default function Dashboard() {
                 <SkillRadarChart dimensions={dimensionAverages} size={290} />
               </div>
 
-              <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.85rem", fontSize: "0.82rem", color: "var(--text-muted)", borderTop: "1px solid rgba(255, 255, 255, 0.06)", paddingTop: "0.85rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.85rem", fontSize: "0.82rem", color: "var(--text-muted)", borderTop: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.06))", paddingTop: "0.85rem" }}>
                 <span>Scored sessions: <strong>{completedCount}</strong></span>
                 <Link to="/analytics" style={{ color: "var(--accent-mint)", fontWeight: 600 }}>
                   Detailed Breakdown →
@@ -482,7 +486,7 @@ export default function Dashboard() {
                 padding: "1.8rem 2rem",
                 borderRadius: "24px",
                 border: "1px solid rgba(0, 245, 184, 0.22)",
-                background: "rgba(10, 30, 26, 0.72)",
+                background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
                 backdropFilter: "blur(18px)",
                 display: "flex",
                 flexDirection: "column",
@@ -494,7 +498,7 @@ export default function Dashboard() {
                   <span className="eyebrow" style={{ color: "var(--accent-mint)", marginBottom: "0.2rem" }}>
                     Last 7 days
                   </span>
-                  <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "#fff", margin: 0 }}>
+                  <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--title)", margin: 0 }}>
                     Weekly Practice Activity
                   </h2>
                 </div>
@@ -531,10 +535,16 @@ export default function Dashboard() {
                         maxWidth: "34px",
                         height: `${Math.max(8, ((w.count || 0) / maxWeekly) * 100)}%`,
                         background: w.count
-                          ? "linear-gradient(180deg, #00F5B8 0%, #00DDA5 100%)"
-                          : "rgba(255, 255, 255, 0.06)",
+                          ? isLight
+                            ? "linear-gradient(180deg, #059669 0%, #10B981 100%)"
+                            : "linear-gradient(180deg, #00F5B8 0%, #00DDA5 100%)"
+                          : "var(--surface-subtle, rgba(255, 255, 255, 0.06))",
                         borderRadius: "8px 8px 2px 2px",
-                        boxShadow: w.count ? "0 0 16px rgba(0, 245, 184, 0.35)" : "none",
+                        boxShadow: w.count
+                          ? isLight
+                            ? "0 4px 12px rgba(5, 150, 105, 0.22)"
+                            : "0 0 16px rgba(0, 245, 184, 0.35)"
+                          : "none",
                         transition: "height 0.6s cubic-bezier(0.16, 1, 0.3, 1)",
                       }}
                       title={`${w.count} sessions on ${w.day}`}
@@ -549,7 +559,7 @@ export default function Dashboard() {
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: "1.2rem", fontSize: "0.82rem", color: "var(--text-muted)" }}>
                 <span>
                   Sessions this week:{" "}
-                  <strong style={{ color: "#fff" }}>
+                  <strong style={{ color: "var(--title)" }}>
                     {weeklySessionsCount}
                   </strong>
                 </span>
@@ -569,10 +579,11 @@ export default function Dashboard() {
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
-                background:
-                  "radial-gradient(circle at top right, rgba(0, 245, 184, 0.12), transparent 60%), rgba(10, 30, 26, 0.8)",
+                background: isLight
+                  ? "radial-gradient(circle at top right, rgba(5, 150, 105, 0.08), transparent 60%), var(--bg-card)"
+                  : "radial-gradient(circle at top right, rgba(0, 245, 184, 0.12), transparent 60%), rgba(10, 30, 26, 0.8)",
                 backdropFilter: "blur(20px)",
-                boxShadow: "0 20px 50px rgba(0, 0, 0, 0.5)",
+                boxShadow: "var(--card-shadow, 0 20px 50px rgba(0, 0, 0, 0.5))",
               }}
             >
               <div>
@@ -595,7 +606,7 @@ export default function Dashboard() {
                   <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>AI Curated</span>
                 </div>
 
-                <h3 style={{ fontSize: "1.3rem", fontWeight: 800, color: "#fff", marginBottom: "0.5rem" }}>
+                <h3 style={{ fontSize: "1.3rem", fontWeight: 800, color: "var(--title)", marginBottom: "0.5rem" }}>
                   Practise {targetLabel}
                 </h3>
                 <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", lineHeight: 1.6, margin: "0 0 1.25rem" }}>
@@ -610,12 +621,16 @@ export default function Dashboard() {
                   textAlign: "center",
                   padding: "0.85rem",
                   borderRadius: "999px",
-                  background: "linear-gradient(135deg, #00F5B8 0%, #00DDA5 100%)",
-                  color: "#030907",
+                  background: isLight
+                    ? "var(--accent-mint)"
+                    : "linear-gradient(135deg, #00F5B8 0%, #00DDA5 100%)",
+                  color: isLight ? "#ffffff" : "#030907",
                   fontWeight: 800,
                   fontSize: "0.92rem",
                   textDecoration: "none",
-                  boxShadow: "0 4px 20px rgba(0, 245, 184, 0.35)",
+                  boxShadow: isLight
+                    ? "0 6px 18px rgba(5, 150, 105, 0.25)"
+                    : "0 4px 20px rgba(0, 245, 184, 0.35)",
                   transition: "transform 0.18s ease, box-shadow 0.18s ease",
                 }}
               >

@@ -297,7 +297,7 @@ function InterviewRoom() {
             <span>Live AI Mock Interview</span>
           </div>
 
-          <h1 style={{ margin: 0, fontSize: "1.25rem", color: "#fff", fontWeight: 800 }}>
+          <h1 style={{ margin: 0, fontSize: "1.25rem", color: "var(--title)", fontWeight: 800 }}>
             {session?.target_role}
           </h1>
 
@@ -418,14 +418,14 @@ function InterviewRoom() {
 
           {/* Answer Form Card */}
           <div
-            className="glass-card"
+            className="glass-card glass-card--static"
             style={{
               padding: "1.8rem 2rem",
               borderRadius: "24px",
               border: "1px solid rgba(0, 245, 184, 0.22)",
               background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
               backdropFilter: "blur(20px)",
-              boxShadow: "0 20px 50px rgba(0, 0, 0, 0.5)",
+              boxShadow: "var(--card-shadow, 0 20px 50px rgba(0, 0, 0, 0.5))",
             }}
           >
             <form onSubmit={handleSubmitAnswer}>
@@ -496,9 +496,9 @@ function InterviewRoom() {
                   marginBottom: "1.2rem",
                   borderRadius: "16px",
                   padding: "1.1rem 1.25rem",
-                  background: "rgba(6, 18, 15, 0.85)",
+                  background: "var(--surface-input, rgba(6, 18, 15, 0.85))",
                   border: "1px solid rgba(0, 245, 184, 0.25)",
-                  color: "#fff",
+                  color: "var(--text-primary)",
                 }}
                 autoFocus
               />
@@ -545,7 +545,7 @@ function InterviewRoom() {
           <div className="speaking-tip-card">
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "1rem" }}>
               <span style={{ fontSize: "1.2rem" }}>🎯</span>
-              <strong style={{ fontSize: "1.05rem", color: "#fff" }}>AI Speaking Guidance</strong>
+              <strong style={{ fontSize: "1.05rem", color: "var(--title)" }}>AI Speaking Guidance</strong>
             </div>
 
             <div style={{ display: "grid", gap: "0.75rem" }}>
@@ -568,7 +568,7 @@ function InterviewRoom() {
           <div className="speaking-tip-card">
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "1rem" }}>
               <span style={{ fontSize: "1.2rem" }}>📊</span>
-              <strong style={{ fontSize: "1.05rem", color: "#fff" }}>Evaluation Rubric</strong>
+              <strong style={{ fontSize: "1.05rem", color: "var(--title)" }}>Evaluation Rubric</strong>
             </div>
 
             <div style={{ display: "grid", gap: "0.65rem" }}>
@@ -583,7 +583,7 @@ function InterviewRoom() {
                   style={{
                     padding: "0.7rem 0.85rem",
                     borderRadius: "10px",
-                    background: "rgba(255, 255, 255, 0.02)",
+                    background: "var(--surface-subtle, rgba(255, 255, 255, 0.02))",
                     border: "1px solid rgba(0, 245, 184, 0.12)",
                   }}
                 >

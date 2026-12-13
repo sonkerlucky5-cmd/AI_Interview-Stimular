@@ -186,14 +186,14 @@ function InterviewSetup() {
 
           {/* Wizard Card Body */}
           <div
-            className="glass-card"
+            className="glass-card glass-card--static"
             style={{
               padding: "2.2rem 2.4rem",
               borderRadius: "24px",
               border: "1px solid rgba(0, 245, 184, 0.25)",
-              background: "rgba(10, 30, 26, 0.72)",
+              background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
               backdropFilter: "blur(20px)",
-              boxShadow: "0 20px 60px rgba(0, 0, 0, 0.6)",
+              boxShadow: "var(--card-shadow, 0 20px 60px rgba(0, 0, 0, 0.6))",
             }}
           >
             <form onSubmit={handleNextStep}>
@@ -221,8 +221,8 @@ function InterviewSetup() {
                         fontSize: "1rem",
                         borderRadius: "12px",
                         border: "1px solid rgba(0, 245, 184, 0.25)",
-                        background: "rgba(6, 18, 15, 0.8)",
-                        color: "#fff",
+                        background: "var(--surface-input, rgba(6, 18, 15, 0.8))",
+                        color: "var(--text-primary)",
                       }}
                     />
 
@@ -236,7 +236,7 @@ function InterviewSetup() {
                           style={{
                             background: targetRole === role ? "rgba(0, 245, 184, 0.2)" : "rgba(0, 245, 184, 0.06)",
                             borderColor: targetRole === role ? "var(--accent-mint)" : "rgba(0, 245, 184, 0.2)",
-                            color: targetRole === role ? "#fff" : "var(--accent-mint)",
+                            color: targetRole === role ? "var(--title)" : "var(--accent-mint)",
                             fontWeight: targetRole === role ? 700 : 500,
                             cursor: "pointer",
                           }}
@@ -253,7 +253,7 @@ function InterviewSetup() {
                     style={{
                       padding: "1.4rem",
                       borderRadius: "16px",
-                      background: "rgba(255, 255, 255, 0.02)",
+                      background: "var(--surface-subtle, rgba(255, 255, 255, 0.02))",
                       border: "1px solid rgba(0, 245, 184, 0.15)",
                       display: "grid",
                       gap: "1.2rem",
@@ -318,7 +318,7 @@ function InterviewSetup() {
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.2rem" }}>
                     <div>
-                      <h2 style={{ fontSize: "1.2rem", color: "#fff", margin: "0 0 0.25rem" }}>Select Interview Focus</h2>
+                      <h2 style={{ fontSize: "1.2rem", color: "var(--title)", margin: "0 0 0.25rem" }}>Select Interview Focus</h2>
                       <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Choose the evaluation style for your mock session</span>
                     </div>
                     <span style={{ fontSize: "0.78rem", color: "var(--accent-mint)", fontWeight: 600 }}>Step 2 of 3</span>
@@ -336,7 +336,7 @@ function InterviewSetup() {
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "0.4rem" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                               <span style={{ fontSize: "1.6rem" }}>{type.icon}</span>
-                              <strong style={{ fontSize: "1.05rem", color: "#fff" }}>
+                              <strong style={{ fontSize: "1.05rem", color: "var(--title)" }}>
                                 {type.title}
                               </strong>
                             </div>
@@ -346,8 +346,8 @@ function InterviewSetup() {
                                 fontWeight: 700,
                                 padding: "0.2rem 0.6rem",
                                 borderRadius: "999px",
-                                background: isSelected ? "var(--accent-mint)" : "rgba(255, 255, 255, 0.08)",
-                                color: isSelected ? "#030907" : "var(--accent-mint)",
+                                background: isSelected ? "var(--accent-mint)" : "var(--surface-subtle, rgba(255, 255, 255, 0.08))",
+                                color: isSelected ? "var(--btn-primary-text, #030907)" : "var(--accent-mint)",
                               }}
                             >
                               {type.badge}
@@ -368,7 +368,7 @@ function InterviewSetup() {
                 <div style={{ display: "grid", gap: "1.8rem" }}>
                   <div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.8rem" }}>
-                      <strong style={{ fontSize: "1rem", color: "#fff" }}>Seniority / Difficulty Level</strong>
+                      <strong style={{ fontSize: "1rem", color: "var(--title)" }}>Seniority / Difficulty Level</strong>
                       <span style={{ fontSize: "0.78rem", color: "var(--accent-mint)", fontWeight: 600 }}>Step 3 of 3</span>
                     </div>
 
@@ -383,7 +383,7 @@ function InterviewSetup() {
                             style={{ padding: "1rem 1.15rem" }}
                           >
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.3rem" }}>
-                              <strong style={{ fontSize: "0.95rem", color: "#fff" }}>{diff.title}</strong>
+                              <strong style={{ fontSize: "0.95rem", color: "var(--title)" }}>{diff.title}</strong>
                               <span style={{ fontSize: "0.75rem", color: "var(--accent-mint)", fontWeight: 700 }}>{diff.exp}</span>
                             </div>
                             <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", lineHeight: 1.4, display: "block" }}>
@@ -396,7 +396,7 @@ function InterviewSetup() {
                   </div>
 
                   <div>
-                    <strong style={{ display: "block", fontSize: "1rem", color: "#fff", marginBottom: "0.8rem" }}>
+                    <strong style={{ display: "block", fontSize: "1rem", color: "var(--title)", marginBottom: "0.8rem" }}>
                       Number of Questions
                     </strong>
 
@@ -410,7 +410,7 @@ function InterviewSetup() {
                             onClick={() => setQuestionLimit(q.count)}
                             style={{ padding: "1rem 1.15rem", textAlign: "center" }}
                           >
-                            <strong style={{ display: "block", fontSize: "1.1rem", color: isSelected ? "var(--accent-mint)" : "#fff", marginBottom: "0.2rem" }}>
+                            <strong style={{ display: "block", fontSize: "1.1rem", color: isSelected ? "var(--accent-mint)" : "var(--title)", marginBottom: "0.2rem" }}>
                               {q.label}
                             </strong>
                             <span style={{ fontSize: "0.82rem", color: "var(--accent-mint)", fontWeight: 700, display: "block" }}>
@@ -435,7 +435,7 @@ function InterviewSetup() {
                   alignItems: "center",
                   marginTop: "2.2rem",
                   paddingTop: "1.4rem",
-                  borderTop: "1px solid rgba(255, 255, 255, 0.08)",
+                  borderTop: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.08))",
                   flexWrap: "wrap",
                   gap: "1rem",
                 }}
@@ -447,8 +447,8 @@ function InterviewSetup() {
                     style={{
                       padding: "0.75rem 1.4rem",
                       borderRadius: "999px",
-                      background: "rgba(255, 255, 255, 0.06)",
-                      border: "1px solid rgba(255, 255, 255, 0.15)",
+                      background: "var(--surface-subtle, rgba(255, 255, 255, 0.06))",
+                      border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.15))",
                       color: "var(--title)",
                       fontWeight: 600,
                       cursor: "pointer",

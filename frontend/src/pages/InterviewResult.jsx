@@ -6,9 +6,12 @@ import Loader from "../components/Loader";
 import { getInterviewEvaluationsRequest } from "../services/interviewService";
 import { getPrintableReportUrl } from "../services/reportService";
 import { getApiErrorMessage } from "../services/api";
+import { useTheme } from "../context/ThemeContext";
 
 function InterviewResult() {
   const { id } = useParams();
+  const { theme } = useTheme();
+  const isLight = theme === "light";
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [activeFeedbackTab, setActiveFeedbackTab] = useState("strengths"); // 'strengths' | 'improvements'
@@ -137,7 +140,7 @@ function InterviewResult() {
               1. TOP HEADER & ACTION BAR
               ═════════════════════════════════════════════ */}
           <div
-            className="glass-card"
+            className="glass-card glass-card--static"
             style={{
               padding: "1.75rem 2rem",
               display: "flex",
@@ -145,7 +148,9 @@ function InterviewResult() {
               alignItems: "center",
               flexWrap: "wrap",
               gap: "1.25rem",
-              background: "linear-gradient(135deg, rgba(10, 30, 26, 0.85) 0%, rgba(6, 18, 15, 0.95) 100%)",
+              background: isLight
+                ? "var(--bg-card)"
+                : "linear-gradient(135deg, rgba(10, 30, 26, 0.85) 0%, rgba(6, 18, 15, 0.95) 100%)",
               border: "1px solid rgba(0, 245, 184, 0.25)",
             }}
           >
@@ -153,7 +158,7 @@ function InterviewResult() {
               <span className="eyebrow" style={{ color: "var(--accent-mint)", letterSpacing: "0.12em" }}>
                 Performance Assessment
               </span>
-              <h1 style={{ fontSize: "clamp(1.75rem, 3vw, 2.3rem)", fontWeight: 800, margin: "0.25rem 0", color: "#FFFFFF" }}>
+              <h1 style={{ fontSize: "clamp(1.75rem, 3vw, 2.3rem)", fontWeight: 800, margin: "0.25rem 0", color: "var(--title)" }}>
                 Interview Results
               </h1>
               <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", margin: 0 }}>
@@ -252,14 +257,14 @@ function InterviewResult() {
                 textAlign: "center",
                 padding: "2rem 1.5rem",
                 border: "1px solid rgba(0, 245, 184, 0.25)",
-                background: "rgba(10, 30, 26, 0.72)",
+                background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
                 boxShadow: "var(--shadow-glass)",
                 position: "relative",
                 overflow: "hidden",
               }}
             >
               <div style={{ width: "100%", textAlign: "left", marginBottom: "1.25rem" }}>
-                <h2 style={{ fontSize: "1.15rem", fontWeight: 700, color: "#FFFFFF", margin: 0 }}>
+                <h2 style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--title)", margin: 0 }}>
                   Overall Score
                 </h2>
               </div>
@@ -311,7 +316,7 @@ function InterviewResult() {
                     style={{
                       fontSize: "2.5rem",
                       fontWeight: 800,
-                      color: "#FFFFFF",
+                      color: "var(--title)",
                       lineHeight: 1,
                       display: "block",
                       letterSpacing: "-0.03em",
@@ -364,14 +369,14 @@ function InterviewResult() {
               style={{
                 padding: "2rem 1.75rem",
                 border: "1px solid rgba(0, 245, 184, 0.25)",
-                background: "rgba(10, 30, 26, 0.72)",
+                background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
                 boxShadow: "var(--shadow-glass)",
                 display: "flex",
                 flexDirection: "column",
               }}
             >
               <div style={{ marginBottom: "1.5rem" }}>
-                <h2 style={{ fontSize: "1.15rem", fontWeight: 700, color: "#FFFFFF", margin: 0 }}>
+                <h2 style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--title)", margin: 0 }}>
                   Skill Breakdown
                 </h2>
                 <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
@@ -408,9 +413,13 @@ function InterviewResult() {
                         style={{
                           width: `${Math.min(100, Math.max(0, dim.score))}%`,
                           height: "100%",
-                          background: "linear-gradient(90deg, #00DDA5 0%, #00F5B8 100%)",
+                          background: isLight
+                            ? "linear-gradient(90deg, #10B981 0%, #059669 100%)"
+                            : "linear-gradient(90deg, #00DDA5 0%, #00F5B8 100%)",
                           borderRadius: "9999px",
-                          boxShadow: "0 0 10px rgba(0, 245, 184, 0.4)",
+                          boxShadow: isLight
+                            ? "0 2px 8px rgba(5, 150, 105, 0.25)"
+                            : "0 0 10px rgba(0, 245, 184, 0.4)",
                           transition: "width 0.8s cubic-bezier(0.16, 1, 0.3, 1)",
                         }}
                       />
@@ -426,14 +435,14 @@ function InterviewResult() {
               style={{
                 padding: "2rem 1.75rem",
                 border: "1px solid rgba(0, 245, 184, 0.25)",
-                background: "rgba(10, 30, 26, 0.72)",
+                background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
                 boxShadow: "var(--shadow-glass)",
                 display: "flex",
                 flexDirection: "column",
               }}
             >
               <div style={{ marginBottom: "1rem" }}>
-                <h2 style={{ fontSize: "1.15rem", fontWeight: 700, color: "#FFFFFF", margin: 0 }}>
+                <h2 style={{ fontSize: "1.15rem", fontWeight: 700, color: "var(--title)", margin: 0 }}>
                   AI Feedback
                 </h2>
                 <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
@@ -447,7 +456,7 @@ function InterviewResult() {
                   display: "flex",
                   gap: "0.5rem",
                   marginBottom: "1.25rem",
-                  background: "rgba(0, 0, 0, 0.25)",
+                  background: "var(--code-bg, rgba(0, 0, 0, 0.25))",
                   padding: "0.3rem",
                   borderRadius: "9999px",
                   border: "1px solid rgba(0, 245, 184, 0.18)",
@@ -464,7 +473,7 @@ function InterviewResult() {
                     padding: "0.5rem 0.85rem",
                     fontSize: "0.82rem",
                     fontWeight: activeFeedbackTab === "strengths" ? 700 : 500,
-                    color: activeFeedbackTab === "strengths" ? "#030907" : "var(--text-muted)",
+                    color: activeFeedbackTab === "strengths" ? "var(--btn-primary-text, #030907)" : "var(--text-muted)",
                     background: activeFeedbackTab === "strengths" ? "var(--accent-mint)" : "transparent",
                     boxShadow: activeFeedbackTab === "strengths" ? "0 4px 14px rgba(0, 245, 184, 0.35)" : "none",
                     cursor: "pointer",
@@ -484,7 +493,7 @@ function InterviewResult() {
                     padding: "0.5rem 0.85rem",
                     fontSize: "0.82rem",
                     fontWeight: activeFeedbackTab === "improvements" ? 700 : 500,
-                    color: activeFeedbackTab === "improvements" ? "#030907" : "var(--text-muted)",
+                    color: activeFeedbackTab === "improvements" ? "var(--btn-primary-text, #030907)" : "var(--text-muted)",
                     background: activeFeedbackTab === "improvements" ? "var(--accent-amber)" : "transparent",
                     boxShadow: activeFeedbackTab === "improvements" ? "0 4px 14px rgba(245, 208, 98, 0.35)" : "none",
                     cursor: "pointer",
@@ -608,7 +617,7 @@ function InterviewResult() {
               ════════════════════════════════════════════ */}
           <div style={{ marginTop: "1rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem", flexWrap: "wrap", gap: "0.75rem" }}>
-              <h2 style={{ fontSize: "1.3rem", fontWeight: 700, margin: 0, color: "#FFFFFF" }}>
+              <h2 style={{ fontSize: "1.3rem", fontWeight: 700, margin: 0, color: "var(--title)" }}>
                 Detailed Question Feedback ({evaluations?.length || 0})
               </h2>
               {hasEvaluations && (
@@ -621,16 +630,16 @@ function InterviewResult() {
             {!hasEvaluations ? (
               /* Clean Empty State (Shart 3) */
               <div
-                className="glass-card"
+                className="glass-card glass-card--static"
                 style={{
                   textAlign: "center",
                   padding: "3.5rem 2rem",
                   border: "1px dashed rgba(0, 245, 184, 0.3)",
-                  background: "rgba(10, 30, 26, 0.5)",
+                  background: isLight ? "var(--bg-card)" : "rgba(10, 30, 26, 0.5)",
                 }}
               >
                 <span style={{ fontSize: "2.5rem", display: "block", marginBottom: "1rem" }}>📋</span>
-                <h3 style={{ fontSize: "1.25rem", color: "#FFFFFF", marginBottom: "0.5rem" }}>
+                <h3 style={{ fontSize: "1.25rem", color: "var(--title)", marginBottom: "0.5rem" }}>
                   No Question Evaluations Recorded
                 </h3>
                 <p style={{ color: "var(--text-muted)", maxWidth: "480px", margin: "0 auto 1.5rem", fontSize: "0.92rem", lineHeight: 1.6 }}>
@@ -653,11 +662,11 @@ function InterviewResult() {
                   return (
                     <article
                       key={item.id || idx}
-                      className="glass-card"
+                      className="glass-card glass-card--static"
                       style={{
                         padding: "1.75rem",
                         border: "1px solid rgba(0, 245, 184, 0.22)",
-                        background: "rgba(10, 30, 26, 0.72)",
+                        background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
                       }}
                     >
                       {/* Question Top Metadata & Score */}
@@ -689,9 +698,9 @@ function InterviewResult() {
                             {item.category && (
                               <span
                                 style={{
-                                  background: "rgba(255, 255, 255, 0.05)",
+                                  background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
                                   color: "var(--text-muted)",
-                                  border: "1px solid rgba(255, 255, 255, 0.1)",
+                                  border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.1))",
                                   padding: "0.2rem 0.65rem",
                                   borderRadius: "6px",
                                   fontSize: "0.75rem",
@@ -701,7 +710,7 @@ function InterviewResult() {
                               </span>
                             )}
                           </div>
-                          <h3 style={{ margin: 0, color: "#FFFFFF", fontSize: "1.15rem", lineHeight: 1.45, fontWeight: 700 }}>
+                          <h3 style={{ margin: 0, color: "var(--title)", fontSize: "1.15rem", lineHeight: 1.45, fontWeight: 700 }}>
                             {item.question_text}
                           </h3>
                         </div>
@@ -710,7 +719,7 @@ function InterviewResult() {
                         <div
                           style={{
                             textAlign: "center",
-                            background: "rgba(0, 0, 0, 0.35)",
+                            background: "var(--code-bg, rgba(0, 0, 0, 0.35))",
                             border: `1px solid ${getScoreColor(qScores.overall || 0)}33`,
                             borderRadius: "var(--radius-sm)",
                             padding: "0.5rem 1rem",
@@ -741,14 +750,14 @@ function InterviewResult() {
                         </span>
                         <div
                           style={{
-                            background: "rgba(0, 0, 0, 0.35)",
+                            background: "var(--code-bg, rgba(0, 0, 0, 0.35))",
                             padding: "1rem 1.2rem",
                             borderRadius: "var(--radius-sm)",
                             fontSize: "0.9rem",
                             color: "var(--text-main)",
                             lineHeight: 1.6,
                             borderLeft: "3px solid var(--accent-mint)",
-                            borderTop: "1px solid rgba(255, 255, 255, 0.03)",
+                            borderTop: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.03))",
                           }}
                         >
                           {item.answer_text || item.candidate_answer || (

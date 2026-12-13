@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
 import Loader from "../components/Loader";
@@ -121,7 +121,7 @@ function MatchResults() {
           ) : (
             <>
               {/* Match Selector Form */}
-              <div className="glass-card" style={{ marginBottom: "2rem", padding: "1.75rem" }}>
+              <div className="glass-card glass-card--static" style={{ marginBottom: "2rem", padding: "1.75rem" }}>
                 <h2 style={{ fontSize: "1.2rem", marginBottom: "1rem" }}>Select Target Documents</h2>
 
                 {resumes.length === 0 ? (
@@ -153,9 +153,8 @@ function MatchResults() {
                 ) : (
                   <form onSubmit={handleRunMatch}>
                     <div
+                      className="responsive-grid-2"
                       style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
                         gap: "1.25rem",
                         marginBottom: "1.25rem",
                       }}
@@ -288,9 +287,8 @@ function MatchResults() {
 
                     {/* Matched vs Missing Grid */}
                     <div
+                      className="responsive-grid-2"
                       style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
                         gap: "1.5rem",
                         marginBottom: "1.5rem",
                       }}
@@ -397,7 +395,7 @@ function MatchResults() {
                             <div
                               key={idx}
                               style={{
-                                background: "rgba(0,0,0,0.3)",
+                                background: "var(--code-bg, rgba(0,0,0,0.3))",
                                 padding: "0.75rem 1rem",
                                 borderRadius: "8px",
                                 fontSize: "0.85rem",
