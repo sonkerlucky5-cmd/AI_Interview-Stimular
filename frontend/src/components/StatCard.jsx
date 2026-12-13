@@ -21,8 +21,8 @@ export default function StatCard({ label, value, icon, change, badge, color = "c
   const colorStyles = {
     cyan: { accent: "var(--accent-mint)", border: "rgba(0, 245, 184, 0.28)", shadow: "rgba(0, 245, 184, 0.12)" },
     violet: { accent: "var(--accent-mint-soft)", border: "rgba(0, 221, 165, 0.25)", shadow: "rgba(0, 221, 165, 0.1)" },
-    pink: { accent: "#00F5B8", border: "rgba(0, 245, 184, 0.25)", shadow: "rgba(0, 245, 184, 0.1)" },
-    blue: { accent: "#00DDA5", border: "rgba(0, 221, 165, 0.25)", shadow: "rgba(0, 221, 165, 0.1)" },
+    pink: { accent: "var(--accent-mint)", border: "rgba(0, 245, 184, 0.25)", shadow: "rgba(0, 245, 184, 0.1)" },
+    blue: { accent: "var(--accent-mint-soft)", border: "rgba(0, 221, 165, 0.25)", shadow: "rgba(0, 221, 165, 0.1)" },
   };
 
   const currentTheme = colorStyles[color] || colorStyles.cyan;
@@ -38,7 +38,7 @@ export default function StatCard({ label, value, icon, change, badge, color = "c
         borderRadius: "20px",
         border: `1px solid ${currentTheme.border}`,
         background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
-        boxShadow: `0 15px 35px rgba(0, 0, 0, 0.5), 0 0 20px ${currentTheme.shadow}`,
+        boxShadow: `var(--card-shadow, 0 15px 35px rgba(0, 0, 0, 0.5)), 0 0 20px ${currentTheme.shadow}`,
         backdropFilter: "blur(18px)",
         position: "relative",
         overflow: "hidden",

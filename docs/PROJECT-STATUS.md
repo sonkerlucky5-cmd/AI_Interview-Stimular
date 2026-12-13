@@ -47,6 +47,7 @@
 | **Results & Scoring** | Active (`/interviews/:id/result`) | Score ring, radar, rubrics | Model version tagged (`gemini-2.5-flash` or heuristic fallback) | **VERIFIED UI** (Loaded live; GEMINI_API_KEY present in `.env`) |
 | **Interview History** | Active (GET `/api/interviews`) | Paginated session cards, resume cta | Scoped strictly to authenticated user | **VERIFIED** (Ran live: session visible in `/interviews`) |
 | **Resume Upload** | Active (Multer, PDF/DOCX) | Drag-and-drop file dropzone | MIME whitelist, 5MB limit | **UNVERIFIED IN UI FLOW** (Browser automated file picker skipped; verified in Phase 2 backend suite) |
+| **Resume Builder** | Active (`/api/resume-builder`, PostgreSQL `resume_documents`, local migration `002_resume_builder.sql` applied) | Single-column ATS editor + live preview (`classic`/`modern`/`compact`), AI improve, print PDF, save-as-resume | Whitelisted 50 KB payload, user ownership, quota limits (`2` docs / `10` improves free), `ai_usage_events` logging | **VERIFIED** (`resume-builder.test.js` 7/7 + all 12 backend suites + frontend Vite build passing) |
 | **Job Matching** | Active (POST `/api/job-descriptions`) | Match analysis view | Scoped to user | Backend verified; UI flow not run in this test |
 | **Voice Mode** | **BROWSER-ONLY** | WebSpeech microphone toggle | No raw audio files sent or stored | **BROWSER-ONLY** (No server speech API or transcription model) |
 | **CSRF Protection** | **NOT IMPLEMENTED** | N/A | SameSite cookie + CORS origin check only; no CSRF tokens | **NOT IMPLEMENTED** |

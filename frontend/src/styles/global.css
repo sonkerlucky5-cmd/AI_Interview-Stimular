@@ -241,6 +241,32 @@ body::before {
   transform: translateY(-1px);
 }
 
+/* Light-mode pill button overrides */
+[data-theme="light"] .pill-btn-primary {
+  color: #ffffff;
+}
+
+[data-theme="light"] .pill-btn-primary:hover {
+  background: var(--accent-emerald-dark);
+  box-shadow: 0 12px 30px rgba(5, 150, 105, 0.35);
+}
+
+[data-theme="light"] .pill-btn-primary .arrow-circle {
+  background: #ffffff;
+  color: var(--accent-mint);
+}
+
+[data-theme="light"] .pill-btn-ghost {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--text-primary);
+  border: 1px solid rgba(5, 150, 105, 0.22);
+}
+
+[data-theme="light"] .pill-btn-ghost:hover {
+  background: rgba(5, 150, 105, 0.08);
+  border-color: rgba(5, 150, 105, 0.42);
+}
+
 /* Italicized accent text (signature style from reference) */
 .italic-accent {
   font-style: italic;

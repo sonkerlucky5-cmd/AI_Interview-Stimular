@@ -192,14 +192,14 @@ export default function HoloHero() {
                     cy="21"
                     r="17"
                     fill="none"
-                    stroke="#94FF00"
+                    stroke="var(--accent-lime, #94FF00)"
                     strokeWidth="3.5"
                     strokeDasharray="106.8"
                     strokeDashoffset="8.5"
                     strokeLinecap="round"
                     transform="rotate(-90 21 21)"
                   />
-                  <text x="21" y="25" textAnchor="middle" fill="#94FF00" fontSize="11" fontWeight="800">
+                  <text x="21" y="25" textAnchor="middle" fill="var(--accent-lime, #94FF00)" fontSize="11" fontWeight="800">
                     92%
                   </text>
                 </svg>

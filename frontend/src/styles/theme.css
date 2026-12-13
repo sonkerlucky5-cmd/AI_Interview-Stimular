@@ -76,6 +76,15 @@
   /* Transitions */
   --transition-fast: 0.18s ease;
   --transition-normal: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Surfaces, Borders & Contrast Helpers (Dark) */
+  --surface-subtle: rgba(255, 255, 255, 0.04);
+  --surface-input: rgba(6, 18, 15, 0.82);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --code-bg: rgba(0, 0, 0, 0.28);
+  --ring-track: rgba(255, 255, 255, 0.08);
+  --card-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
+  --btn-primary-text: #050907;
 }
 
 /* ── LIGHT THEME (Futuristic Ice-White Laboratory) ── */
@@ -134,4 +143,13 @@
   --shadow-neon-violet: 0 8px 24px rgba(22, 163, 74, 0.16);
   --shadow-glass: 0 16px 40px rgba(11, 23, 19, 0.08);
   --shadow-pill: 0 8px 22px rgba(22, 163, 74, 0.24);
+
+  /* Surfaces, Borders & Contrast Helpers (Light) */
+  --surface-subtle: rgba(5, 150, 105, 0.06);
+  --surface-input: #FFFFFF;
+  --border-subtle: rgba(5, 150, 105, 0.22);
+  --code-bg: rgba(5, 150, 105, 0.06);
+  --ring-track: rgba(5, 150, 105, 0.14);
+  --card-shadow: 0 12px 32px rgba(11, 23, 19, 0.08);
+  --btn-primary-text: #FFFFFF;
 }

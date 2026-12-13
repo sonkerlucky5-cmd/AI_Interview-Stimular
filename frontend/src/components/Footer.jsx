@@ -69,8 +69,8 @@ export default function Footer() {
                 width: "7px",
                 height: "7px",
                 borderRadius: "50%",
-                background: "#94FF00",
-                boxShadow: "0 0 8px #94FF00",
+                background: "var(--accent-lime, #94FF00)",
+                boxShadow: "0 0 8px var(--accent-lime, #94FF00)",
               }}
             />
             <span>NEXA v2.5 Engine Operational</span>

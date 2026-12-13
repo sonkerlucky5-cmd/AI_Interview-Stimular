@@ -185,6 +185,14 @@
   box-shadow: var(--shadow-mint-glow), var(--shadow-glass);
 }
 
+/* Keep dialogs, modal sheets, and static form panels steady on hover */
+.glass-card--static:hover,
+[role="dialog"].glass-card:hover,
+[aria-modal="true"].glass-card:hover,
+form.glass-card:hover {
+  transform: none;
+}
+
 .glass-card h2 {
   font-family: var(--font-heading);
   font-size: clamp(1.3rem, 2vw, 1.8rem);
@@ -908,6 +916,16 @@ select.form-input option {
   box-shadow: 0 12px 35px rgba(11, 23, 19, 0.06);
 }
 
+[data-theme="light"] .glass-card:hover {
+  border-color: rgba(5, 150, 105, 0.35);
+  box-shadow: var(--shadow-mint-glow), 0 14px 36px rgba(11, 23, 19, 0.08);
+}
+
+[data-theme="light"] .metric-card:hover {
+  border-color: rgba(5, 150, 105, 0.35);
+  box-shadow: 0 10px 28px rgba(11, 23, 19, 0.08), 0 0 16px rgba(5, 150, 105, 0.12);
+}
+
 [data-theme="light"] .sidebar__card h2 {
   color: var(--title);
 }
@@ -971,6 +989,40 @@ select.form-input option {
 
 [data-theme="light"] .glass-panel.tilt-card-3d strong {
   color: var(--title) !important;
+}
+
+[data-theme="light"] .button--primary {
+  color: #ffffff;
+  background: var(--accent-mint);
+  box-shadow: 0 8px 20px rgba(5, 150, 105, 0.25);
+}
+
+[data-theme="light"] .button--primary:hover {
+  background: #047857;
+  box-shadow: 0 12px 26px rgba(5, 150, 105, 0.35);
+}
+
+[data-theme="light"] .button--ghost {
+  color: var(--title);
+  background: rgba(5, 150, 105, 0.06);
+  border-color: rgba(5, 150, 105, 0.22);
+}
+
+[data-theme="light"] .button--ghost:hover {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.4);
+}
+
+[data-theme="light"] .button.active {
+  border-color: var(--accent-mint);
+  background: rgba(5, 150, 105, 0.12);
+  color: var(--accent-mint);
+}
+
+[data-theme="light"] .button--primary .btn-spinner,
+[data-theme="light"] .btn--primary .btn-spinner {
+  border-color: rgba(255, 255, 255, 0.3);
+  border-top-color: #ffffff;
 }
 
 [data-theme="light"] .btn--primary {

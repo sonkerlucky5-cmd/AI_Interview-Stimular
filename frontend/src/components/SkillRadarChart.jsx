@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
+import { useTheme } from "../context/ThemeContext";
 
 const DIMENSION_CONFIG = [
   { key: "technical_correctness", label: "Technical Correctness", short: "Technical" },
@@ -9,6 +10,17 @@ const DIMENSION_CONFIG = [
 ];
 
 export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+  const uid = useId().replace(/:/g, "");
+  const glowId = `radar-glow-${uid}`;
+  const polyGradId = `radar-poly-grad-${uid}`;
+  const primaryStroke = isLight ? "#059669" : "#00F5B8";
+  const secondaryStroke = isLight ? "#10B981" : "#00DDA5";
+  const gridStroke = isLight ? "rgba(5, 150, 105, 0.16)" : "rgba(0, 245, 184, 0.12)";
+  const spokeStroke = isLight ? "rgba(5, 150, 105, 0.22)" : "rgba(0, 245, 184, 0.15)";
+  const vertexFill = isLight ? "#FFFFFF" : "#030907";
+
   const center = size / 2;
   const radius = (size / 2) - 48;
   const numAxes = DIMENSION_CONFIG.length;
@@ -57,16 +69,18 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
       >
         <defs>
           {/* Emerald radial glow filter */}
-          <filter id="radar-glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3.5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <linearGradient id="radar-poly-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#00F5B8" stopOpacity={hasData ? 0.35 : 0.12} />
-            <stop offset="100%" stopColor="#00DDA5" stopOpacity={hasData ? 0.15 : 0.05} />
+          {!isLight && (
+            <filter id={glowId} x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          )}
+          <linearGradient id={polyGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={primaryStroke} stopOpacity={hasData ? 0.35 : 0.12} />
+            <stop offset="100%" stopColor={secondaryStroke} stopOpacity={hasData ? 0.15 : 0.05} />
           </linearGradient>
         </defs>
 
@@ -76,7 +90,7 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
             key={idx}
             points={ring.points}
             fill="none"
-            stroke="rgba(0, 245, 184, 0.12)"
+            stroke={gridStroke}
             strokeWidth="1"
             strokeDasharray={idx < 3 ? "2 3" : "none"}
           />
@@ -94,7 +108,7 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
               y1={center}
               x2={x2}
               y2={y2}
-              stroke="rgba(0, 245, 184, 0.15)"
+              stroke={spokeStroke}
               strokeWidth="1"
             />
           );
@@ -103,10 +117,10 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
         {/* User Data Polygon */}
         <polygon
           points={polygonPath}
-          fill="url(#radar-poly-grad)"
-          stroke="#00F5B8"
+          fill={`url(#${polyGradId})`}
+          stroke={primaryStroke}
           strokeWidth="2.2"
-          filter="url(#radar-glow)"
+          filter={isLight ? undefined : `url(#${glowId})`}
           style={{ transition: "all 0.5s ease" }}
         />
 
@@ -131,12 +145,12 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
                 cx={pt.x}
                 cy={pt.y}
                 r="4.5"
-                fill="#030907"
-                stroke="#00F5B8"
+                fill={vertexFill}
+                stroke={primaryStroke}
                 strokeWidth="2"
-                filter="url(#radar-glow)"
+                filter={isLight ? undefined : `url(#${glowId})`}
               />
-              <circle cx={pt.x} cy={pt.y} r="2" fill="#00F5B8" />
+              <circle cx={pt.x} cy={pt.y} r="2" fill={primaryStroke} />
 
               {/* Text label */}
               <text
@@ -151,7 +165,7 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
               >
                 {pt.short}
                 {hasData && (
-                  <tspan fill="#00F5B8" fontWeight="700" dx="4">
+                  <tspan fill={primaryStroke} fontWeight="700" dx="4">
                     {pt.score}%
                   </tspan>
                 )}

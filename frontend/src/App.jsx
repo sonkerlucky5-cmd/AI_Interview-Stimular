@@ -20,6 +20,7 @@ import Admin from "./pages/Admin";
 import NotFound from "./pages/NotFound";
 
 import ResumeManager from "./pages/ResumeManager";
+import ResumeBuilder from "./pages/ResumeBuilder";
 import JobDescriptions from "./pages/JobDescriptions";
 import MatchResults from "./pages/MatchResults";
 import InterviewSetup from "./pages/InterviewSetup";
@@ -52,6 +53,7 @@ function AppContent() {
             <Route path="/results" element={<InterviewHistory />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/resumes" element={<ResumeManager />} />
+            <Route path="/resume-builder" element={<ResumeBuilder />} />
             <Route path="/jobs" element={<JobDescriptions />} />
             <Route path="/matches" element={<MatchResults />} />
             <Route path="/interviews" element={<InterviewHistory />} />

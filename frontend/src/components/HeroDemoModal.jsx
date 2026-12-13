@@ -1,9 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import aiAvatar from "../assets/ai_interviewer_avatar.webp";
+import { useTheme } from "../context/ThemeContext";
 
 function HeroDemoModal({ isOpen, onClose }) {
   const [step, setStep] = useState(0);
+  const { theme } = useTheme();
+  const isLight = theme === "light";
 
   useEffect(() => {
     if (!isOpen) {
@@ -29,7 +32,7 @@ function HeroDemoModal({ isOpen, onClose }) {
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(3, 7, 18, 0.85)",
+        background: isLight ? "rgba(11, 23, 19, 0.45)" : "rgba(3, 7, 18, 0.85)",
         backdropFilter: "blur(12px)",
         WebkitBackdropFilter: "blur(12px)",
         display: "flex",
@@ -42,15 +45,17 @@ function HeroDemoModal({ isOpen, onClose }) {
       onClick={onClose}
     >
       <div
-        className="glass-card"
+        className="glass-card glass-card--static"
         style={{
           maxWidth: "760px",
           width: "100%",
           maxHeight: "90vh",
           overflowY: "auto",
-          background: "#080d1e",
-          border: "1px solid rgba(0, 240, 255, 0.3)",
-          boxShadow: "0 25px 80px rgba(0, 0, 0, 0.8), 0 0 50px rgba(0, 240, 255, 0.15)",
+          background: isLight ? "#FFFFFF" : "#080d1e",
+          border: isLight ? "1px solid rgba(5, 150, 105, 0.24)" : "1px solid rgba(0, 240, 255, 0.3)",
+          boxShadow: isLight
+            ? "0 24px 60px rgba(11, 23, 19, 0.18), 0 0 30px rgba(5, 150, 105, 0.08)"
+            : "0 25px 80px rgba(0, 0, 0, 0.8), 0 0 50px rgba(0, 240, 255, 0.15)",
           borderRadius: "20px",
           position: "relative",
         }}
@@ -60,11 +65,11 @@ function HeroDemoModal({ isOpen, onClose }) {
         <div
           style={{
             padding: "1.25rem 1.75rem",
-            borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+            borderBottom: isLight ? "1px solid rgba(5, 150, 105, 0.14)" : "1px solid rgba(255, 255, 255, 0.08)",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            background: "rgba(10, 17, 36, 0.8)",
+            background: isLight ? "rgba(245, 251, 248, 0.96)" : "rgba(10, 17, 36, 0.8)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
@@ -73,11 +78,11 @@ function HeroDemoModal({ isOpen, onClose }) {
                 width: "10px",
                 height: "10px",
                 borderRadius: "50%",
-                background: "#00f0ff",
-                boxShadow: "0 0 10px #00f0ff",
+                background: isLight ? "#059669" : "#00f0ff",
+                boxShadow: isLight ? "0 0 8px rgba(5, 150, 105, 0.45)" : "0 0 10px #00f0ff",
               }}
             />
-            <strong style={{ color: "#fff", fontSize: "0.95rem", letterSpacing: "0.05em" }}>
+            <strong style={{ color: isLight ? "var(--title)" : "#fff", fontSize: "0.95rem", letterSpacing: "0.05em" }}>
               LIVE INTERVIEW SIMULATION DEMO
             </strong>
           </div>
@@ -85,8 +90,8 @@ function HeroDemoModal({ isOpen, onClose }) {
             type="button"
             onClick={onClose}
             style={{
-              background: "rgba(255, 255, 255, 0.05)",
-              border: "1px solid rgba(255, 255, 255, 0.1)",
+              background: isLight ? "rgba(5, 150, 105, 0.06)" : "rgba(255, 255, 255, 0.05)",
+              border: isLight ? "1px solid rgba(5, 150, 105, 0.2)" : "1px solid rgba(255, 255, 255, 0.1)",
               color: "var(--text-muted)",
               width: "32px",
               height: "32px",
@@ -108,6 +113,7 @@ function HeroDemoModal({ isOpen, onClose }) {
           <div
             style={{
               display: "flex",
+              flexWrap: "wrap",
               gap: "1.25rem",
               alignItems: "flex-start",
               marginBottom: "1.5rem",
@@ -121,24 +127,24 @@ function HeroDemoModal({ isOpen, onClose }) {
                 height: "60px",
                 borderRadius: "14px",
                 objectFit: "cover",
-                border: "2px solid #00f0ff",
-                boxShadow: "0 0 15px rgba(0, 240, 255, 0.3)",
+                border: isLight ? "2px solid #059669" : "2px solid #00f0ff",
+                boxShadow: isLight ? "0 4px 14px rgba(5, 150, 105, 0.2)" : "0 0 15px rgba(0, 240, 255, 0.3)",
                 flexShrink: 0,
               }}
             />
 
-            <div style={{ flex: 1 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.3rem" }}>
-                <span style={{ fontSize: "0.8rem", color: "#00f0ff", fontWeight: 600 }}>
+            <div style={{ flex: "1 1 240px" }}>
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.3rem" }}>
+                <span style={{ fontSize: "0.8rem", color: isLight ? "#059669" : "#00f0ff", fontWeight: 600 }}>
                   AI Interviewer (Technical Round)
                 </span>
                 <span
                   style={{
                     fontSize: "0.7rem",
                     padding: "0.15rem 0.5rem",
-                    background: "rgba(0, 240, 255, 0.15)",
+                    background: isLight ? "rgba(5, 150, 105, 0.12)" : "rgba(0, 240, 255, 0.15)",
                     borderRadius: "4px",
-                    color: "#00f0ff",
+                    color: isLight ? "#059669" : "#00f0ff",
                   }}
                 >
                   Speaking
@@ -147,11 +153,11 @@ function HeroDemoModal({ isOpen, onClose }) {
 
               <div
                 style={{
-                  background: "rgba(0, 240, 255, 0.06)",
-                  border: "1px solid rgba(0, 240, 255, 0.2)",
+                  background: isLight ? "rgba(5, 150, 105, 0.06)" : "rgba(0, 240, 255, 0.06)",
+                  border: isLight ? "1px solid rgba(5, 150, 105, 0.2)" : "1px solid rgba(0, 240, 255, 0.2)",
                   padding: "1rem 1.25rem",
                   borderRadius: "12px",
-                  color: "#fff",
+                  color: isLight ? "var(--text-primary)" : "#fff",
                   fontSize: "1rem",
                   lineHeight: 1.5,
                 }}
@@ -174,8 +180,8 @@ function HeroDemoModal({ isOpen, onClose }) {
 
             <div
               style={{
-                background: "rgba(255, 255, 255, 0.03)",
-                border: "1px solid rgba(255, 255, 255, 0.08)",
+                background: isLight ? "rgba(5, 150, 105, 0.04)" : "rgba(255, 255, 255, 0.03)",
+                border: isLight ? "1px solid rgba(5, 150, 105, 0.14)" : "1px solid rgba(255, 255, 255, 0.08)",
                 borderRadius: "10px",
                 padding: "0.85rem 1rem",
                 fontSize: "0.9rem",
@@ -194,8 +200,8 @@ function HeroDemoModal({ isOpen, onClose }) {
           {step >= 2 && (
             <div
               style={{
-                background: "rgba(98, 245, 160, 0.08)",
-                border: "1px solid rgba(98, 245, 160, 0.25)",
+                background: isLight ? "rgba(5, 150, 105, 0.06)" : "rgba(98, 245, 160, 0.08)",
+                border: isLight ? "1px solid rgba(5, 150, 105, 0.22)" : "1px solid rgba(98, 245, 160, 0.25)",
                 borderRadius: "12px",
                 padding: "1.25rem",
                 marginBottom: "1.5rem",
@@ -228,7 +234,8 @@ function HeroDemoModal({ isOpen, onClose }) {
                   <div
                     key={item.label}
                     style={{
-                      background: "rgba(0,0,0,0.3)",
+                      background: isLight ? "#FFFFFF" : "rgba(0,0,0,0.3)",
+                      border: isLight ? "1px solid rgba(5, 150, 105, 0.14)" : "none",
                       padding: "0.5rem",
                       borderRadius: "6px",
                       textAlign: "center",

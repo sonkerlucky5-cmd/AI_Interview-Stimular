@@ -1,5 +1,32 @@
 # 10 — Change Log
 
+## [Resume Builder Feature] — 2026-12-13
+
+### Approved Scope
+- Approved by Lucky: add an ATS-safe Resume Builder feature (`002_resume_builder.sql` applied locally only, `/api/resume-builder` backend CRUD/improve/save-as-resume endpoints, `/resume-builder` React UI with live preview & print CSS, quota tracking + `ai_usage_events` logging, and unit/integration tests) without touching existing upload/matching logic, billing, auth, production DB, or pushing to GitHub.
+
+### Added
+- `backend/migrations/002_resume_builder.sql`: Idempotent migration adding `resume_documents` table and `(user_id, updated_at DESC)` index (applied to local `ai_interview_simulator` DB only).
+- `backend/models/ResumeDocument.js`: PostgreSQL model for `resume_documents` ownership-scoped CRUD and `ai_usage_events` counting/logging.
+- `backend/services/resumeBuilderService.js`: Strict whitelist/50 KB JSON validation, sanitization, single-column plain-text renderer, Gemini `gemini-2.5-flash` bullet/summary rephrasing (strictly forbidding invented facts) with deterministic action-verb fallback.
+- `backend/controllers/resumeBuilderController.js` & `backend/routes/resumeBuilderRoutes.js`: Protected endpoints (`GET/POST /`, `GET/PATCH/PUT/DELETE /:id`, `POST /:id/improve`, `POST /:id/save-as-resume`).
+- `frontend/src/services/resumeBuilderService.js` & `frontend/src/pages/ResumeBuilder.jsx`: Protected `/resume-builder` page with document list, section forms, single-column `classic`/`modern`/`compact` ATS preview, per-bullet AI improve, `@media print` PDF download, and `Use for job match` integration.
+- `backend/tests/resume-builder.test.js`: 7 automated tests covering validation, sanitization, ownership isolation, quota limits, deterministic fallback improve, `ai_usage_events` logging, and `save-as-resume`.
+
+### Modified
+- `backend/services/quotaService.js`: Added per-tier `maxResumeBuilderDocs` and `maxMonthlyResumeImproves` (`free`: 2 docs / 10 improves/month; `pro`: 25 / 200; `team`: Infinity / 1000).
+- `backend/server.js`: Mounted `/api/resume-builder`.
+- `frontend/src/App.jsx`, `frontend/src/components/Sidebar.jsx`, `frontend/src/css/pages.css`: Added `/resume-builder` route, Sidebar link, responsive editor/preview styles, and `@media print` CSS.
+- `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`.
+
+### Verification
+- **Local Migration:** Applied `backend/migrations/002_resume_builder.sql` to `localhost:5432/ai_interview_simulator`; verified `resume_documents` columns and `idx_resume_documents_user_updated`.
+- **All 12 Backend Test Suites Passed:** `resume-builder.test.js` (7/7), `dsa-runner.test.js` (10/10), `phase2-matching.test.js` (4/4), `phase3-interview.test.js` (6/6), `phase4-analytics.test.js` (4/4), `phase5-roadmap.test.js` (4/4), `phase6-voice.test.js` (3/3), `phase7-dsa.test.js` (3/3), `phase8-ui-audit.test.js` (6/6), `phase9-release-hardening.test.js` (6/6), `problems-seed.test.js` (4/4), `security-critical.test.js` (5/5).
+- **Frontend:** ESLint passed cleanly on new Resume Builder files (`ResumeBuilder.jsx`, `resumeBuilderService.js`, `Sidebar.jsx`) and `npm run build` verified.
+- **GitHub Push:** **NOT PERFORMED.**
+
+---
+
 ## [DSA Problem Bank Expansion — 50 Stdin/Stdout Problems] — 2026-12-13
 
 ### Approved Scope

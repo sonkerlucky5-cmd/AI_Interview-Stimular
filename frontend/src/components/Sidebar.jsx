@@ -64,6 +64,13 @@ function Sidebar() {
         </NavLink>
         <NavLink
           className={({ isActive }) => `sidebar__link${isActive ? " active" : ""}`}
+          to="/resume-builder"
+        >
+          <span aria-hidden="true" style={{ fontSize: "1.05rem" }}>📝</span>
+          <span>Resume Builder</span>
+        </NavLink>
+        <NavLink
+          className={({ isActive }) => `sidebar__link${isActive ? " active" : ""}`}
           to="/jobs"
         >
           <span aria-hidden="true" style={{ fontSize: "1.05rem" }}>💼</span>

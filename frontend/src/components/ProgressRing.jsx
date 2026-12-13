@@ -1,4 +1,13 @@
+import { useId } from "react";
+import { useTheme } from "../context/ThemeContext";
+
 export default function ProgressRing({ percent = 0, size = 110, strokeWidth = 8, label = "Readiness" }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+  const uid = useId().replace(/:/g, "");
+  const glowId = `ring-glow-${uid}`;
+  const gradId = `ring-grad-${uid}`;
+
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clampedPercent = Math.min(100, Math.max(0, Number(percent) || 0));
@@ -8,16 +17,18 @@ export default function ProgressRing({ percent = 0, size = 110, strokeWidth = 8,
     <div style={{ position: "relative", width: size, height: size, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
       <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }} role="progressbar" aria-valuenow={clampedPercent} aria-valuemin="0" aria-valuemax="100">
         <defs>
-          <filter id="ring-glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <linearGradient id="ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#00F5B8" />
-            <stop offset="100%" stopColor="#00DDA5" />
+          {!isLight && (
+            <filter id={glowId} x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          )}
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={isLight ? "#059669" : "#00F5B8"} />
+            <stop offset="100%" stopColor={isLight ? "#10B981" : "#00DDA5"} />
           </linearGradient>
         </defs>
 
@@ -26,7 +37,7 @@ export default function ProgressRing({ percent = 0, size = 110, strokeWidth = 8,
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke="rgba(255, 255, 255, 0.08)"
+          stroke={isLight ? "rgba(5, 150, 105, 0.14)" : "rgba(255, 255, 255, 0.08)"}
           strokeWidth={strokeWidth}
           fill="none"
         />
@@ -36,20 +47,20 @@ export default function ProgressRing({ percent = 0, size = 110, strokeWidth = 8,
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke="url(#ring-grad)"
+          stroke={`url(#${gradId})`}
           strokeWidth={strokeWidth}
           strokeDasharray={circumference}
           strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
           fill="none"
-          filter="url(#ring-glow)"
+          filter={isLight ? undefined : `url(#${glowId})`}
           style={{ transition: "stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)" }}
         />
       </svg>
 
       {/* Centered label */}
       <div style={{ position: "absolute", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
-        <span style={{ fontSize: "1.45rem", fontWeight: 800, color: "#fff", lineHeight: 1 }}>
+        <span style={{ fontSize: "1.45rem", fontWeight: 800, color: isLight ? "var(--title)" : "#fff", lineHeight: 1 }}>
           {clampedPercent > 0 ? `${clampedPercent}%` : "—"}
         </span>
         <span style={{ fontSize: "0.68rem", color: "var(--accent-mint)", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700, marginTop: "0.15rem" }}>
