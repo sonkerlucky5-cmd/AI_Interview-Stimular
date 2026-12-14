@@ -6,7 +6,7 @@ import { getApiErrorMessage } from "../services/api";
 
 export default function Profile() {
   const navigate = useNavigate();
-  const { user, updateProfile, deleteAccount } = useAuth();
+  const { user, updateProfile, deleteAccount, resendVerification } = useAuth();
   const [draft, setDraft] = useState({});
   const profile = {
     name: draft.name ?? user?.name ?? "",
@@ -16,6 +16,7 @@ export default function Profile() {
     bio: draft.bio ?? user?.bio ?? "",
   };
   const [isSaving, setIsSaving] = useState(false);
+  const [isResendingVerify, setIsResendingVerify] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
@@ -127,8 +128,41 @@ export default function Profile() {
             <span style={{ fontSize: "0.85rem", color: "var(--accent-mint)", fontWeight: 600 }}>
               {profile.targetRole || "No target role set"}
             </span>
-            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
-              {profile.email}
+            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "0.2rem", display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+              <span>{profile.email}</span>
+              <span
+                style={{
+                  padding: "0.14rem 0.55rem",
+                  borderRadius: "9999px",
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  background: user?.emailVerified ? "rgba(5, 150, 105, 0.14)" : "rgba(245, 158, 11, 0.14)",
+                  color: user?.emailVerified ? "var(--accent-mint)" : "var(--accent-amber)",
+                }}
+              >
+                {user?.emailVerified ? "Verified" : "Unverified"}
+              </span>
+              {user && !user.emailVerified && (
+                <button
+                  type="button"
+                  className="btn btn--outline"
+                  disabled={isResendingVerify}
+                  onClick={async () => {
+                    setIsResendingVerify(true);
+                    try {
+                      await resendVerification();
+                      toast.success("Verification email sent.");
+                    } catch (err) {
+                      toast.error(getApiErrorMessage(err, "Failed to resend verification email."));
+                    } finally {
+                      setIsResendingVerify(false);
+                    }
+                  }}
+                  style={{ padding: "0.18rem 0.65rem", fontSize: "0.74rem" }}
+                >
+                  {isResendingVerify ? "Sending..." : "Resend verification"}
+                </button>
+              )}
             </div>
           </div>
         </div>

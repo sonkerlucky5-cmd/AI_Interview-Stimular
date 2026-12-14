@@ -1,5 +1,8 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { Toaster } from "react-hot-toast";
+import { useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { toast, Toaster } from "react-hot-toast";
+import useAuth from "./hooks/useAuth";
+import { getApiErrorMessage } from "./services/api";
 import Navbar from "./components/Navbar";
 import ScrollToTop from "./components/ScrollToTop";
 import ScrollProgress from "./components/ScrollProgress";
@@ -12,6 +15,9 @@ import useSmoothScroll from "./hooks/useSmoothScroll";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
+import VerifyEmail from "./pages/VerifyEmail";
 import Dashboard from "./pages/Dashboard";
 import Dsa from "./pages/Dsa";
 import Profile from "./pages/Profile";
@@ -32,6 +38,29 @@ import LearningRoadmap from "./pages/LearningRoadmap";
 
 function AppContent() {
   useSmoothScroll();
+  const location = useLocation();
+  const { user, isAuthenticated, resendVerification } = useAuth();
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(false);
+
+  const showVerifyBanner =
+    isAuthenticated &&
+    user &&
+    user.emailVerified === false &&
+    !bannerDismissed &&
+    location.pathname !== "/verify-email";
+
+  const handleResendVerification = async () => {
+    setResendingEmail(true);
+    try {
+      await resendVerification();
+      toast.success("Verification email sent. Check your inbox.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Could not resend verification email."));
+    } finally {
+      setResendingEmail(false);
+    }
+  };
 
   return (
     <div className="app-shell">
@@ -39,12 +68,57 @@ function AppContent() {
       <ScrollToTop />
       <Navbar />
 
+      {showVerifyBanner && (
+        <div
+          role="status"
+          style={{
+            background: "var(--bg-surface)",
+            borderBottom: "1px solid var(--border-subtle)",
+            padding: "0.65rem 1.25rem",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "0.85rem",
+            flexWrap: "wrap",
+            fontSize: "0.86rem",
+            color: "var(--text-primary)",
+          }}
+        >
+          <span>
+            Please verify your email address (<strong>{user.email}</strong>) to secure account recovery.
+          </span>
+          <div style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}>
+            <button
+              type="button"
+              className="btn btn--outline"
+              disabled={resendingEmail}
+              onClick={handleResendVerification}
+              style={{ padding: "0.3rem 0.75rem", fontSize: "0.8rem" }}
+            >
+              {resendingEmail ? "Sending..." : "Resend verification email"}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setBannerDismissed(true)}
+              aria-label="Dismiss email verification reminder"
+              style={{ padding: "0.3rem 0.6rem", fontSize: "0.8rem" }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="app-main">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/signup" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/privacy" element={<Legal section="privacy" />} />
           <Route path="/terms" element={<Legal section="terms" />} />
 

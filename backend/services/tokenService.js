@@ -1,10 +1,13 @@
 const jwt = require("jsonwebtoken");
 const { env } = require("../config/env");
 
-const generateToken = (userId) =>
-  jwt.sign({ sub: userId }, env.JWT_SECRET, {
+const generateToken = (userOrId, tokenVersion = 1) => {
+  const userId = (userOrId?.id || userOrId?._id || userOrId).toString();
+  const version = Number(userOrId?.tokenVersion ?? userOrId?.token_version ?? tokenVersion) || 1;
+  return jwt.sign({ sub: userId, tv: version }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN,
   });
+};
 
 const buildCookieOptions = () => ({
   httpOnly: true,
@@ -15,8 +18,7 @@ const buildCookieOptions = () => ({
 });
 
 const sendAuthResponse = (res, statusCode, message, user) => {
-  const userId = (user.id || user._id || user).toString();
-  const token = generateToken(userId);
+  const token = generateToken(user);
 
   res.cookie(env.COOKIE_NAME, token, buildCookieOptions());
 

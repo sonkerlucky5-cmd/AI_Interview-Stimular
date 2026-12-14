@@ -47,10 +47,29 @@ const protect = catchAsync(async (req, _res, next) => {
     throw new ApiError(401, "The user for this token no longer exists.");
   }
 
+  const tokenVersion = Number(decodedToken.tv ?? 1);
+  const currentVersion = Number(user.tokenVersion ?? 1);
+  if (tokenVersion !== currentVersion) {
+    throw new ApiError(401, "Session invalidated due to password change. Please log in again.");
+  }
+
   req.user = user;
   next();
 });
 
+const requireAdmin = (req, _res, next) => {
+  if (!req.user) {
+    return next(new ApiError(401, "Authentication required."));
+  }
+
+  if (req.user.role !== "admin") {
+    return next(new ApiError(403, "Administrator access required.", "FORBIDDEN_ADMIN_ONLY"));
+  }
+
+  return next();
+};
+
 module.exports = {
   protect,
+  requireAdmin,
 };

@@ -20,6 +20,25 @@ const decodeBoundedOutput = (base64Value, maxChars = 400) => {
   return cleaned.length > maxChars ? `${cleaned.slice(0, maxChars)}...` : cleaned;
 };
 
+const mapJudge0HttpError = (status, stage = "submit") => {
+  if (status === 429) {
+    return new ApiError(
+      429,
+      "Code runner quota or rate limit exceeded (Judge0 HTTP 429). Please wait a moment or check your RapidAPI Judge0 daily limit.",
+      "JUDGE0_QUOTA_EXCEEDED"
+    );
+  }
+  if (status === 401 || status === 403) {
+    return new ApiError(
+      502,
+      `Code runner authentication rejected (Judge0 HTTP ${status}). Verify JUDGE0_API_KEY and your RapidAPI Judge0 subscription.`,
+      "JUDGE0_AUTH_FAILED"
+    );
+  }
+  const msg = stage === "poll" ? `Judge0 result request failed (HTTP ${status}).` : `Judge0 rejected the submission (HTTP ${status}).`;
+  return new ApiError(502, msg, "JUDGE0_REQUEST_FAILED");
+};
+
 const createJudge0Runner = ({ fetchImpl = global.fetch, config = env, wait = sleep } = {}) => async ({ code, language, problem, signal }) => {
   if (!config.JUDGE0_API_URL || !config.JUDGE0_API_KEY) {
     throw new ApiError(503, "DSA execution is enabled but JUDGE0_API_URL or JUDGE0_API_KEY is missing.", "JUDGE0_CONFIGURATION_MISSING");
@@ -31,7 +50,7 @@ const createJudge0Runner = ({ fetchImpl = global.fetch, config = env, wait = sle
   let rapidApiHost;
   try { rapidApiHost = new URL(baseUrl).host; } catch { rapidApiHost = undefined; }
   const headers = { "Content-Type": "application/json", "X-RapidAPI-Key": config.JUDGE0_API_KEY, ...(rapidApiHost ? { "X-RapidAPI-Host": rapidApiHost } : {}) };
-  const requestSignal = () => signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000);
+  const requestSignal = () => signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000);
   const testResults = [];
   let totalExecutionMs = 0;
   let peakMemoryKb = 0;
@@ -44,7 +63,7 @@ const createJudge0Runner = ({ fetchImpl = global.fetch, config = env, wait = sle
     }
     let response;
     try {
-      response = await fetchImpl(`${baseUrl}/submissions?base64_encoded=true&wait=false`, {
+      response = await fetchImpl(`${baseUrl}/submissions?base64_encoded=true&wait=true&fields=token,status,stdout,stderr,compile_output,time,memory`, {
         method: "POST", headers,
         body: JSON.stringify({
           source_code: Buffer.from(code).toString("base64"),
@@ -59,23 +78,26 @@ const createJudge0Runner = ({ fetchImpl = global.fetch, config = env, wait = sle
     } catch (error) {
       throw new ApiError(502, `Judge0 submission request failed: ${error.name === "TimeoutError" ? "request timed out" : "runner unavailable"}.`, "JUDGE0_UNAVAILABLE");
     }
-    if (!response.ok) throw new ApiError(502, `Judge0 rejected the submission (HTTP ${response.status}).`, "JUDGE0_REQUEST_FAILED");
+    if (!response.ok) throw mapJudge0HttpError(response.status, "submit");
     const submission = await response.json();
-    if (!submission.token) throw new ApiError(502, "Judge0 did not return a submission token.", "JUDGE0_INVALID_RESPONSE");
 
-    let result = null;
-    for (let poll = 0; poll < 20; poll += 1) {
-      await wait(500);
-      try {
-        response = await fetchImpl(`${baseUrl}/submissions/${encodeURIComponent(submission.token)}?base64_encoded=true&fields=token,status,stdout,stderr,compile_output,time,memory`, {
-          headers, signal: requestSignal(),
-        });
-      } catch (error) {
-        throw new ApiError(502, `Judge0 result request failed: ${error.name === "TimeoutError" ? "request timed out" : "runner unavailable"}.`, "JUDGE0_UNAVAILABLE");
+    let result = submission;
+    if (!result.status || result.status.id <= 2) {
+      if (!submission.token) throw new ApiError(502, "Judge0 did not return a submission token.", "JUDGE0_INVALID_RESPONSE");
+      result = null;
+      for (let poll = 0; poll < 20; poll += 1) {
+        await wait(500);
+        try {
+          response = await fetchImpl(`${baseUrl}/submissions/${encodeURIComponent(submission.token)}?base64_encoded=true&fields=token,status,stdout,stderr,compile_output,time,memory`, {
+            headers, signal: requestSignal(),
+          });
+        } catch (error) {
+          throw new ApiError(502, `Judge0 result request failed: ${error.name === "TimeoutError" ? "request timed out" : "runner unavailable"}.`, "JUDGE0_UNAVAILABLE");
+        }
+        if (!response.ok) throw mapJudge0HttpError(response.status, "poll");
+        result = await response.json();
+        if (result.status?.id > 2) break;
       }
-      if (!response.ok) throw new ApiError(502, `Judge0 result request failed (HTTP ${response.status}).`, "JUDGE0_REQUEST_FAILED");
-      result = await response.json();
-      if (result.status?.id > 2) break;
     }
     if (!result || result.status?.id <= 2) {
       testResults.push({ case: index + 1, passed: false, status: "Processing Limit Exceeded" });

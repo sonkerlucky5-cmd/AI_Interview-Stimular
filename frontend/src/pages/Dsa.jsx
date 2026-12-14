@@ -165,7 +165,19 @@ export default function Dsa() {
     } catch (error) {
       const message = getApiErrorMessage(error, "Submission failed.");
       const data = error?.response?.data;
-      setSubmission(data?.error?.details?.submissionId ? { submissionId: data.error.details.submissionId, error: message } : { error: message });
+      const errCode = data?.error?.code;
+      const httpStatus = error?.response?.status;
+      let errorHint = "";
+      if (errCode === "JUDGE0_QUOTA_EXCEEDED" || httpStatus === 429) {
+        errorHint = "RapidAPI Judge0 quota/rate limit reached. Wait ~60 seconds or check your RapidAPI Judge0 daily limit.";
+      } else if (errCode === "JUDGE0_AUTH_FAILED" || httpStatus === 403 || httpStatus === 401) {
+        errorHint = "Judge0 API key or RapidAPI subscription was rejected (401/403). Check JUDGE0_API_KEY and subscription status in backend/.env.";
+      }
+      setSubmission({
+        ...(data?.error?.details?.submissionId ? { submissionId: data.error.details.submissionId } : {}),
+        error: message,
+        errorHint,
+      });
       toast.error(message);
       refreshProgressAndHistory(selectedProblem.id);
     } finally {
@@ -382,6 +394,11 @@ export default function Dsa() {
                     {submission.error || submission.verdict?.replaceAll("_", " ").toUpperCase()}
                     {typeof submission.passed === "number" && typeof submission.total === "number" ? ` (${submission.passed}/${submission.total} tests passed)` : ""}
                   </strong>
+                  {submission.errorHint && (
+                    <div style={{ color: "var(--accent-amber)", marginTop: 6, fontSize: "0.85rem", fontWeight: 600 }}>
+                      {submission.errorHint}
+                    </div>
+                  )}
                   {submission.submissionId && (
                     <div style={{ color: "var(--text-muted)", marginTop: 6, fontSize: "0.85rem" }}>
                       Submission saved: {submission.submissionId}

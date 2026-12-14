@@ -17,6 +17,13 @@ const env = {
   COOKIE_NAME: process.env.COOKIE_NAME || "rais_token",
   COOKIE_MAX_AGE_MS: Number(process.env.COOKIE_MAX_AGE_MS) || 1000 * 60 * 60 * 24 * 7,
   CLIENT_URLS: parseOrigins(process.env.CLIENT_URLS || process.env.CLIENT_URL || "http://localhost:5173"),
+  CLIENT_URL: (
+    process.env.CLIENT_URL ||
+    parseOrigins(process.env.CLIENT_URLS || "http://localhost:5173")[0] ||
+    "http://localhost:5173"
+  ).replace(/\/+$/, ""),
+  RESEND_API_KEY: process.env.RESEND_API_KEY || "",
+  EMAIL_FROM: process.env.EMAIL_FROM || "NEXA AI <onboarding@resend.dev>",
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
   DSA_EXECUTION_ENABLED: process.env.DSA_EXECUTION_ENABLED === "true",
   DSA_SECURITY_REVIEW_APPROVED: process.env.DSA_SECURITY_REVIEW_APPROVED === "true",

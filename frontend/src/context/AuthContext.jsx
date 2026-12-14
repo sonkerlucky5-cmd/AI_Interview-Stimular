@@ -4,8 +4,10 @@ import {
   getProfileRequest,
   loginRequest,
   logoutRequest,
+  resendVerificationRequest,
   signupRequest,
   updateProfileRequest,
+  verifyEmailRequest,
 } from "../services/authService";
 import { AuthContext } from "./authContext";
 
@@ -63,6 +65,18 @@ export function AuthProvider({ children }) {
     return response;
   };
 
+  const verifyEmail = async (payload) => {
+    const response = await verifyEmailRequest(payload);
+    if (response?.data?.user) {
+      setUser(response.data.user);
+    }
+    return response;
+  };
+
+  const resendVerification = async () => {
+    return resendVerificationRequest();
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -74,6 +88,8 @@ export function AuthProvider({ children }) {
         refreshProfile,
         updateProfile,
         deleteAccount,
+        verifyEmail,
+        resendVerification,
         signup,
       }}
     >

@@ -295,6 +295,63 @@ test("Progress and submissions handlers take userId strictly from req.user and r
   }
 });
 
+test("Judge0 adapter uses wait=true single call per case, stops on first failure, and reports clear 429/403 quota/auth errors", async () => {
+  const calls = [];
+  const threeCaseProblem = {
+    id: problemId,
+    test_cases: [
+      { input: "1\n", expected_output: "1\n" },
+      { input: "2\n", expected_output: "2\n" },
+      { input: "3\n", expected_output: "3\n" },
+    ],
+    time_limit_ms: 1000,
+    memory_limit_kb: 65536,
+  };
+
+  const syncRunner = createJudge0Runner({
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url, method: options.method || "GET" });
+      const idx = calls.length;
+      const stdout = idx === 1 ? "1\n" : "999\n";
+      return {
+        ok: true,
+        json: async () => ({
+          token: `sync-tok-${idx}`,
+          status: { id: 3, description: "Accepted" },
+          stdout: Buffer.from(stdout).toString("base64"),
+          time: "0.010",
+          memory: 1500,
+        }),
+      };
+    },
+    config: { JUDGE0_API_URL: "https://judge0-ce.p.rapidapi.com", JUDGE0_API_KEY: "test-key" },
+    wait: async () => {},
+  });
+
+  const syncResult = await syncRunner({ code: "console.log(1)", language: "javascript", problem: threeCaseProblem });
+  assert.equal(syncResult.verdict, "wrong_answer");
+  assert.equal(calls.length, 2, "Should stop after first failing test case (case 2) without polling GETs");
+  assert.equal(calls.every((c) => c.method === "POST" && c.url.includes("wait=true")), true);
+
+  const runner429 = createJudge0Runner({
+    fetchImpl: async () => ({ ok: false, status: 429 }),
+    config: { JUDGE0_API_URL: "https://judge0-ce.p.rapidapi.com", JUDGE0_API_KEY: "test-key" },
+  });
+  await assert.rejects(
+    runner429({ code: "print(1)", language: "python", problem: threeCaseProblem }),
+    (err) => err.statusCode === 429 && err.code === "JUDGE0_QUOTA_EXCEEDED" && /429|quota/i.test(err.message)
+  );
+
+  const runner403 = createJudge0Runner({
+    fetchImpl: async () => ({ ok: false, status: 403 }),
+    config: { JUDGE0_API_URL: "https://judge0-ce.p.rapidapi.com", JUDGE0_API_KEY: "bad-key" },
+  });
+  await assert.rejects(
+    runner403({ code: "print(1)", language: "python", problem: threeCaseProblem }),
+    (err) => err.statusCode === 502 && err.code === "JUDGE0_AUTH_FAILED" && /403|JUDGE0_API_KEY/i.test(err.message)
+  );
+});
+
 (async () => {
   let failed = 0;
   for (const item of tests) {

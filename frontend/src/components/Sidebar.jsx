@@ -90,6 +90,15 @@ function Sidebar() {
           <span aria-hidden="true" style={{ fontSize: "1.05rem" }}>👤</span>
           <span>Profile</span>
         </NavLink>
+        {user?.role === "admin" && (
+          <NavLink
+            className={({ isActive }) => `sidebar__link${isActive ? " active" : ""}`}
+            to="/admin"
+          >
+            <span aria-hidden="true" style={{ fontSize: "1.05rem" }}>🛡️</span>
+            <span>Admin Panel</span>
+          </NavLink>
+        )}
         </nav>
       </div>
 

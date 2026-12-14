@@ -29,3 +29,23 @@ export const deleteAccountRequest = async (payload) => {
   const { data } = await api.delete("/auth/account", { data: payload });
   return data;
 };
+
+export const forgotPasswordRequest = async (payload) => {
+  const { data } = await api.post("/auth/forgot-password", payload);
+  return data;
+};
+
+export const resetPasswordRequest = async (payload) => {
+  const { data } = await api.post("/auth/reset-password", payload);
+  return data;
+};
+
+export const verifyEmailRequest = async (payload) => {
+  const { data } = await api.post("/auth/verify-email", payload);
+  return data;
+};
+
+export const resendVerificationRequest = async () => {
+  const { data } = await api.post("/auth/resend-verification");
+  return data;
+};

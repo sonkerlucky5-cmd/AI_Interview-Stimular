@@ -4,7 +4,8 @@ const { pool, withTransaction } = require("../config/db");
 const ApiError = require("../utils/ApiError");
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const USER_COLUMNS = "id, name, email, password, role, target_role, experience_years, bio, created_at, updated_at";
+const USER_COLUMNS =
+  "id, name, email, password, role, target_role, experience_years, bio, email_verified, email_verified_at, token_version, created_at, updated_at";
 
 class User {
   constructor(row) {
@@ -17,6 +18,9 @@ class User {
     this.targetRole = row.target_role || row.targetRole || "";
     this.experienceYears = row.experience_years ?? row.experienceYears ?? null;
     this.bio = row.bio || "";
+    this.emailVerified = Boolean(row.email_verified ?? row.emailVerified ?? false);
+    this.emailVerifiedAt = row.email_verified_at || row.emailVerifiedAt || null;
+    this.tokenVersion = Number(row.token_version ?? row.tokenVersion ?? 1);
     this.createdAt = row.created_at || row.createdAt;
     this.updatedAt = row.updated_at || row.updatedAt;
   }
@@ -37,6 +41,8 @@ class User {
       targetRole: this.targetRole || "",
       experienceYears: this.experienceYears,
       bio: this.bio || "",
+      emailVerified: this.emailVerified,
+      emailVerifiedAt: this.emailVerifiedAt,
       createdAt: this.createdAt,
     };
   }
@@ -264,12 +270,147 @@ class User {
       await client.query("DELETE FROM resume_documents WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM resumes WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM job_descriptions WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM auth_tokens WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM users WHERE id = $1", [userId]);
 
       return {
         deletedUserId: userId,
         storageKeys: resumeRows.map((row) => row.storage_key).filter(Boolean),
       };
+    });
+  }
+
+  static hashAuthToken(rawToken) {
+    return crypto.createHash("sha256").update(String(rawToken || "")).digest("hex");
+  }
+
+  static async issueAuthToken({ userId, purpose, ttlMs = 30 * 60 * 1000 }) {
+    if (!userId || !["password_reset", "email_verify"].includes(purpose)) {
+      throw new ApiError(400, "Invalid token purpose or user.");
+    }
+
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const tokenHash = User.hashAuthToken(rawToken);
+    const expiresAt = new Date(Date.now() + ttlMs);
+
+    await pool.query(
+      `INSERT INTO auth_tokens (user_id, token_hash, purpose, expires_at)
+       VALUES ($1, $2, $3, $4)`,
+      [userId, tokenHash, purpose, expiresAt]
+    );
+
+    return { rawToken, expiresAt };
+  }
+
+  static async resetPasswordWithToken({ rawToken, newPassword }) {
+    if (typeof rawToken !== "string" || !rawToken.trim()) {
+      throw new ApiError(400, "Reset token is required.", "RESET_TOKEN_REQUIRED");
+    }
+
+    if (typeof newPassword !== "string" || newPassword.trim().length === 0) {
+      throw new ApiError(400, "New password is required.", "PASSWORD_REQUIRED");
+    }
+
+    if (newPassword.length < 8) {
+      throw new ApiError(400, "Password must be at least 8 characters long.", "PASSWORD_TOO_SHORT");
+    }
+
+    const tokenHash = User.hashAuthToken(rawToken.trim());
+    const salt = await bcrypt.genSalt(12);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+
+    return withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT id, user_id, purpose, expires_at, used_at
+         FROM auth_tokens
+         WHERE token_hash = $1
+         FOR UPDATE`,
+        [tokenHash]
+      );
+
+      const record = rows[0];
+      if (!record || record.purpose !== "password_reset") {
+        throw new ApiError(400, "Invalid or expired password reset link.", "INVALID_RESET_TOKEN");
+      }
+
+      if (record.used_at) {
+        throw new ApiError(400, "This password reset link has already been used.", "RESET_TOKEN_USED");
+      }
+
+      if (new Date(record.expires_at).getTime() <= Date.now()) {
+        throw new ApiError(400, "This password reset link has expired. Please request a new one.", "RESET_TOKEN_EXPIRED");
+      }
+
+      await client.query(
+        `UPDATE users
+         SET password = $2, token_version = token_version + 1, updated_at = NOW()
+         WHERE id = $1`,
+        [record.user_id, hashedPassword]
+      );
+
+      // Single-use token plus invalidation of all other unused tokens for this user
+      await client.query(
+        `UPDATE auth_tokens
+         SET used_at = COALESCE(used_at, NOW())
+         WHERE user_id = $1 AND used_at IS NULL`,
+        [record.user_id]
+      );
+
+      return { userId: record.user_id };
+    });
+  }
+
+  static async verifyEmailWithToken({ rawToken }) {
+    if (typeof rawToken !== "string" || !rawToken.trim()) {
+      throw new ApiError(400, "Verification token is required.", "VERIFY_TOKEN_REQUIRED");
+    }
+
+    const tokenHash = User.hashAuthToken(rawToken.trim());
+
+    return withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT id, user_id, purpose, expires_at, used_at
+         FROM auth_tokens
+         WHERE token_hash = $1
+         FOR UPDATE`,
+        [tokenHash]
+      );
+
+      const record = rows[0];
+      if (!record || record.purpose !== "email_verify") {
+        throw new ApiError(400, "Invalid or expired verification link.", "INVALID_VERIFY_TOKEN");
+      }
+
+      if (record.used_at) {
+        throw new ApiError(400, "This verification link has already been used.", "VERIFY_TOKEN_USED");
+      }
+
+      if (new Date(record.expires_at).getTime() <= Date.now()) {
+        throw new ApiError(400, "This verification link has expired. Request a new one from your profile.", "VERIFY_TOKEN_EXPIRED");
+      }
+
+      await client.query(
+        `UPDATE users
+         SET email_verified = true,
+             email_verified_at = COALESCE(email_verified_at, NOW()),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [record.user_id]
+      );
+
+      await client.query(
+        `UPDATE auth_tokens
+         SET used_at = COALESCE(used_at, NOW())
+         WHERE user_id = $1 AND purpose = 'email_verify' AND used_at IS NULL`,
+        [record.user_id]
+      );
+
+      const userResult = await client.query(
+        `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,
+        [record.user_id]
+      );
+
+      return userResult.rows[0] ? new User(userResult.rows[0]) : null;
     });
   }
 }

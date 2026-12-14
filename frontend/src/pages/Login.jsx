@@ -45,7 +45,6 @@ function Login() {
     <div
       className="page page--auth"
       style={{
-        minHeight: "calc(100vh - 80px)",
         minHeight: "calc(100dvh - 80px)",
         display: "flex",
         alignItems: "center",
@@ -335,10 +334,13 @@ function Login() {
               <span>Remember me</span>
             </label>
 
-            {/* Exactly "Forgot password? Contact admin" (Decision 2) */}
-            <span className="auth-forgot-link" style={{ fontSize: "0.82rem", color: "var(--text-dim)" }}>
-              Forgot password? Contact admin
-            </span>
+            <Link
+              to="/forgot-password"
+              className="auth-forgot-link"
+              style={{ fontSize: "0.84rem", color: "var(--accent-mint)", fontWeight: 600, textDecoration: "none" }}
+            >
+              Forgot password?
+            </Link>
           </div>
 
           {/* Error Message with role="alert" */}

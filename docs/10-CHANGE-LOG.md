@@ -1,5 +1,51 @@
 # 10 — Change Log
 
+## [Phase C — Password Reset, Non-Blocking Email Verification & Token Versioning] — 2026-12-14
+
+### Approved Scope
+- Approved by Lucky (`Phase C` of locked implementation roadmap): add `backend/migrations/003_auth_recovery.sql` (local DB only), Resend email delivery via native `fetch` (`emailService.js`), single-use SHA-256 `auth_tokens` with 30-minute reset TTL, sibling-token invalidation and per-user `token_version` session invalidation on password reset, anti-enumeration + timing-padded `/forgot-password` with per-IP & per-email `3/hr` rate limits, non-blocking email verification + dismissible workspace banner, `auth_tokens` cleanup on account deletion, tests, and docs. No new npm packages, no production DB changes, and no git push.
+
+### Added / Changed
+- `backend/migrations/003_auth_recovery.sql` *(applied locally to `localhost / ai_interview_simulator`)*: Added `email_verified`, `email_verified_at`, and `token_version` (`INT NOT NULL DEFAULT 1`) on `users`, plus hashed `auth_tokens` table with indexes.
+- `backend/config/env.js` & `backend/.env.example`: Added `CLIENT_URL`, `RESEND_API_KEY`, and `EMAIL_FROM` (all reset/verify links strictly generated from `CLIENT_URL`, never request `Host` header).
+- `backend/services/emailService.js`: Added native `fetch` Resend transactional sender; logs only `"[Email] email skipped (no key)"` without links/tokens outside `development` when `RESEND_API_KEY` is missing (logs link only when `NODE_ENV === "development"`).
+- `backend/services/tokenService.js` & `backend/middleware/authMiddleware.js`: Embedded `tv` (`tokenVersion`) claim in JWTs and rejected stale JWTs when `tv !== user.tokenVersion` without extra DB queries (`protect` already loads the user row).
+- `backend/middleware/rateLimitMiddleware.js`, `backend/models/User.js`, `backend/controllers/authController.js`, `backend/routes/authRoutes.js`: Added `keyGenerator` support, `POST /forgot-password` (`3/hr` per IP & per email, timing-padded neutral `200`), `POST /reset-password` (32-byte random SHA-256 token, 30m TTL, single use, `>= 8`-char signup password rule, invalidates sibling unused tokens, bumps `token_version`), `POST /verify-email`, `POST /resend-verification`, non-blocking signup email issue + login never blocked, and `DELETE FROM auth_tokens` in `User.deleteAccountAndData`.
+- `frontend/src/services/authService.js`, `frontend/src/context/AuthContext.jsx`, `frontend/src/pages/Login.jsx`, `frontend/src/pages/ForgotPassword.jsx`, `frontend/src/pages/ResetPassword.jsx`, `frontend/src/pages/VerifyEmail.jsx`, `frontend/src/pages/Profile.jsx`, `frontend/src/App.jsx`: Added auth recovery pages, StrictMode-safe verification deduplication, `"Forgot password?"` link, Profile verified pill, and non-blocking workspace verification banner.
+- `backend/tests/auth-recovery.test.js` & `backend/tests/security-critical.test.js`: Added 5 tests for email/logging security, 32-byte SHA-256/30m/single-use/sibling invalidation, `token_version` JWT invalidation, anti-enumeration + timing parity + `3/hr` rate limits + `Origin` compatibility, and non-blocking verification; verified `auth_tokens` removal in account deletion test.
+- `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`.
+
+### Verification
+- **Local Migration `003` (`localhost / ai_interview_simulator`):** Applied cleanly (`users` columns `['email_verified', 'email_verified_at', 'token_version']` and `auth_tokens` verified).
+- **All 14 Backend Test Suites Passed (`backend/`):** `admin.test.js` (4/4), `auth-recovery.test.js` (5/5), `dsa-runner.test.js` (15/15), `phase2-matching.test.js` (4/4), `phase3-interview.test.js` (6/6), `phase4-analytics.test.js` (4/4), `phase5-roadmap.test.js` (4/4), `phase6-voice.test.js` (3/3), `phase7-dsa.test.js` (3/3), `phase8-ui-audit.test.js` (6/6), `phase9-release-hardening.test.js` (6/6), `problems-seed.test.js` (4/4), `resume-builder.test.js` (14/14), `security-critical.test.js` (8/8).
+- **Frontend Production Build:** `npm --prefix frontend run build` passed in `605ms` (`147` modules).
+- **ESLint:** `node node_modules/eslint/bin/eslint.js src/services/authService.js src/context/AuthContext.jsx src/pages/Login.jsx src/pages/ForgotPassword.jsx src/pages/ResetPassword.jsx src/pages/VerifyEmail.jsx src/pages/Profile.jsx src/App.jsx` — `0` errors, `0` warnings.
+- **GitHub Push:** **NOT PERFORMED.**
+
+---
+
+## [Phase B Refinement (Judge0 `wait=true` & 429/403 Messaging) + Phase E (Real Admin Panel & Pricing Sync)] — 2026-12-14
+
+### Approved Scope
+- Approved by Lucky (`Phase B` refinement + `Phase E`): reduce Judge0 RapidAPI requests via `wait=true` synchronous execution with polling fallback + clear `429`/`403` messages in `Dsa.jsx`; build privacy-safe Admin RBAC (`requireAdmin`, `/api/admin/*`, self-demotion & last-admin guards); wire real `Admin.jsx` & `Sidebar.jsx`; align `mockData.js` pricing copy (`2` free interviews, `50` DSA problems, `Coming soon` labels); delete orphaned `Interview.jsx` & `Results.jsx`. No git push, no production DB changes, no billing code touched.
+
+### Added / Changed
+- `backend/services/judge0Service.js`, `frontend/src/pages/Dsa.jsx`, `backend/tests/dsa-runner.test.js`: Switched `POST /submissions` to `wait=true` (falling back to polling only when `status.id <= 2`) while stopping after the first failing test case; mapped HTTP `429` (`JUDGE0_QUOTA_EXCEEDED`) and `401`/`403` (`JUDGE0_AUTH_FAILED`) to explicit error codes and user-facing guidance in `Dsa.jsx`.
+- `backend/middleware/authMiddleware.js`, `backend/models/Admin.js`, `backend/controllers/adminController.js`, `backend/routes/adminRoutes.js`, `backend/server.js`: Added `requireAdmin` (`403 FORBIDDEN_ADMIN_ONLY`) and protected `/api/admin/overview`, `/api/admin/users`, and `/api/admin/users/:id` strictly excluding sensitive text/passwords/answers/resumes/code and blocking self-demotion + last-admin demotion atomically.
+- `frontend/src/services/adminService.js`, `frontend/src/pages/Admin.jsx`, `frontend/src/components/Sidebar.jsx`: Replaced demo `mockData` reads in `Admin.jsx` with live API queries, search, pagination, and role toggles; added role-gated `Admin Panel` link in `Sidebar.jsx`.
+- `frontend/src/data/mockData.js`: Aligned Free tier (`2 AI Mock Interviews / month`, `50 Curated DSA Problems`) with `quotaService.js`, marked unbuilt Pro/Team features and billing `(Coming soon)`, and removed orphaned `mockQuestions`/`mockEvaluationResult`/`adminStats`/`adminUsers`.
+- Deleted unreferenced `frontend/src/pages/Interview.jsx` and `frontend/src/pages/Results.jsx`.
+- `backend/tests/admin.test.js`: Added 4 tests verifying `401`/`403` RBAC, privacy-safe SQL projection, self-demotion block, last-admin protection, and unexpected-field rejection.
+- `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`.
+
+### Verification
+- **All 13 Backend Test Suites Passed (`backend/`):** `admin.test.js` (4/4), `dsa-runner.test.js` (15/15), `phase2-matching.test.js` (4/4), `phase3-interview.test.js` (6/6), `phase4-analytics.test.js` (4/4), `phase5-roadmap.test.js` (4/4), `phase6-voice.test.js` (3/3), `phase7-dsa.test.js` (3/3), `phase8-ui-audit.test.js` (6/6), `phase9-release-hardening.test.js` (6/6), `problems-seed.test.js` (4/4), `resume-builder.test.js` (14/14), `security-critical.test.js` (8/8).
+- **Frontend Production Build:** `npm --prefix frontend run build` passed in `561ms` (`144` modules).
+- **ESLint:** `node node_modules/eslint/bin/eslint.js src/services/adminService.js src/pages/Admin.jsx src/pages/Dsa.jsx src/components/Sidebar.jsx src/data/mockData.js` — `0` errors, `0` warnings.
+- **GitHub Push:** **NOT PERFORMED.**
+
+---
+
 ## [Phase A — Security Baseline (Helmet + Report-Only CSP, Origin/Referer Guard, Delete Account & Legal)] — 2026-12-14
 
 ### Approved Scope

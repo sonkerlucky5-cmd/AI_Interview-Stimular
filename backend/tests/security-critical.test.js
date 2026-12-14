@@ -356,6 +356,7 @@ test("Delete account requires exact DELETE word + current password, removes all 
     coding_submissions: [{ id: "cs1", user_id: targetUserId }, { id: "cs2", user_id: otherUserId }],
     coding_test_results: [{ id: "ctr1", submission_id: "cs1" }, { id: "ctr2", submission_id: "cs2" }],
     ai_usage_events: [{ id: "ai1", user_id: targetUserId }, { id: "ai2", user_id: otherUserId }],
+    auth_tokens: [{ id: "at1", user_id: targetUserId }, { id: "at2", user_id: otherUserId }],
   };
 
   const originalFindOne = User.findOne;
@@ -407,6 +408,7 @@ test("Delete account requires exact DELETE word + current password, removes all 
       else if (s.startsWith("DELETE FROM resume_documents")) store.resume_documents = store.resume_documents.filter((x) => x.user_id !== uid);
       else if (s.startsWith("DELETE FROM resumes")) store.resumes = store.resumes.filter((x) => x.user_id !== uid);
       else if (s.startsWith("DELETE FROM job_descriptions")) store.job_descriptions = store.job_descriptions.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM auth_tokens")) store.auth_tokens = store.auth_tokens.filter((x) => x.user_id !== uid);
       else if (s.startsWith("DELETE FROM users")) store.users = store.users.filter((x) => x.id !== uid);
       return { rows: [] };
     },

@@ -8,14 +8,19 @@ const pruneExpired = (now) => {
   }
 };
 
-const rateLimit = ({ windowMs = 15 * 60 * 1000, max = 100, prefix = "global" } = {}) => {
+const rateLimit = ({ windowMs = 15 * 60 * 1000, max = 100, prefix = "global", keyGenerator } = {}) => {
   return (req, res, next) => {
     const now = Date.now();
     if (buckets.size > 5000) {
       pruneExpired(now);
     }
 
-    const key = `${prefix}:${req.ip || "unknown"}`;
+    const customKey = typeof keyGenerator === "function" ? keyGenerator(req) : undefined;
+    if (customKey === null) {
+      return next();
+    }
+
+    const key = customKey || `${prefix}:${req.ip || "unknown"}`;
     const current = buckets.get(key);
 
     if (!current || current.resetAt <= now) {
