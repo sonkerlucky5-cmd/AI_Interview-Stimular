@@ -212,8 +212,8 @@ export default function Dashboard() {
                   src={isLight ? robotMascotLight : robotMascotDark}
                   alt="AI Interviewer Copilot Mascot"
                   className="dashboard-mascot-img"
-                  width="105"
-                  height="105"
+                  width="160"
+                  height="160"
                   loading="eager"
                 />
               </div>
