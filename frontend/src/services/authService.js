@@ -24,3 +24,8 @@ export const updateProfileRequest = async (payload) => {
   const { data } = await api.patch("/auth/profile", payload);
   return data;
 };
+
+export const deleteAccountRequest = async (payload) => {
+  const { data } = await api.delete("/auth/account", { data: payload });
+  return data;
+};

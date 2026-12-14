@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
-const { pool } = require("../config/db");
+const { pool, withTransaction } = require("../config/db");
 const ApiError = require("../utils/ApiError");
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -189,6 +189,88 @@ class User {
     );
 
     return new User(rows[0]);
+  }
+
+  static async deleteAccountAndData(userId, { confirmationText, currentPassword } = {}) {
+    if (confirmationText !== "DELETE") {
+      throw new ApiError(
+        400,
+        'Please type "DELETE" exactly to confirm account deletion.',
+        "DELETE_CONFIRMATION_REQUIRED"
+      );
+    }
+
+    if (typeof currentPassword !== "string" || currentPassword.length === 0) {
+      throw new ApiError(
+        400,
+        "Current password is required to delete your account.",
+        "CURRENT_PASSWORD_REQUIRED"
+      );
+    }
+
+    const user = await User.findOne({ id: userId }).select("+password");
+    if (!user) {
+      throw new ApiError(404, "User not found.");
+    }
+
+    const matches = await user.comparePassword(currentPassword);
+    if (!matches) {
+      throw new ApiError(401, "Current password is incorrect.", "INVALID_CURRENT_PASSWORD");
+    }
+
+    return withTransaction(async (client) => {
+      const { rows: resumeRows } = await client.query(
+        "SELECT storage_key FROM resumes WHERE user_id = $1 AND storage_key IS NOT NULL",
+        [userId]
+      );
+
+      await client.query("DELETE FROM ai_usage_events WHERE user_id = $1", [userId]);
+      await client.query(
+        "DELETE FROM coding_test_results WHERE submission_id IN (SELECT id FROM coding_submissions WHERE user_id = $1)",
+        [userId]
+      );
+      await client.query("DELETE FROM coding_submissions WHERE user_id = $1", [userId]);
+      await client.query(
+        "DELETE FROM learning_plan_items WHERE plan_id IN (SELECT id FROM learning_plans WHERE user_id = $1)",
+        [userId]
+      );
+      await client.query("DELETE FROM learning_plans WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM interview_reports WHERE user_id = $1", [userId]);
+      await client.query(
+        `DELETE FROM answer_evaluations
+         WHERE answer_id IN (
+           SELECT ia.id FROM interview_answers ia
+           INNER JOIN interview_questions iq ON iq.id = ia.question_id
+           INNER JOIN interviews i ON i.id = iq.interview_id
+           WHERE i.user_id = $1
+         )`,
+        [userId]
+      );
+      await client.query(
+        `DELETE FROM interview_answers
+         WHERE question_id IN (
+           SELECT iq.id FROM interview_questions iq
+           INNER JOIN interviews i ON i.id = iq.interview_id
+           WHERE i.user_id = $1
+         )`,
+        [userId]
+      );
+      await client.query(
+        "DELETE FROM interview_questions WHERE interview_id IN (SELECT id FROM interviews WHERE user_id = $1)",
+        [userId]
+      );
+      await client.query("DELETE FROM interviews WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM resume_matches WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM resume_documents WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM resumes WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM job_descriptions WHERE user_id = $1", [userId]);
+      await client.query("DELETE FROM users WHERE id = $1", [userId]);
+
+      return {
+        deletedUserId: userId,
+        storageKeys: resumeRows.map((row) => row.storage_key).filter(Boolean),
+      };
+    });
   }
 }
 

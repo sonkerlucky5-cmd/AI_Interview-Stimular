@@ -7,7 +7,6 @@ import useAuth from "../hooks/useAuth";
 import { useTheme } from "../context/ThemeContext";
 import { getResumesRequest } from "../services/resumeService";
 import { getJobsRequest } from "../services/jobService";
-import { getMatchesRequest } from "../services/matchService";
 import { getAnalyticsOverviewRequest } from "../services/analyticsService";
 import { getInterviewsRequest } from "../services/interviewService";
 import { getDsaProblemsRequest, getDsaProgressRequest } from "../services/dsaService";
@@ -26,12 +25,10 @@ export default function Dashboard() {
   const isLight = theme === "light";
   const [interviewCount, setInterviewCount] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
-  const [inProgressCount, setInProgressCount] = useState(0);
   const [averageScore, setAverageScore] = useState(null);
   const [dimensionAverages, setDimensionAverages] = useState({});
   const [resumeCount, setResumeCount] = useState(0);
   const [jobCount, setJobCount] = useState(0);
-  const [matchCount, setMatchCount] = useState(0);
   const [weeklyActivity, setWeeklyActivity] = useState(emptyWeek);
   const [recentInterviews, setRecentInterviews] = useState([]);
   const [dsaProblemsCount, setDsaProblemsCount] = useState(null);
@@ -47,10 +44,9 @@ export default function Dashboard() {
 
     const fetchDashboardData = async () => {
       try {
-        const [rRes, jRes, mRes, aRes, iRes, dsaRes, dsaProgRes, planRes] = await Promise.allSettled([
+        const [rRes, jRes, aRes, iRes, dsaRes, dsaProgRes, planRes] = await Promise.allSettled([
           getResumesRequest(),
           getJobsRequest(),
-          getMatchesRequest(),
           getAnalyticsOverviewRequest(),
           getInterviewsRequest({ limit: 5 }),
           getDsaProblemsRequest(),
@@ -66,14 +62,10 @@ export default function Dashboard() {
         if (jRes.status === "fulfilled" && jRes.value?.success) {
           setJobCount(jRes.value.data?.length || 0);
         }
-        if (mRes.status === "fulfilled" && mRes.value?.success) {
-          setMatchCount(mRes.value.data?.length || 0);
-        }
         if (aRes.status === "fulfilled" && aRes.value?.success) {
           const metrics = aRes.value.data?.metrics || {};
           setInterviewCount(metrics.totalInterviews || 0);
           setCompletedCount(metrics.completedCount || 0);
-          setInProgressCount(metrics.inProgressCount || 0);
           setAverageScore(
             metrics.completedCount > 0 ? metrics.averageOverallScore : null
           );

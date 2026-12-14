@@ -1,29 +1,25 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import useAuth from "../hooks/useAuth";
 import { getApiErrorMessage } from "../services/api";
 
 export default function Profile() {
-  const { user, updateProfile } = useAuth();
-  const [profile, setProfile] = useState({
-    name: "",
-    email: "",
-    targetRole: "",
-    experienceYears: "",
-    bio: "",
-  });
+  const navigate = useNavigate();
+  const { user, updateProfile, deleteAccount } = useAuth();
+  const [draft, setDraft] = useState({});
+  const profile = {
+    name: draft.name ?? user?.name ?? "",
+    email: user?.email ?? "",
+    targetRole: draft.targetRole ?? user?.targetRole ?? "",
+    experienceYears: draft.experienceYears ?? user?.experienceYears ?? "",
+    bio: draft.bio ?? user?.bio ?? "",
+  };
   const [isSaving, setIsSaving] = useState(false);
-
-  useEffect(() => {
-    if (!user) return;
-    setProfile({
-      name: user.name || "",
-      email: user.email || "",
-      targetRole: user.targetRole || "",
-      experienceYears: user.experienceYears ?? "",
-      bio: user.bio || "",
-    });
-  }, [user]);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -35,11 +31,34 @@ export default function Profile() {
         experienceYears: profile.experienceYears === "" ? null : profile.experienceYears,
         bio: profile.bio,
       });
+      setDraft({});
       toast.success("Profile updated successfully!");
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Unable to save profile."));
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleDeleteAccount = async (e) => {
+    e.preventDefault();
+    if (deleteConfirmText !== "DELETE" || !deletePassword) {
+      toast.error('Enter "DELETE" and your current password to confirm.');
+      return;
+    }
+
+    setIsDeleting(true);
+    try {
+      await deleteAccount({
+        confirmationText: deleteConfirmText,
+        currentPassword: deletePassword,
+      });
+      toast.success("Your account and all data have been permanently deleted.");
+      navigate("/", { replace: true });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Failed to delete account."));
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -124,7 +143,7 @@ export default function Profile() {
                 id="profile-name"
                 type="text"
                 value={profile.name}
-                onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
                 required
                 style={{
                   width: "100%",
@@ -171,7 +190,7 @@ export default function Profile() {
                 id="profile-role"
                 type="text"
                 value={profile.targetRole}
-                onChange={(e) => setProfile({ ...profile, targetRole: e.target.value })}
+                onChange={(e) => setDraft((prev) => ({ ...prev, targetRole: e.target.value }))}
                 placeholder="e.g. Frontend Engineer"
                 style={{
                   width: "100%",
@@ -196,7 +215,7 @@ export default function Profile() {
                 min="0"
                 max="50"
                 value={profile.experienceYears}
-                onChange={(e) => setProfile({ ...profile, experienceYears: e.target.value })}
+                onChange={(e) => setDraft((prev) => ({ ...prev, experienceYears: e.target.value }))}
                 style={{
                   width: "100%",
                   padding: "0.85rem 1rem",
@@ -219,7 +238,7 @@ export default function Profile() {
               id="profile-bio"
               rows="3"
               value={profile.bio}
-              onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+              onChange={(e) => setDraft((prev) => ({ ...prev, bio: e.target.value }))}
               style={{
                 width: "100%",
                 padding: "0.85rem 1rem",
@@ -255,6 +274,124 @@ export default function Profile() {
             {isSaving ? "Saving…" : "Save Profile Changes ↗"}
           </button>
         </form>
+      </div>
+
+      {/* Danger Zone: Delete Account & All Data */}
+      <div
+        className="glass-panel"
+        style={{
+          marginTop: "2rem",
+          padding: "2rem",
+          borderRadius: "24px",
+          border: "1px solid rgba(225, 29, 72, 0.3)",
+        }}
+      >
+        <span
+          style={{
+            fontSize: "0.75rem",
+            textTransform: "uppercase",
+            letterSpacing: "0.14em",
+            color: "var(--accent-coral)",
+            fontWeight: 800,
+          }}
+        >
+          Danger Zone
+        </span>
+        <h2 style={{ fontSize: "1.25rem", fontWeight: 800, margin: "0.35rem 0 0.5rem", color: "var(--title)" }}>
+          Delete Account &amp; Data
+        </h2>
+        <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", lineHeight: 1.6, margin: "0 0 1.25rem" }}>
+          Permanently remove your account along with all uploaded resume files, Resume Builder documents, job descriptions,
+          mock interviews, answers, evaluations, reports, learning plans, DSA submissions, and usage events. This cannot be undone.
+        </p>
+
+        {!showDeleteConfirm ? (
+          <button
+            type="button"
+            className="btn btn--danger"
+            onClick={() => setShowDeleteConfirm(true)}
+            style={{
+              padding: "0.75rem 1.4rem",
+              borderRadius: "9999px",
+              fontWeight: 700,
+            }}
+          >
+            Delete my account and all data
+          </button>
+        ) : (
+          <form onSubmit={handleDeleteAccount} style={{ display: "grid", gap: "1rem", maxWidth: "460px" }}>
+            <div>
+              <label
+                htmlFor="delete-confirm-word"
+                style={{ display: "block", fontSize: "0.84rem", fontWeight: 700, color: "var(--title)", marginBottom: "0.35rem" }}
+              >
+                Type <code>DELETE</code> to confirm
+              </label>
+              <input
+                id="delete-confirm-word"
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                autoComplete="off"
+                required
+                className="form-input"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="delete-current-password"
+                style={{ display: "block", fontSize: "0.84rem", fontWeight: 700, color: "var(--title)", marginBottom: "0.35rem" }}
+              >
+                Current Password
+              </label>
+              <input
+                id="delete-current-password"
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Enter your current password"
+                autoComplete="current-password"
+                required
+                className="form-input"
+              />
+            </div>
+
+            <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+              <button
+                type="submit"
+                className="btn btn--danger"
+                disabled={isDeleting || deleteConfirmText !== "DELETE" || !deletePassword}
+                style={{
+                  padding: "0.75rem 1.4rem",
+                  borderRadius: "9999px",
+                  fontWeight: 700,
+                  opacity: isDeleting || deleteConfirmText !== "DELETE" || !deletePassword ? 0.55 : 1,
+                }}
+              >
+                {isDeleting ? "Deleting..." : "Confirm Permanent Deletion"}
+              </button>
+              <button
+                type="button"
+                className="btn btn--outline"
+                disabled={isDeleting}
+                onClick={() => {
+                  setShowDeleteConfirm(false);
+                  setDeleteConfirmText("");
+                  setDeletePassword("");
+                }}
+                style={{
+                  padding: "0.75rem 1.2rem",
+                  borderRadius: "9999px",
+                  fontWeight: 600,
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

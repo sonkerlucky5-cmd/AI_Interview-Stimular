@@ -1,5 +1,54 @@
 # 10 — Change Log
 
+## [Phase A — Security Baseline (Helmet + Report-Only CSP, Origin/Referer Guard, Delete Account & Legal)] — 2026-12-14
+
+### Approved Scope
+- Approved by Lucky (`Phase A` of locked implementation roadmap): install `helmet` in `backend`, implement `Origin`/`Referer` allowlist middleware, configure `helmet` security headers with report-only CSP, add protected `"Delete my account and all data"` endpoint and Profile UI (`DELETE` + current password removing all DB rows and resume disk files), clean unused state/imports in `Dashboard.jsx` & `App.jsx`, add `/privacy` + `/terms` legal pages, and extend `security-critical.test.js`. No production DB changes and no git push.
+
+### Added
+- `backend/middleware/originCheckMiddleware.js`: Validates `POST`/`PUT`/`PATCH`/`DELETE` against `CLIENT_URLS` (`Origin` or fallback `Referer`); rejects `"null"`/foreign origins (`403`); rejects cookie-authenticated calls with missing `Origin`/`Referer` outside `NODE_ENV=test` (`403`); permits safe methods, cookie-free `Bearer` calls, `NODE_ENV=test`, and webhook paths (`/api/billing/webhook`).
+- `DELETE /api/auth/account` (`backend/models/User.js`, `backend/controllers/authController.js`, `backend/routes/authRoutes.js`): Protected endpoint requiring exact `"DELETE"` confirmation + current password verification, atomically deleting `ai_usage_events`, `coding_test_results`, `coding_submissions`, `learning_plan_items`, `learning_plans`, `interview_reports`, `answer_evaluations`, `interview_answers`, `interview_questions`, `interviews`, `resume_matches`, `resume_documents`, `resumes`, `job_descriptions`, and `users`, unlinking uploaded resume files under `backend/uploads/resumes/`, and clearing the auth cookie.
+- `frontend/src/pages/Legal.jsx`, `/privacy`, `/terms` in `App.jsx` and clickable links in `Footer.jsx`.
+
+### Modified
+- `backend/package.json`, `backend/package-lock.json`, `backend/server.js`: Added `helmet` (`^9.0.0`) with strict security headers and report-only CSP compatible with Vite assets, Google Fonts, Three.js WebGL (`blob:`/`data:`), and printable report HTML; exported Express `app` cleanly with `require.main === module` guard.
+- `frontend/src/services/authService.js`, `frontend/src/context/AuthContext.jsx`, `frontend/src/pages/Profile.jsx`: Added Danger Zone `"Delete my account and all data"` flow and refactored Profile state without `setState`-in-effect lint error.
+- `frontend/src/pages/Dashboard.jsx` & `frontend/src/App.jsx`: Removed unused `inProgressCount`, `matchCount`, and `Results` imports.
+- `backend/tests/security-critical.test.js`: Expanded from 5 to 8 tests covering every Origin/Referer case, Helmet headers + report-only CSP directives, and full multi-table + disk-file account deletion.
+- `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`.
+
+### Verification
+- **All 12 Backend Test Suites Passed (`backend/`):** `dsa-runner.test.js` (14/14), `phase2-matching.test.js` (4/4), `phase3-interview.test.js` (6/6), `phase4-analytics.test.js` (4/4), `phase5-roadmap.test.js` (4/4), `phase6-voice.test.js` (3/3), `phase7-dsa.test.js` (3/3), `phase8-ui-audit.test.js` (6/6), `phase9-release-hardening.test.js` (6/6), `problems-seed.test.js` (4/4), `resume-builder.test.js` (14/14), `security-critical.test.js` (8/8).
+- **MCP Suite:** `node mcp/test-mcp.js` passed (`10` tools registered).
+- **Frontend Production Build:** `npm --prefix frontend run build` passed in `547ms` (`143` modules).
+- **ESLint:** `node node_modules/eslint/bin/eslint.js src/services/authService.js src/context/AuthContext.jsx src/pages/Profile.jsx src/pages/Dashboard.jsx src/pages/Legal.jsx src/App.jsx src/components/Footer.jsx` — `0` errors, `0` warnings.
+- **GitHub Push:** **NOT PERFORMED.**
+
+---
+
+## [Phase B — DSA Live Progress Tracking, Submission History & Runner Error Diagnostics] — 2026-12-14
+
+### Approved Scope
+- Approved by Lucky (`Phase B` of locked implementation roadmap): extend DSA Arena (`backend/models/Dsa.js`, `backend/services/judge0Service.js`, `backend/services/dsaService.js`, `backend/controllers/dsaController.js`, `backend/routes/dsaRoutes.js`, `frontend/src/services/dsaService.js`, `frontend/src/pages/Dsa.jsx`, `frontend/src/pages/Dashboard.jsx`, `backend/tests/dsa-runner.test.js`, `docs/PROJECT-STATUS.md`, `docs/10-CHANGE-LOG.md`). No DB migration, no package install, no `backend/.env` overwrite, no production DB changes, and no git push.
+
+### Added
+- `GET /api/dsa/progress`: Protected endpoint (`Dsa.getUserProgress`) aggregating per-user `solvedIds`, `attemptedIds`, `solvedCount`, `attemptedCount`, and `executionReady` readiness booleans without exposing secrets.
+- `GET /api/dsa/problems/:id/submissions`: Protected, UUID-validated endpoint (`Dsa.listUserSubmissions`) returning up to 20 of the authenticated user's past attempts joined with `coding_test_results`.
+- `Dsa.jsx` & `Dashboard.jsx`: Added `Solved`/`Attempted`/`New` status column + status filter, modal `Problem & Editor` | `Submissions` tabs, compiler/stderr detail panel, live runner readiness badge, and live `"X / 50 solved"` progress on Dashboard.
+
+### Modified
+- `backend/services/judge0Service.js`: Added bounded (`<= 400` chars) `errorDetail` from base64 `compile_output` / `stderr` on failed test cases without exposing hidden inputs or `expected_output`.
+- `backend/tests/dsa-runner.test.js`: Expanded from 10 to 14 tests covering `errorDetail` truncation/safety, `getUserProgress`, `getProblemSubmissions` UUID/existence checks, and `401` auth + `req.user.id` ownership isolation.
+- `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`.
+
+### Verification
+- **All 12 Backend Test Suites Passed:** `dsa-runner.test.js` (14/14), `phase2-matching.test.js` (4/4), `phase3-interview.test.js` (6/6), `phase4-analytics.test.js` (4/4), `phase5-roadmap.test.js` (4/4), `phase6-voice.test.js` (3/3), `phase7-dsa.test.js` (3/3), `phase8-ui-audit.test.js` (6/6), `phase9-release-hardening.test.js` (6/6), `problems-seed.test.js` (4/4), `resume-builder.test.js` (14/14), `security-critical.test.js` (5/5).
+- **Frontend Production Build:** `npm --prefix frontend run build` passed in `897ms` (`143` modules).
+- **ESLint:** `node node_modules/eslint/bin/eslint.js src/services/dsaService.js src/pages/Dsa.jsx src/pages/Dashboard.jsx` — `0` errors on `dsaService.js` & `Dsa.jsx`; `2` pre-existing unused-var errors (`inProgressCount`, `matchCount`) in `Dashboard.jsx` deferred to Phase A.
+- **GitHub Push:** **NOT PERFORMED.**
+
+---
+
 ## [Resume Builder — Live Design Customizer Studio] — 2026-12-14
 
 ### Approved Scope

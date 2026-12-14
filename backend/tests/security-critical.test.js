@@ -1,13 +1,23 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const bcrypt = require("bcryptjs");
 const express = require("express");
+const cookieParser = require("cookie-parser");
+const { pool } = require("../config/db");
+const User = require("../models/User");
 const Interview = require("../models/Interview");
 const InterviewQuestion = require("../models/InterviewQuestion");
 const InterviewAnswer = require("../models/InterviewAnswer");
 const { env, validateEnv } = require("../config/env");
+const { uploadDir } = require("../middleware/uploadMiddleware");
+const { createOriginCheck } = require("../middleware/originCheckMiddleware");
+const { createDeleteAccountHandler, removeUploadedResumeFiles } = require("../controllers/authController");
 const { createSubmitCodeHandler } = require("../controllers/dsaController");
 const { submitAnswerHandler } = require("../controllers/interviewController");
 const { getPrintableHtmlHandler } = require("../controllers/reportController");
 const { errorHandler } = require("../middleware/errorMiddleware");
+const app = require("../server");
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -183,6 +193,281 @@ test("Production startup validation fails without explicit secure client origins
     else process.env.CLIENT_URLS = priorClientUrls;
     if (priorClientUrl === undefined) delete process.env.CLIENT_URL;
     else process.env.CLIENT_URL = priorClientUrl;
+  }
+});
+
+test("Origin/Referer check enforces allowlist for Origin, Referer, cookie vs Bearer requests, NODE_ENV=test, webhooks, and GET", async () => {
+  const buildCheckApp = (nodeEnv) => {
+    const testApp = express();
+    testApp.use(cookieParser());
+    testApp.use(
+      createOriginCheck({
+        config: {
+          NODE_ENV: nodeEnv,
+          COOKIE_NAME: "rais_token",
+          CLIENT_URLS: ["http://localhost:5173"],
+        },
+        webhookPrefixes: ["/api/billing/webhook"],
+      })
+    );
+    testApp.get("/api/ping", (_req, res) => res.status(200).json({ ok: true }));
+    testApp.post("/api/mutate", (_req, res) => res.status(200).json({ ok: true }));
+    testApp.post("/api/billing/webhook", (_req, res) => res.status(200).json({ ok: true }));
+    testApp.use(errorHandler);
+    return testApp;
+  };
+
+  // Production / non-test enforcement cases
+  const prodApp = buildCheckApp("production");
+  const prodServer = await new Promise((resolve, reject) => {
+    const l = prodApp.listen(0, "127.0.0.1", () => resolve(l));
+    l.once("error", reject);
+  });
+  const baseUrl = `http://127.0.0.1:${prodServer.address().port}`;
+  try {
+    // 1. Safe GET requires no Origin/Referer
+    const getRes = await fetch(`${baseUrl}/api/ping`);
+    assert.equal(getRes.status, 200);
+
+    // 2. Vite dev / allowed Origin succeeds
+    const validOriginRes = await fetch(`${baseUrl}/api/mutate`, {
+      method: "POST",
+      headers: { Origin: "http://localhost:5173", Cookie: "rais_token=jwt123" },
+    });
+    assert.equal(validOriginRes.status, 200);
+
+    // 3. Disallowed Origin or "null" Origin fails with 403
+    const badOriginRes = await fetch(`${baseUrl}/api/mutate`, {
+      method: "POST",
+      headers: { Origin: "https://evil.example", Cookie: "rais_token=jwt123" },
+    });
+    assert.equal(badOriginRes.status, 403);
+    const nullOriginRes = await fetch(`${baseUrl}/api/mutate`, {
+      method: "POST",
+      headers: { Origin: "null", Cookie: "rais_token=jwt123" },
+    });
+    assert.equal(nullOriginRes.status, 403);
+
+    // 4. Allowed Referer (without Origin) succeeds; foreign Referer fails with 403
+    const validRefererRes = await fetch(`${baseUrl}/api/mutate`, {
+      method: "POST",
+      headers: { Referer: "http://localhost:5173/profile", Cookie: "rais_token=jwt123" },
+    });
+    assert.equal(validRefererRes.status, 200);
+    const badRefererRes = await fetch(`${baseUrl}/api/mutate`, {
+      method: "POST",
+      headers: { Referer: "https://evil.example/csrf.html", Cookie: "rais_token=jwt123" },
+    });
+    assert.equal(badRefererRes.status, 403);
+
+    // 5. Cookie request with NO Origin and NO Referer in non-test fails with 403
+    const cookieNoOriginRes = await fetch(`${baseUrl}/api/mutate`, {
+      method: "POST",
+      headers: { Cookie: "rais_token=jwt123" },
+    });
+    assert.equal(cookieNoOriginRes.status, 403);
+
+    // 6. Non-cookie Bearer request with NO Origin and NO Referer is allowed
+    const bearerNoOriginRes = await fetch(`${baseUrl}/api/mutate`, {
+      method: "POST",
+      headers: { Authorization: "Bearer api-token-xyz" },
+    });
+    assert.equal(bearerNoOriginRes.status, 200);
+
+    // 7. Webhook path excluded even with foreign origin or no headers
+    const webhookRes = await fetch(`${baseUrl}/api/billing/webhook`, {
+      method: "POST",
+      headers: { Origin: "https://api.razorpay.com" },
+    });
+    assert.equal(webhookRes.status, 200);
+  } finally {
+    await new Promise((resolve) => prodServer.close(resolve));
+  }
+
+  // 8. NODE_ENV=test allows cookie request without Origin/Referer for existing tests
+  const testEnvApp = buildCheckApp("test");
+  const testServer = await new Promise((resolve, reject) => {
+    const l = testEnvApp.listen(0, "127.0.0.1", () => resolve(l));
+    l.once("error", reject);
+  });
+  try {
+    const res = await fetch(`http://127.0.0.1:${testServer.address().port}/api/mutate`, {
+      method: "POST",
+      headers: { Cookie: "rais_token=jwt123" },
+    });
+    assert.equal(res.status, 200);
+  } finally {
+    await new Promise((resolve) => testServer.close(resolve));
+  }
+});
+
+test("Helmet enforces security headers and configures report-only CSP compatible with Vite, Google Fonts, and Three.js", async () => {
+  const server = await new Promise((resolve, reject) => {
+    const l = app.listen(0, "127.0.0.1", () => resolve(l));
+    l.once("error", reject);
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/health`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(response.headers.get("cross-origin-resource-policy"), "cross-origin");
+    assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+    assert.equal(response.headers.get("x-powered-by"), null);
+
+    // Enforcing CSP must not be emitted yet; Report-Only CSP allows Fonts + WebGL/Vite
+    assert.equal(response.headers.get("content-security-policy"), null);
+    const reportOnlyCsp = response.headers.get("content-security-policy-report-only") || "";
+    assert.match(reportOnlyCsp, /https:\/\/fonts\.googleapis\.com/);
+    assert.match(reportOnlyCsp, /https:\/\/fonts\.gstatic\.com/);
+    assert.match(reportOnlyCsp, /blob:/);
+    assert.match(reportOnlyCsp, /data:/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Delete account requires exact DELETE word + current password, removes all user table rows and disk files, leaving zero data", async () => {
+  const targetUserId = "11111111-1111-4111-8111-111111111111";
+  const otherUserId = "22222222-2222-4222-8222-222222222222";
+  const passwordHash = await bcrypt.hash("CorrectPass123!", 4);
+  const tempFileKey = `delete-test-${Date.now()}.pdf`;
+  const tempFilePath = path.join(uploadDir, tempFileKey);
+  await fs.promises.writeFile(tempFilePath, "%PDF-1.4\n%test");
+
+  // Track records across every user-data table to assert complete deletion for targetUserId
+  const store = {
+    users: [{ id: targetUserId }, { id: otherUserId }],
+    resumes: [
+      { id: "r1", user_id: targetUserId, storage_key: tempFileKey },
+      { id: "r2", user_id: targetUserId, storage_key: "builder-generated" },
+      { id: "r3", user_id: otherUserId, storage_key: "other.pdf" },
+    ],
+    resume_documents: [{ id: "rd1", user_id: targetUserId }, { id: "rd2", user_id: otherUserId }],
+    job_descriptions: [{ id: "j1", user_id: targetUserId }, { id: "j2", user_id: otherUserId }],
+    resume_matches: [{ id: "m1", user_id: targetUserId }, { id: "m2", user_id: otherUserId }],
+    interviews: [{ id: "int1", user_id: targetUserId }, { id: "int2", user_id: otherUserId }],
+    interview_questions: [{ id: "q1", interview_id: "int1" }, { id: "q2", interview_id: "int2" }],
+    interview_answers: [{ id: "ans1", question_id: "q1" }, { id: "ans2", question_id: "q2" }],
+    answer_evaluations: [{ id: "ev1", answer_id: "ans1" }, { id: "ev2", answer_id: "ans2" }],
+    interview_reports: [{ id: "rep1", user_id: targetUserId }, { id: "rep2", user_id: otherUserId }],
+    learning_plans: [{ id: "lp1", user_id: targetUserId }, { id: "lp2", user_id: otherUserId }],
+    learning_plan_items: [{ id: "lpi1", plan_id: "lp1" }, { id: "lpi2", plan_id: "lp2" }],
+    coding_submissions: [{ id: "cs1", user_id: targetUserId }, { id: "cs2", user_id: otherUserId }],
+    coding_test_results: [{ id: "ctr1", submission_id: "cs1" }, { id: "ctr2", submission_id: "cs2" }],
+    ai_usage_events: [{ id: "ai1", user_id: targetUserId }, { id: "ai2", user_id: otherUserId }],
+  };
+
+  const originalFindOne = User.findOne;
+  const originalPoolConnect = pool.connect;
+
+  User.findOne = (criteria = {}) => {
+    const p = Promise.resolve(
+      criteria.id === targetUserId
+        ? new User({ id: targetUserId, name: "Test User", email: "t@example.com", password: passwordHash, role: "candidate" })
+        : null
+    );
+    p.select = () => p;
+    return p;
+  };
+
+  pool.connect = async () => ({
+    release() {},
+    async query(sql, params = []) {
+      const s = String(sql).replace(/\s+/g, " ").trim();
+      const uid = params[0];
+      if (s === "BEGIN" || s === "COMMIT" || s === "ROLLBACK") return { rows: [] };
+      if (s.startsWith("SELECT storage_key FROM resumes")) {
+        return { rows: store.resumes.filter((r) => r.user_id === uid).map((r) => ({ storage_key: r.storage_key })) };
+      }
+      if (s.startsWith("DELETE FROM ai_usage_events")) store.ai_usage_events = store.ai_usage_events.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM coding_test_results")) {
+        const subIds = new Set(store.coding_submissions.filter((c) => c.user_id === uid).map((c) => c.id));
+        store.coding_test_results = store.coding_test_results.filter((x) => !subIds.has(x.submission_id));
+      } else if (s.startsWith("DELETE FROM coding_submissions")) store.coding_submissions = store.coding_submissions.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM learning_plan_items")) {
+        const planIds = new Set(store.learning_plans.filter((p) => p.user_id === uid).map((p) => p.id));
+        store.learning_plan_items = store.learning_plan_items.filter((x) => !planIds.has(x.plan_id));
+      } else if (s.startsWith("DELETE FROM learning_plans")) store.learning_plans = store.learning_plans.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM interview_reports")) store.interview_reports = store.interview_reports.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM answer_evaluations")) {
+        const intIds = new Set(store.interviews.filter((i) => i.user_id === uid).map((i) => i.id));
+        const qIds = new Set(store.interview_questions.filter((q) => intIds.has(q.interview_id)).map((q) => q.id));
+        const aIds = new Set(store.interview_answers.filter((a) => qIds.has(a.question_id)).map((a) => a.id));
+        store.answer_evaluations = store.answer_evaluations.filter((x) => !aIds.has(x.answer_id));
+      } else if (s.startsWith("DELETE FROM interview_answers")) {
+        const intIds = new Set(store.interviews.filter((i) => i.user_id === uid).map((i) => i.id));
+        const qIds = new Set(store.interview_questions.filter((q) => intIds.has(q.interview_id)).map((q) => q.id));
+        store.interview_answers = store.interview_answers.filter((x) => !qIds.has(x.question_id));
+      } else if (s.startsWith("DELETE FROM interview_questions")) {
+        const intIds = new Set(store.interviews.filter((i) => i.user_id === uid).map((i) => i.id));
+        store.interview_questions = store.interview_questions.filter((x) => !intIds.has(x.interview_id));
+      } else if (s.startsWith("DELETE FROM interviews")) store.interviews = store.interviews.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM resume_matches")) store.resume_matches = store.resume_matches.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM resume_documents")) store.resume_documents = store.resume_documents.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM resumes")) store.resumes = store.resumes.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM job_descriptions")) store.job_descriptions = store.job_descriptions.filter((x) => x.user_id !== uid);
+      else if (s.startsWith("DELETE FROM users")) store.users = store.users.filter((x) => x.id !== uid);
+      return { rows: [] };
+    },
+  });
+
+  const handler = createDeleteAccountHandler({ cleanupFiles: removeUploadedResumeFiles });
+  const testApp = express();
+  testApp.use(express.json());
+  testApp.delete(
+    "/api/auth/account",
+    (req, _res, next) => { req.user = { id: targetUserId }; next(); },
+    handler
+  );
+  testApp.use(errorHandler);
+  const server = await new Promise((resolve, reject) => {
+    const l = testApp.listen(0, "127.0.0.1", () => resolve(l));
+    l.once("error", reject);
+  });
+
+  try {
+    const port = server.address().port;
+
+    // 1. Missing or lowercase confirmation word rejected
+    const badConfirm = await fetch(`http://127.0.0.1:${port}/api/auth/account`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirmationText: "delete", currentPassword: "CorrectPass123!" }),
+    });
+    assert.equal(badConfirm.status, 400);
+
+    // 2. Wrong password rejected
+    const badPass = await fetch(`http://127.0.0.1:${port}/api/auth/account`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirmationText: "DELETE", currentPassword: "WrongPassword" }),
+    });
+    assert.equal(badPass.status, 401);
+    assert.equal(fs.existsSync(tempFilePath), true);
+
+    // 3. Exact DELETE + correct password removes all user rows across every table + file on disk
+    const ok = await fetch(`http://127.0.0.1:${port}/api/auth/account`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ confirmationText: "DELETE", currentPassword: "CorrectPass123!" }),
+    });
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get("set-cookie") || "", /rais_token=;/);
+    assert.equal(fs.existsSync(tempFilePath), false, "Uploaded resume file must be unlinked from disk");
+
+    // Verify 0 records remain for targetUserId and 1 remains for otherUserId in every table
+    assert.equal(store.users.length, 1);
+    assert.equal(store.users[0].id, otherUserId);
+    for (const table of Object.keys(store)) {
+      if (table === "users") continue;
+      assert.equal(store[table].length, 1, `${table} must retain only non-deleted user rows`);
+    }
+  } finally {
+    User.findOne = originalFindOne;
+    pool.connect = originalPoolConnect;
+    await fs.promises.unlink(tempFilePath).catch(() => {});
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 

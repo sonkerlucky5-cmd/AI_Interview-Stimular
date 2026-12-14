@@ -1,11 +1,13 @@
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const express = require("express");
+const helmet = require("helmet");
 const morgan = require("morgan");
 const connectDB = require("./config/db");
 const { env, validateEnv } = require("./config/env");
 const requestIdMiddleware = require("./middleware/requestIdMiddleware");
 const rateLimit = require("./middleware/rateLimitMiddleware");
+const { originCheckMiddleware } = require("./middleware/originCheckMiddleware");
 const { errorHandler, notFound } = require("./middleware/errorMiddleware");
 const authRoutes = require("./routes/authRoutes");
 const resumeRoutes = require("./routes/resumeRoutes");
@@ -31,13 +33,41 @@ const corsOptions = {
   credentials: true,
 };
 
+const buildHelmetMiddleware = (config = env) => {
+  const clientOrigins = (config.CLIENT_URLS || []).filter(Boolean);
+  return helmet({
+    // Enforce Helmet's non-CSP headers while starting CSP in report-only mode so Vite bundles,
+    // Google Fonts, Three.js WebGL shaders/canvases, and printable HTML reports are not broken.
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+    crossOriginEmbedderPolicy: false,
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+    contentSecurityPolicy: {
+      reportOnly: true,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+        imgSrc: ["'self'", "data:", "blob:", "https:"],
+        connectSrc: ["'self'", ...clientOrigins, "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
+        workerSrc: ["'self'", "blob:"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'self'"],
+      },
+    },
+  });
+};
+
 app.set("trust proxy", 1);
 app.use(requestIdMiddleware);
+app.use(buildHelmetMiddleware());
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 300, prefix: "api" }));
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+app.use(originCheckMiddleware);
 
 if (env.NODE_ENV !== "test") {
   app.use(morgan("dev"));
@@ -81,6 +111,9 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (require.main === module) {
+  startServer();
+}
 
+app.buildHelmetMiddleware = buildHelmetMiddleware;
 module.exports = app;

@@ -14,9 +14,9 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import Dsa from "./pages/Dsa";
-import Results from "./pages/Results";
 import Profile from "./pages/Profile";
 import Admin from "./pages/Admin";
+import Legal from "./pages/Legal";
 import NotFound from "./pages/NotFound";
 
 import ResumeManager from "./pages/ResumeManager";
@@ -45,6 +45,8 @@ function AppContent() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/signup" element={<Register />} />
+          <Route path="/privacy" element={<Legal section="privacy" />} />
+          <Route path="/terms" element={<Legal section="terms" />} />
 
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />

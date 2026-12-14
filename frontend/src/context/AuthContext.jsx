@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  deleteAccountRequest,
   getProfileRequest,
   loginRequest,
   logoutRequest,
@@ -56,6 +57,12 @@ export function AuthProvider({ children }) {
     return response.data.user;
   };
 
+  const deleteAccount = async (payload) => {
+    const response = await deleteAccountRequest(payload);
+    setUser(null);
+    return response;
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -66,6 +73,7 @@ export function AuthProvider({ children }) {
         logout,
         refreshProfile,
         updateProfile,
+        deleteAccount,
         signup,
       }}
     >

@@ -1,7 +1,10 @@
+const fs = require("fs");
+const path = require("path");
 const User = require("../models/User");
 const ApiError = require("../utils/ApiError");
 const catchAsync = require("../utils/catchAsync");
 const { clearAuthCookie, sendAuthResponse } = require("../services/tokenService");
+const { uploadDir } = require("../middleware/uploadMiddleware");
 
 const signup = catchAsync(async (req, res) => {
   const { name = "", email = "", password = "", targetRole = "" } = req.body;
@@ -91,10 +94,42 @@ const updateProfile = catchAsync(async (req, res) => {
   });
 });
 
+const removeUploadedResumeFiles = async (storageKeys = [], baseUploadDir = uploadDir) => {
+  const resolvedBase = path.resolve(baseUploadDir);
+  for (const key of storageKeys) {
+    if (!key || typeof key !== "string" || key === "builder-generated") continue;
+    if (path.basename(key) !== key) continue;
+    const candidatePath = path.resolve(resolvedBase, key);
+    if (!candidatePath.startsWith(resolvedBase + path.sep)) continue;
+    await fs.promises.unlink(candidatePath).catch(() => {});
+  }
+};
+
+const createDeleteAccountHandler = ({
+  deleteUserAccount = (userId, payload) => User.deleteAccountAndData(userId, payload),
+  cleanupFiles = removeUploadedResumeFiles,
+} = {}) =>
+  catchAsync(async (req, res) => {
+    const { confirmationText, currentPassword } = req.body || {};
+    const result = await deleteUserAccount(req.user.id, { confirmationText, currentPassword });
+    await cleanupFiles(result?.storageKeys || []);
+    clearAuthCookie(res);
+
+    return res.status(200).json({
+      success: true,
+      message: "Your account and all associated data have been permanently deleted.",
+    });
+  });
+
+const deleteAccount = createDeleteAccountHandler();
+
 module.exports = {
   getProfile,
   login,
   logout,
   signup,
   updateProfile,
+  deleteAccount,
+  createDeleteAccountHandler,
+  removeUploadedResumeFiles,
 };
