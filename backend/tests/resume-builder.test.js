@@ -11,6 +11,9 @@ const {
 const {
   MAX_RESUME_DATA_BYTES,
   DEFAULT_TEMPLATE,
+  STANDARD_SECTIONS,
+  ALLOWED_DESIGN_PRESETS,
+  ALLOWED_FONT_PAIRS,
   validateAndSanitizeDocumentPayload,
   renderResumeToPlainText,
   validateImprovePayload,
@@ -618,6 +621,175 @@ test("Keyword check endpoint deterministically reports matched and missing JD ke
     assert.ok(body.data.missingKeywords.includes("Docker"));
     assert.ok(body.data.missingKeywords.includes("Kubernetes"));
   });
+});
+
+test("Design validation preserves valid design, omits when absent, and normalizes hex casing", () => {
+  const withoutDesign = validateAndSanitizeDocumentPayload({
+    title: "Legacy Resume",
+    template: "classic",
+    data: {
+      personal: { name: "Jordan Patel", links: [] },
+      summary: "Backend engineer.",
+      experience: [],
+      projects: [],
+      education: [],
+      skills: ["Node.js"],
+      certifications: [],
+    },
+  });
+  assert.equal(Object.hasOwn(withoutDesign.data, "design"), false);
+  assert.equal(withoutDesign.data.design, undefined);
+
+  const presets = [...ALLOWED_DESIGN_PRESETS];
+  const fonts = [...ALLOWED_FONT_PAIRS];
+  const customOrder = ["summary", "education", "projects", "experience", "skills", "certifications"];
+  const withDesign = validateAndSanitizeDocumentPayload({
+    title: "Styled Resume",
+    template: "professional",
+    data: {
+      personal: { name: "Maya Lin", links: [] },
+      summary: "Distributed systems developer.",
+      experience: [],
+      projects: [],
+      education: [],
+      skills: [{ category: "Core", items: ["Go", "PostgreSQL"] }],
+      certifications: [],
+      design: {
+        preset: presets[2],
+        accent: " #0F766E ",
+        fontPair: fonts[1],
+        bodySize: 9.5,
+        lineHeight: 1.45,
+        margin: 18,
+        density: "airy",
+        headingStyle: "bar",
+        bulletStyle: "square",
+        nameAlign: "left",
+        nameSize: 30,
+        sectionOrder: customOrder,
+        atsMode: false,
+      },
+    },
+  });
+
+  assert.equal(withDesign.data.design.preset, presets[2]);
+  assert.equal(withDesign.data.design.accent, "#0f766e");
+  assert.equal(withDesign.data.design.fontPair, fonts[1]);
+  assert.equal(withDesign.data.design.bodySize, 9.5);
+  assert.equal(withDesign.data.design.lineHeight, 1.45);
+  assert.equal(withDesign.data.design.margin, 18);
+  assert.equal(withDesign.data.design.density, "airy");
+  assert.equal(withDesign.data.design.headingStyle, "bar");
+  assert.equal(withDesign.data.design.bulletStyle, "square");
+  assert.equal(withDesign.data.design.nameAlign, "left");
+  assert.equal(withDesign.data.design.nameSize, 30);
+  assert.deepEqual(withDesign.data.design.sectionOrder, customOrder);
+  assert.equal(withDesign.data.design.atsMode, false);
+});
+
+test("Design validation rejects unknown keys, invalid enums, out-of-range numbers, bad hex, invalid sectionOrder, and oversized docs", () => {
+  const makeBase = (design) => ({
+    title: "Validation Case",
+    template: "professional",
+    data: {
+      personal: { name: "Jordan Patel", links: [] },
+      summary: "Engineer",
+      experience: [],
+      projects: [],
+      education: [],
+      skills: [],
+      certifications: [],
+      design,
+    },
+  });
+
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ unknownKey: 1 })), /Unexpected field/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ preset: "neon-cyber" })), /preset/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ fontPair: "comic-sans" })), /fontPair/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ density: "ultra" })), /density/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ headingStyle: "pill" })), /headingStyle/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ bulletStyle: "star" })), /bulletStyle/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ nameAlign: "right" })), /nameAlign/i);
+
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ accent: "#fff" })), /hex/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ accent: "crimson" })), /hex/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ accent: "#12345z" })), /hex/i);
+
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ bodySize: 8.5 })), /bodySize/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ bodySize: 12 })), /bodySize/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ lineHeight: 1.1 })), /lineHeight/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ lineHeight: 1.7 })), /lineHeight/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ margin: 10 })), /margin/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ margin: 26 })), /margin/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ nameSize: 20 })), /nameSize/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ nameSize: 36 })), /nameSize/i);
+
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ atsMode: "true" })), /boolean/i);
+  assert.throws(() => validateAndSanitizeDocumentPayload(makeBase({ sectionOrder: ["summary"] })), /6 standard sections/i);
+  assert.throws(
+    () =>
+      validateAndSanitizeDocumentPayload(
+        makeBase({ sectionOrder: ["summary", "summary", "experience", "projects", "education", "certifications"] })
+      ),
+    /permutation/i
+  );
+  assert.throws(
+    () =>
+      validateAndSanitizeDocumentPayload(
+        makeBase({ sectionOrder: ["summary", "hobbies", "experience", "projects", "education", "certifications"] })
+      ),
+    /permutation/i
+  );
+
+  // Valid design combined with large summary still respects MAX_RESUME_DATA_BYTES (50 KB)
+  assert.throws(
+    () =>
+      validateAndSanitizeDocumentPayload({
+        title: "Oversized",
+        template: "professional",
+        data: {
+          personal: { name: "Jordan Patel", links: [] },
+          summary: "X".repeat(MAX_RESUME_DATA_BYTES + 100),
+          experience: [],
+          projects: [],
+          education: [],
+          skills: [],
+          certifications: [],
+          design: {
+            preset: "classic-monochrome",
+            sectionOrder: [...STANDARD_SECTIONS],
+          },
+        },
+      }),
+    /50 KB maximum size/i
+  );
+});
+
+test("renderResumeToPlainText respects custom design.sectionOrder while preserving all sections", () => {
+  const docData = {
+    personal: { name: "Maya Lin", headline: "Full-Stack Developer", links: [] },
+    summary: "Summary paragraph text.",
+    skills: [{ category: "Languages", items: ["TypeScript", "SQL"] }],
+    experience: [{ role: "Engineer", company: "CloudScale", start: "2023", end: "Present", bullets: ["Shipped APIs."] }],
+    projects: [{ name: "Queue Engine", tech: "Node.js", bullets: ["Processed 10k jobs/min."] }],
+    education: [{ institution: "State University", degree: "B.S. CS", start: "2019", end: "2023" }],
+    certifications: ["Security Fundamentals"],
+    design: {
+      sectionOrder: ["education", "projects", "skills", "experience", "certifications", "summary"],
+    },
+  };
+
+  const rendered = renderResumeToPlainText({
+    title: "Ordered Resume",
+    data: docData,
+  });
+  const eduPos = rendered.indexOf("EDUCATION");
+  const projPos = rendered.indexOf("PROJECTS");
+  const expPos = rendered.indexOf("EXPERIENCE");
+  const sumPos = rendered.indexOf("SUMMARY");
+
+  assert.ok(eduPos !== -1 && projPos !== -1 && expPos !== -1 && sumPos !== -1);
+  assert.ok(eduPos < projPos && projPos < expPos && expPos < sumPos);
 });
 
 (async () => {

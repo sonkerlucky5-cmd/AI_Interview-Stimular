@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
 import StatCard from "../components/StatCard";
 import SkillRadarChart from "../components/SkillRadarChart";
-import ProgressRing from "../components/ProgressRing";
 import useAuth from "../hooks/useAuth";
 import { useTheme } from "../context/ThemeContext";
 import { getResumesRequest } from "../services/resumeService";
@@ -128,7 +127,6 @@ export default function Dashboard() {
   const maxWeekly = Math.max(1, ...weeklyActivity.map((day) => day.count || 0));
   const hasAnyActivity = interviewCount > 0 || resumeCount > 0 || jobCount > 0 || (dsaProblemsCount || 0) > 0;
   const targetLabel = user?.targetRole || "Full Stack Engineer";
-  const readinessPercent = averageScore !== null ? averageScore : null;
 
   // Client-side search filter for recent interviews
   const filteredRecentInterviews = recentInterviews.filter((item) => {
@@ -206,10 +204,8 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* Preparation Ring and AI Assistant Mascot Visual */}
+            {/* AI Assistant Mascot Visual */}
             <div className="dashboard-hero__widgets">
-              <ProgressRing percent={readinessPercent} size={118} label="Readiness" />
-
               <div className="dashboard-mascot-card">
                 <div className="dashboard-mascot-halo" />
                 <img

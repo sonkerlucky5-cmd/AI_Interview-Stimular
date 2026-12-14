@@ -1,8 +1,15 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
 import Loader from "../components/Loader";
+import ResumeDesignPanel from "../components/ResumeDesignPanel";
+import {
+  buildPreviewDesignVars,
+  computeDesignWarnings,
+  getDefaultDesignForTemplate,
+  normalizeClientDesign,
+} from "../components/resumeDesignPresets";
 import useAuth from "../hooks/useAuth";
 import { useTheme } from "../context/ThemeContext";
 import { getResumesRequest } from "../services/resumeService";
@@ -216,7 +223,7 @@ const hydrateEditorData = (raw = {}) => {
   };
 };
 
-const preparePayloadData = (editorData) => {
+const preparePayloadData = (editorData, designConfig = null) => {
   const skills =
     editorData.skillMode === "flat"
       ? (editorData.flatSkills || []).map((s) => s.trim()).filter(Boolean)
@@ -230,7 +237,7 @@ const preparePayloadData = (editorData) => {
           }))
           .filter((g) => g.category || g.items.length > 0);
 
-  return {
+  const payload = {
     personal: {
       name: (editorData.personal.name || "").trim(),
       headline: (editorData.personal.headline || "").trim(),
@@ -275,6 +282,12 @@ const preparePayloadData = (editorData) => {
     skills,
     certifications: (editorData.certifications || []).map((c) => c.trim()).filter(Boolean),
   };
+
+  if (designConfig) {
+    payload.design = designConfig;
+  }
+
+  return payload;
 };
 
 const flattenPreviewSkills = (skills) => {
@@ -523,11 +536,33 @@ export default function ResumeBuilder() {
   const [importingId, setImportingId] = useState(null);
   const [importNotice, setImportNotice] = useState(false);
 
+  const [design, setDesign] = useState(null);
+  const [activePanelTab, setActivePanelTab] = useState("content");
+  const [autosaveStatus, setAutosaveStatus] = useState("idle");
+  const autosaveTimerRef = useRef(null);
+  const latestDocStateRef = useRef(null);
+
+  const cancelPendingDesignAutosave = () => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    latestDocStateRef.current = { activeId, title, template, data, design };
+  }, [activeId, title, template, data, design]);
+
+  useEffect(() => () => cancelPendingDesignAutosave(), []);
+
   const loadDocumentIntoEditor = (doc) => {
+    cancelPendingDesignAutosave();
     setActiveId(doc.id);
     setTitle(doc.title || "Untitled Resume");
     setTemplate(doc.template || "classic");
     setData(hydrateEditorData(doc.data));
+    setDesign(doc.data?.design ? normalizeClientDesign(doc.data.design) : null);
+    setAutosaveStatus("idle");
     setLastSavedResume(null);
     setJdResult(null);
   };
@@ -546,6 +581,7 @@ export default function ResumeBuilder() {
           setTitle(first.title || "Untitled Resume");
           setTemplate(first.template || "classic");
           setData(hydrateEditorData(first.data));
+          setDesign(first.data?.design ? normalizeClientDesign(first.data.design) : null);
         }
       } catch (err) {
         if (active) {
@@ -561,17 +597,19 @@ export default function ResumeBuilder() {
   }, []);
 
   const persistCurrentDocument = async () => {
+    cancelPendingDesignAutosave();
     const cleanTitle = title.trim() || "Untitled Resume";
     const payload = {
       title: cleanTitle,
       template,
-      data: preparePayloadData(data),
+      data: preparePayloadData(data, design),
     };
 
     if (activeId) {
       const res = await updateBuilderResumeRequest(activeId, payload);
       const updated = res.data;
       setDocuments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      if (design) setAutosaveStatus("saved");
       return updated;
     }
 
@@ -579,7 +617,77 @@ export default function ResumeBuilder() {
     const created = res.data;
     setActiveId(created.id);
     setDocuments((prev) => [created, ...prev]);
+    if (design) setAutosaveStatus("saved");
     return created;
+  };
+
+  const scheduleDesignAutosave = () => {
+    cancelPendingDesignAutosave();
+    if (!activeId) return;
+    const scheduledDocId = activeId;
+    autosaveTimerRef.current = setTimeout(async () => {
+      const snap = latestDocStateRef.current;
+      if (!snap || snap.activeId !== scheduledDocId) return;
+      try {
+        setAutosaveStatus("saving");
+        const payload = {
+          title: snap.title.trim() || "Untitled Resume",
+          template: snap.template,
+          data: preparePayloadData(snap.data, snap.design),
+        };
+        const res = await updateBuilderResumeRequest(scheduledDocId, payload);
+        if (latestDocStateRef.current?.activeId !== scheduledDocId) return;
+        const updated = res.data;
+        if (updated) {
+          setDocuments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+        }
+        setAutosaveStatus("saved");
+      } catch (err) {
+        if (latestDocStateRef.current?.activeId === scheduledDocId) {
+          setAutosaveStatus("idle");
+          toast.error(getApiErrorMessage(err, "Failed to autosave design changes."));
+        }
+      }
+    }, 900);
+  };
+
+  const handleSelectPreset = (presetObj) => {
+    setDesign({
+      ...presetObj.settings,
+      sectionOrder: [...presetObj.settings.sectionOrder],
+    });
+    setAutosaveStatus("idle");
+    scheduleDesignAutosave();
+  };
+
+  const handleUpdateDesign = (patch) => {
+    setDesign((prev) => {
+      const base = prev || getDefaultDesignForTemplate(template);
+      return {
+        ...base,
+        ...patch,
+        sectionOrder: Array.isArray(patch.sectionOrder)
+          ? [...patch.sectionOrder]
+          : [...base.sectionOrder],
+      };
+    });
+    setAutosaveStatus("idle");
+    scheduleDesignAutosave();
+  };
+
+  const handleResetToPreset = (presetObj) => {
+    setDesign({
+      ...presetObj.settings,
+      sectionOrder: [...presetObj.settings.sectionOrder],
+    });
+    setAutosaveStatus("idle");
+    scheduleDesignAutosave();
+  };
+
+  const handleRevertDesignDefault = () => {
+    setDesign(null);
+    setAutosaveStatus("idle");
+    scheduleDesignAutosave();
   };
 
   const handleSave = async () => {
@@ -595,10 +703,13 @@ export default function ResumeBuilder() {
   };
 
   const handleNewDraft = () => {
+    cancelPendingDesignAutosave();
     setActiveId(null);
     setTitle("Untitled Resume");
     setTemplate("professional");
     setData(createEmptyData(user?.name || "", user?.email || ""));
+    setDesign(null);
+    setAutosaveStatus("idle");
     setLastSavedResume(null);
     setImportNotice(false);
     setJdResult(null);
@@ -823,8 +934,16 @@ export default function ResumeBuilder() {
     setCertDraft("");
   };
 
-  const previewData = useMemo(() => preparePayloadData(data), [data]);
+  const previewData = useMemo(() => preparePayloadData(data, design), [data, design]);
   const atsReport = useMemo(() => computeAtsEvaluation(previewData, data), [previewData, data]);
+  const effectiveDesign = useMemo(
+    () => design || getDefaultDesignForTemplate(template),
+    [design, template]
+  );
+  const designWarnings = useMemo(
+    () => computeDesignWarnings(effectiveDesign, previewData),
+    [effectiveDesign, previewData]
+  );
 
   const plainContactItems = [
     previewData.personal.email,
@@ -974,10 +1093,11 @@ export default function ResumeBuilder() {
     return null;
   };
 
-  const sectionOrder =
-    template === "fresher"
-      ? ["summary", "education", "projects", "skills", "experience", "certifications"]
-      : ["summary", "skills", "experience", "projects", "education", "certifications"];
+  const sectionOrder = design
+    ? design.sectionOrder
+    : template === "fresher"
+    ? ["summary", "education", "projects", "skills", "experience", "certifications"]
+    : ["summary", "skills", "experience", "projects", "education", "certifications"];
 
   return (
     <div className="page page--dashboard" style={{ maxWidth: "1320px", margin: "0 auto", padding: "1.25rem 1rem 5rem" }}>
@@ -1109,9 +1229,58 @@ export default function ResumeBuilder() {
               <Loader />
             </div>
           ) : (
-            <div className="resume-builder__grid">
-              {/* LEFT: Section Forms & ATS Check */}
-              <div className="resume-builder__editor">
+            <>
+              <div className="resume-builder__mode-bar">
+                <div className="resume-builder__mode-tabs" role="tablist" aria-label="Workspace mode">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePanelTab === "content"}
+                    className={`resume-builder__mode-tab ${activePanelTab === "content" ? "is-active" : ""}`}
+                    onClick={() => setActivePanelTab("content")}
+                  >
+                    Content
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePanelTab === "design"}
+                    className={`resume-builder__mode-tab ${activePanelTab === "design" ? "is-active" : ""}`}
+                    onClick={() => setActivePanelTab("design")}
+                  >
+                    Design
+                    {design && <span className="resume-builder__mode-dot" aria-hidden="true" />}
+                  </button>
+                </div>
+                <div className="resume-builder__mode-meta">
+                  <span>
+                    {design ? `Custom design: ${effectiveDesign.preset}` : `Baseline template: ${template}`}
+                  </span>
+                  {designWarnings.length > 0 && (
+                    <span className="resume-builder__mode-warn">
+                      {designWarnings.length} layout notice{designWarnings.length > 1 ? "s" : ""}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="resume-builder__grid">
+                {/* LEFT: Content Forms or Live Design Studio */}
+                <div className="resume-builder__editor">
+                  {activePanelTab === "design" ? (
+                    <ResumeDesignPanel
+                      design={effectiveDesign}
+                      isCustomized={Boolean(design)}
+                      autosaveStatus={autosaveStatus}
+                      warnings={designWarnings}
+                      onSelectPreset={handleSelectPreset}
+                      onUpdateDesign={handleUpdateDesign}
+                      onResetToPreset={handleResetToPreset}
+                      onRevertDefault={handleRevertDesignDefault}
+                      onCloseMobile={() => setActivePanelTab("content")}
+                    />
+                  ) : (
+                    <>
                 {/* Document Metadata */}
                 <div className="glass-card glass-card--static resume-builder__section">
                   <div className="resume-builder__section-head">
@@ -1888,23 +2057,39 @@ export default function ResumeBuilder() {
                     </div>
                   ))}
                 </div>
+                    </>
+                  )}
               </div>
 
               {/* RIGHT: Live Single-Column ATS-Safe Preview */}
-              <div className="resume-builder__preview-wrap">
+              <div
+                className={`resume-builder__preview-wrap ${
+                  activePanelTab === "design" ? "resume-builder__preview-wrap--design-open" : ""
+                }`}
+              >
                 <div className="resume-builder__section-head resume-builder__preview-bar">
                   <span className="eyebrow" style={{ margin: 0 }}>
-                    Live ATS Preview ({template})
+                    Live ATS Preview ({design ? effectiveDesign.preset : template})
                   </span>
                   <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Single-column • A4 White Paper • Print-safe
+                    Single-column · A4 White Paper · Print-safe
                   </span>
                 </div>
 
                 <div className="resume-builder__preview-frame">
+                  {design && (
+                    <style>{`@media print { @page { size: A4; margin: ${design.margin}mm; } }`}</style>
+                  )}
                   <article
                     id="resume-print-sheet"
-                    className={`resume-preview-sheet resume-preview--${template}`}
+                    className={`resume-preview-sheet resume-preview--${template}${
+                      design ? " resume-preview--designed" : ""
+                    }`}
+                    data-heading-style={design?.headingStyle}
+                    data-bullet-style={design?.bulletStyle}
+                    data-density={design?.density}
+                    data-name-align={design?.nameAlign}
+                    style={design ? buildPreviewDesignVars(design) : undefined}
                     aria-label="Live ATS resume preview"
                   >
                     <header className="resume-preview-sheet__header">
@@ -1958,6 +2143,7 @@ export default function ResumeBuilder() {
                 </div>
               </div>
             </div>
+            </>
           )}
         </section>
       </div>

@@ -14,7 +14,70 @@ const ALLOWED_DATA_FIELDS = new Set([
   "education",
   "skills",
   "certifications",
+  "design",
 ]);
+const ALLOWED_DESIGN_FIELDS = new Set([
+  "preset",
+  "accent",
+  "fontPair",
+  "bodySize",
+  "lineHeight",
+  "margin",
+  "density",
+  "headingStyle",
+  "bulletStyle",
+  "nameAlign",
+  "nameSize",
+  "sectionOrder",
+  "atsMode",
+]);
+const STANDARD_SECTIONS = [
+  "summary",
+  "skills",
+  "experience",
+  "projects",
+  "education",
+  "certifications",
+];
+const STANDARD_SECTION_SET = new Set(STANDARD_SECTIONS);
+const ALLOWED_DESIGN_PRESETS = new Set([
+  "executive-editorial",
+  "broadsheet",
+  "emerald-slate",
+  "cobalt-brief",
+  "senior-ledger",
+  "campus-breeze",
+  "classic-monochrome",
+]);
+const ALLOWED_FONT_PAIRS = new Set([
+  "editorial-serif",
+  "modern-sans",
+  "humanist-sans",
+  "technical-grotesk",
+  "newspaper-mix",
+  "classic-office",
+]);
+const ALLOWED_DENSITIES = new Set(["compact", "normal", "airy"]);
+const ALLOWED_HEADING_STYLES = new Set(["underline", "rule", "caps", "bar"]);
+const ALLOWED_BULLET_STYLES = new Set(["dot", "dash", "square"]);
+const ALLOWED_NAME_ALIGNS = new Set(["left", "center"]);
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+const DEFAULT_DESIGN_SETTINGS = {
+  preset: "classic-monochrome",
+  accent: "#111827",
+  fontPair: "humanist-sans",
+  bodySize: 10.5,
+  lineHeight: 1.38,
+  margin: 15,
+  density: "normal",
+  headingStyle: "underline",
+  bulletStyle: "dot",
+  nameAlign: "center",
+  nameSize: 24,
+  sectionOrder: [...STANDARD_SECTIONS],
+  atsMode: true,
+};
 const ALLOWED_PERSONAL_FIELDS = new Set(["name", "headline", "email", "phone", "location", "links"]);
 const ALLOWED_EXPERIENCE_FIELDS = new Set(["company", "role", "location", "start", "end", "bullets"]);
 const ALLOWED_PROJECT_FIELDS = new Set(["name", "tech", "bullets"]);
@@ -261,6 +324,129 @@ const normalizeSkills = (raw) => {
   return normalizedGroups;
 };
 
+const validateNumberRange = (val, fieldLabel, min, max) => {
+  if (typeof val !== "number" || !Number.isFinite(val)) {
+    throw new ApiError(400, `${fieldLabel} must be a finite number.`, "INVALID_FIELD_TYPE");
+  }
+  if (val < min || val > max) {
+    throw new ApiError(400, `${fieldLabel} must be between ${min} and ${max}.`, "INVALID_DESIGN_VALUE");
+  }
+  return Math.round(val * 100) / 100;
+};
+
+const validateEnumField = (val, fieldLabel, allowedSet) => {
+  const cleaned = sanitizeString(val, fieldLabel, 64).toLowerCase();
+  if (!allowedSet.has(cleaned)) {
+    throw new ApiError(400, `Invalid ${fieldLabel}: "${cleaned || ""}".`, "INVALID_DESIGN_VALUE");
+  }
+  return cleaned;
+};
+
+const normalizeDesign = (rawDesign) => {
+  if (rawDesign === undefined || rawDesign === null) return undefined;
+  if (!isPlainObject(rawDesign)) {
+    throw new ApiError(400, "data.design must be a JSON object.", "INVALID_FIELD_TYPE");
+  }
+  assertAllowedKeys(rawDesign, ALLOWED_DESIGN_FIELDS, "data.design");
+
+  const preset = Object.hasOwn(rawDesign, "preset")
+    ? validateEnumField(rawDesign.preset, "data.design.preset", ALLOWED_DESIGN_PRESETS)
+    : DEFAULT_DESIGN_SETTINGS.preset;
+
+  const accentRaw = Object.hasOwn(rawDesign, "accent")
+    ? sanitizeString(rawDesign.accent, "data.design.accent", 16)
+    : DEFAULT_DESIGN_SETTINGS.accent;
+  if (!HEX_COLOR_RE.test(accentRaw)) {
+    throw new ApiError(400, "data.design.accent must be a valid 6-digit hex color (#rrggbb).", "INVALID_DESIGN_VALUE");
+  }
+
+  const fontPair = Object.hasOwn(rawDesign, "fontPair")
+    ? validateEnumField(rawDesign.fontPair, "data.design.fontPair", ALLOWED_FONT_PAIRS)
+    : DEFAULT_DESIGN_SETTINGS.fontPair;
+
+  const bodySize = Object.hasOwn(rawDesign, "bodySize")
+    ? validateNumberRange(rawDesign.bodySize, "data.design.bodySize", 9, 11.5)
+    : DEFAULT_DESIGN_SETTINGS.bodySize;
+
+  const lineHeight = Object.hasOwn(rawDesign, "lineHeight")
+    ? validateNumberRange(rawDesign.lineHeight, "data.design.lineHeight", 1.15, 1.6)
+    : DEFAULT_DESIGN_SETTINGS.lineHeight;
+
+  const margin = Object.hasOwn(rawDesign, "margin")
+    ? validateNumberRange(rawDesign.margin, "data.design.margin", 12, 24)
+    : DEFAULT_DESIGN_SETTINGS.margin;
+
+  const density = Object.hasOwn(rawDesign, "density")
+    ? validateEnumField(rawDesign.density, "data.design.density", ALLOWED_DENSITIES)
+    : DEFAULT_DESIGN_SETTINGS.density;
+
+  const headingStyle = Object.hasOwn(rawDesign, "headingStyle")
+    ? validateEnumField(rawDesign.headingStyle, "data.design.headingStyle", ALLOWED_HEADING_STYLES)
+    : DEFAULT_DESIGN_SETTINGS.headingStyle;
+
+  const bulletStyle = Object.hasOwn(rawDesign, "bulletStyle")
+    ? validateEnumField(rawDesign.bulletStyle, "data.design.bulletStyle", ALLOWED_BULLET_STYLES)
+    : DEFAULT_DESIGN_SETTINGS.bulletStyle;
+
+  const nameAlign = Object.hasOwn(rawDesign, "nameAlign")
+    ? validateEnumField(rawDesign.nameAlign, "data.design.nameAlign", ALLOWED_NAME_ALIGNS)
+    : DEFAULT_DESIGN_SETTINGS.nameAlign;
+
+  const nameSize = Object.hasOwn(rawDesign, "nameSize")
+    ? validateNumberRange(rawDesign.nameSize, "data.design.nameSize", 22, 34)
+    : DEFAULT_DESIGN_SETTINGS.nameSize;
+
+  let sectionOrder = [...DEFAULT_DESIGN_SETTINGS.sectionOrder];
+  if (Object.hasOwn(rawDesign, "sectionOrder")) {
+    if (!Array.isArray(rawDesign.sectionOrder)) {
+      throw new ApiError(400, "data.design.sectionOrder must be an array.", "INVALID_FIELD_TYPE");
+    }
+    if (rawDesign.sectionOrder.length !== STANDARD_SECTIONS.length) {
+      throw new ApiError(
+        400,
+        "data.design.sectionOrder must contain all 6 standard sections exactly once.",
+        "INVALID_DESIGN_VALUE"
+      );
+    }
+    const cleanedOrder = rawDesign.sectionOrder.map((sec, idx) =>
+      sanitizeString(sec, `data.design.sectionOrder[${idx}]`, 32).toLowerCase()
+    );
+    const unique = new Set(cleanedOrder);
+    if (unique.size !== STANDARD_SECTIONS.length || cleanedOrder.some((s) => !STANDARD_SECTION_SET.has(s))) {
+      throw new ApiError(
+        400,
+        "data.design.sectionOrder must be a permutation of summary, skills, experience, projects, education, certifications.",
+        "INVALID_DESIGN_VALUE"
+      );
+    }
+    sectionOrder = cleanedOrder;
+  }
+
+  let atsMode = DEFAULT_DESIGN_SETTINGS.atsMode;
+  if (Object.hasOwn(rawDesign, "atsMode")) {
+    if (typeof rawDesign.atsMode !== "boolean") {
+      throw new ApiError(400, "data.design.atsMode must be a boolean.", "INVALID_FIELD_TYPE");
+    }
+    atsMode = rawDesign.atsMode;
+  }
+
+  return {
+    preset,
+    accent: accentRaw.toLowerCase(),
+    fontPair,
+    bodySize,
+    lineHeight,
+    margin,
+    density,
+    headingStyle,
+    bulletStyle,
+    nameAlign,
+    nameSize,
+    sectionOrder,
+    atsMode,
+  };
+};
+
 const normalizeResumeData = (rawData) => {
   if (rawData === undefined || rawData === null) {
     return {
@@ -287,6 +473,10 @@ const normalizeResumeData = (rawData) => {
     skills: normalizeSkills(rawData.skills),
     certifications: normalizeCertifications(rawData.certifications),
   };
+
+  if (Object.hasOwn(rawData, "design") && rawData.design !== undefined && rawData.design !== null) {
+    normalized.design = normalizeDesign(rawData.design);
+  }
 
   if (Buffer.byteLength(JSON.stringify(normalized), "utf8") > MAX_RESUME_DATA_BYTES) {
     throw new ApiError(413, "Resume data exceeds 50 KB maximum size.", "PAYLOAD_TOO_LARGE");
@@ -354,76 +544,70 @@ const renderResumeToPlainText = (doc) => {
     lines.push(contactParts.join(" | "));
   }
 
-  if (data.summary) {
-    lines.push("", "SUMMARY", data.summary);
-  }
+  const sectionOrder = data.design?.sectionOrder || STANDARD_SECTIONS;
 
-  if (data.skills.length > 0) {
-    lines.push("", "SKILLS");
-    if (typeof data.skills[0] === "string") {
-      lines.push(data.skills.join(", "));
-    } else {
-      for (const group of data.skills) {
-        const itemsText = group.items.join(", ");
-        if (group.category && itemsText) {
-          lines.push(`${group.category}: ${itemsText}`);
-        } else if (itemsText) {
-          lines.push(itemsText);
-        } else if (group.category) {
-          lines.push(group.category);
+  for (const section of sectionOrder) {
+    if (section === "summary" && data.summary) {
+      lines.push("", "SUMMARY", data.summary);
+    } else if (section === "skills" && data.skills.length > 0) {
+      lines.push("", "SKILLS");
+      if (typeof data.skills[0] === "string") {
+        lines.push(data.skills.join(", "));
+      } else {
+        for (const group of data.skills) {
+          const itemsText = group.items.join(", ");
+          if (group.category && itemsText) {
+            lines.push(`${group.category}: ${itemsText}`);
+          } else if (itemsText) {
+            lines.push(itemsText);
+          } else if (group.category) {
+            lines.push(group.category);
+          }
         }
       }
-    }
-  }
-
-  if (data.experience.length > 0) {
-    lines.push("", "EXPERIENCE");
-    for (const exp of data.experience) {
-      const companyPlace = [exp.company, exp.location].filter(Boolean).join(", ");
-      const titleLine = [exp.role, companyPlace].filter(Boolean).join(" at ");
-      const dates = [exp.start, exp.end].filter(Boolean).join(" - ");
-      const heading = [titleLine, dates ? `(${dates})` : ""].filter(Boolean).join(" ");
-      if (heading) lines.push(heading);
-      for (const b of exp.bullets) {
-        lines.push(`- ${b}`);
+    } else if (section === "experience" && data.experience.length > 0) {
+      lines.push("", "EXPERIENCE");
+      for (const exp of data.experience) {
+        const companyPlace = [exp.company, exp.location].filter(Boolean).join(", ");
+        const titleLine = [exp.role, companyPlace].filter(Boolean).join(" at ");
+        const dates = [exp.start, exp.end].filter(Boolean).join(" - ");
+        const heading = [titleLine, dates ? `(${dates})` : ""].filter(Boolean).join(" ");
+        if (heading) lines.push(heading);
+        for (const b of exp.bullets) {
+          lines.push(`- ${b}`);
+        }
       }
-    }
-  }
-
-  if (data.projects.length > 0) {
-    lines.push("", "PROJECTS");
-    for (const proj of data.projects) {
-      const heading = [proj.name, proj.tech ? `[${proj.tech}]` : ""].filter(Boolean).join(" ");
-      if (heading) lines.push(heading);
-      for (const b of proj.bullets) {
-        lines.push(`- ${b}`);
+    } else if (section === "projects" && data.projects.length > 0) {
+      lines.push("", "PROJECTS");
+      for (const proj of data.projects) {
+        const heading = [proj.name, proj.tech ? `[${proj.tech}]` : ""].filter(Boolean).join(" ");
+        if (heading) lines.push(heading);
+        for (const b of proj.bullets) {
+          lines.push(`- ${b}`);
+        }
       }
-    }
-  }
-
-  if (data.education.length > 0) {
-    lines.push("", "EDUCATION");
-    for (const edu of data.education) {
-      if (typeof edu === "string") {
-        lines.push(`- ${edu}`);
-      } else {
-        const degreeLine = [edu.degree, edu.field].filter(Boolean).join(" in ");
-        const schoolPlace = [edu.institution || edu.school, edu.location].filter(Boolean).join(", ");
-        const dates = [edu.start, edu.end].filter(Boolean).join(" - ");
-        const parts = [degreeLine, schoolPlace, dates ? `(${dates})` : "", edu.details].filter(Boolean);
-        if (parts.length > 0) lines.push(`- ${parts.join(" - ")}`);
+    } else if (section === "education" && data.education.length > 0) {
+      lines.push("", "EDUCATION");
+      for (const edu of data.education) {
+        if (typeof edu === "string") {
+          lines.push(`- ${edu}`);
+        } else {
+          const degreeLine = [edu.degree, edu.field].filter(Boolean).join(" in ");
+          const schoolPlace = [edu.institution || edu.school, edu.location].filter(Boolean).join(", ");
+          const dates = [edu.start, edu.end].filter(Boolean).join(" - ");
+          const parts = [degreeLine, schoolPlace, dates ? `(${dates})` : "", edu.details].filter(Boolean);
+          if (parts.length > 0) lines.push(`- ${parts.join(" - ")}`);
+        }
       }
-    }
-  }
-
-  if (data.certifications.length > 0) {
-    lines.push("", "CERTIFICATIONS");
-    for (const cert of data.certifications) {
-      if (typeof cert === "string") {
-        lines.push(`- ${cert}`);
-      } else {
-        const parts = [cert.name, cert.issuer, cert.year].filter(Boolean);
-        if (parts.length > 0) lines.push(`- ${parts.join(" - ")}`);
+    } else if (section === "certifications" && data.certifications.length > 0) {
+      lines.push("", "CERTIFICATIONS");
+      for (const cert of data.certifications) {
+        if (typeof cert === "string") {
+          lines.push(`- ${cert}`);
+        } else {
+          const parts = [cert.name, cert.issuer, cert.year].filter(Boolean);
+          if (parts.length > 0) lines.push(`- ${parts.join(" - ")}`);
+        }
       }
     }
   }
@@ -1039,6 +1223,11 @@ module.exports = {
   MAX_RESUME_DATA_BYTES,
   ALLOWED_TEMPLATES,
   DEFAULT_TEMPLATE,
+  STANDARD_SECTIONS,
+  ALLOWED_DESIGN_PRESETS,
+  ALLOWED_FONT_PAIRS,
+  DEFAULT_DESIGN_SETTINGS,
+  normalizeDesign,
   normalizeResumeData,
   flattenSkillsList,
   validateAndSanitizeDocumentPayload,

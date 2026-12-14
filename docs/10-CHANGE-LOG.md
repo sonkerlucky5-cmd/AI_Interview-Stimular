@@ -1,5 +1,28 @@
 # 10 — Change Log
 
+## [Resume Builder — Live Design Customizer Studio] — 2026-12-14
+
+### Approved Scope
+- Approved by Lucky: add a live `"Design"` customizer to the Resume Builder (`backend/services/resumeBuilderService.js`, `frontend/src/components/resumeDesignPresets.js`, `frontend/src/components/ResumeDesignPanel.jsx`, `frontend/src/pages/ResumeBuilder.jsx`, `frontend/src/css/pages.css`, `backend/tests/resume-builder.test.js`, `docs/PROJECT-STATUS.md`, `docs/10-CHANGE-LOG.md`) with strict JSONB `data.design` validation/sanitization, zero-latency CSS variable preview updates, 7 curated typography/layout presets, `"ATS-safe mode"` lock + live contrast/readability/1-page overflow warnings, keyboard + drag-and-drop section ordering, debounced autosave, mobile bottom-sheet drawer, and exact `@media print` A4 PDF fidelity. No new migration, no new npm packages, no external font additions, no DB/auth/billing changes, and no git push.
+
+### Added
+- `frontend/src/components/resumeDesignPresets.js`: Added 7 curated single-column ATS-safe presets (`executive-editorial`, `broadsheet`, `emerald-slate`, `cobalt-brief`, `senior-ledger`, `campus-breeze`, `classic-monochrome`), system + loaded font pairs (`humanist-sans`, `editorial-serif`, `newspaper-mix`, `classic-office`, `modern-sans`, `technical-grotesk`), 8 high-contrast accent swatches, `buildPreviewDesignVars` (`--resume-*`), WCAG `contrastRatioOnWhite`, and `computeDesignWarnings` (`bodySize < 9.5pt`, contrast `< 4.5:1`, and 1-page A4 line overflow estimate).
+- `frontend/src/components/ResumeDesignPanel.jsx`: Hand-designed `Design Studio` UI using existing CSS tokens (`theme.css`), tabular slider readouts, real swatch tiles + custom hex color picker (unlocked only when ATS-safe mode is OFF), segmented controls (`density`, `nameAlign`, `headingStyle`, `bulletStyle`), `"ATS-safe mode"` switch, warning chips, `"Reset to preset"` / `"Default"` actions, and accessible Up/Down + drag-and-drop section reordering.
+
+### Modified
+- `backend/services/resumeBuilderService.js`: Added strict `normalizeDesign` validator inside the 50 KB payload budget (`preset`, `#rrggbb` `accent`, `fontPair`, `bodySize` `9–11.5`, `lineHeight` `1.15–1.6`, `margin` `12–24`, `density`, `headingStyle`, `bulletStyle`, `nameAlign`, `nameSize` `22–34`, exact 6-section permutation `sectionOrder`, boolean `atsMode`, rejecting unknown keys), preserved omitted `design` on legacy documents, and updated `renderResumeToPlainText` to follow `data.design.sectionOrder`.
+- `frontend/src/pages/ResumeBuilder.jsx` & `frontend/src/css/pages.css`: Added `Content | Design` workspace tabs, zero-latency preview CSS variable binding on `#resume-print-sheet.resume-preview--designed`, scoped `@media print` `@page { size: A4; margin: <margin>mm; }` injection + `print-color-adjust: exact` + `break-inside: avoid` on entries, debounced (`900ms`) autosave on saved documents, desktop two-pane studio layout (`1280px`), and fixed mobile bottom-sheet drawer (`<= 1099px` / `375px` / `768px`) preserving Light/Dark theme legibility while keeping paper white/ink.
+- `backend/tests/resume-builder.test.js`: Expanded from 11 to 14 tests covering valid `data.design` normalization/roundtrip, legacy omission without `design`, rejection of unknown keys/invalid enums/out-of-range numbers/bad hex/invalid `sectionOrder`/oversized payloads, and custom `sectionOrder` in `renderResumeToPlainText`.
+- `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`.
+
+### Verification
+- **All 12 Backend Test Suites Passed:** `resume-builder.test.js` (14/14), `dsa-runner.test.js` (10/10), `phase2-matching.test.js` (4/4), `phase3-interview.test.js` (6/6), `phase4-analytics.test.js` (4/4), `phase5-roadmap.test.js` (4/4), `phase6-voice.test.js` (3/3), `phase7-dsa.test.js` (3/3), `phase8-ui-audit.test.js` (6/6), `phase9-release-hardening.test.js` (6/6), `problems-seed.test.js` (4/4), `security-critical.test.js` (5/5).
+- **Frontend Production Build:** `npm --prefix frontend run build` passed in `8.12s` (`144` modules).
+- **ESLint:** `node node_modules/eslint/bin/eslint.js src/pages/ResumeBuilder.jsx src/components/ResumeDesignPanel.jsx src/components/resumeDesignPresets.js` exited `0` (`0` errors, `0` warnings).
+- **GitHub Push:** **NOT PERFORMED.**
+
+---
+
 ## [Resume Builder — Professional/Fresher Templates, ATS Check & Resume Import] — 2026-12-14
 
 ### Approved Scope
