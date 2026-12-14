@@ -9,6 +9,17 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const normalizeOutput = (value) => String(value || "").replace(/\r\n/g, "\n").trimEnd();
 
+const decodeBoundedOutput = (base64Value, maxChars = 400) => {
+  if (!base64Value) return "";
+  const cleaned = Buffer.from(String(base64Value), "base64")
+    .toString("utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/\0/g, "")
+    .trim();
+  if (!cleaned) return "";
+  return cleaned.length > maxChars ? `${cleaned.slice(0, maxChars)}...` : cleaned;
+};
+
 const createJudge0Runner = ({ fetchImpl = global.fetch, config = env, wait = sleep } = {}) => async ({ code, language, problem, signal }) => {
   if (!config.JUDGE0_API_URL || !config.JUDGE0_API_KEY) {
     throw new ApiError(503, "DSA execution is enabled but JUDGE0_API_URL or JUDGE0_API_KEY is missing.", "JUDGE0_CONFIGURATION_MISSING");
@@ -73,9 +84,22 @@ const createJudge0Runner = ({ fetchImpl = global.fetch, config = env, wait = sle
     const stdout = Buffer.from(result.stdout || "", "base64").toString("utf8");
     const status = result.status.description || "Unknown";
     const passed = result.status.id === 3 && normalizeOutput(stdout) === normalizeOutput(expected);
+    const compileOrStderr = !passed
+      ? decodeBoundedOutput(result.compile_output) || decodeBoundedOutput(result.stderr)
+      : "";
     totalExecutionMs += Math.round((Number(result.time) || 0) * 1000);
     peakMemoryKb = Math.max(peakMemoryKb, Number(result.memory) || 0);
-    testResults.push({ case: index + 1, passed, status: passed ? "Accepted" : result.status.id === 3 ? "Wrong Answer" : status, timeMs: Math.round((Number(result.time) || 0) * 1000), memoryKb: Number(result.memory) || 0 });
+    const caseEntry = {
+      case: index + 1,
+      passed,
+      status: passed ? "Accepted" : result.status.id === 3 ? "Wrong Answer" : status,
+      timeMs: Math.round((Number(result.time) || 0) * 1000),
+      memoryKb: Number(result.memory) || 0,
+    };
+    if (compileOrStderr) {
+      caseEntry.errorDetail = compileOrStderr;
+    }
+    testResults.push(caseEntry);
     if (!passed) break;
   }
   const passed = testResults.filter((item) => item.passed).length;

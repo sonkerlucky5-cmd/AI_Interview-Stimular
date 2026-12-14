@@ -41,6 +41,48 @@ class Dsa {
       );
     });
   }
+
+  static async getUserProgress(userId) {
+    const { rows } = await pool.query(
+      `SELECT
+         cs.question_id,
+         BOOL_OR(cs.status = 'accepted') AS solved,
+         COUNT(*)::int AS attempts,
+         MAX(cs.created_at) AS last_submitted_at
+       FROM coding_submissions cs
+       INNER JOIN coding_questions cq ON cq.id = cs.question_id AND cq.is_active = true
+       WHERE cs.user_id = $1 AND cs.status <> 'execution_disabled'
+       GROUP BY cs.question_id`,
+      [userId]
+    );
+    return rows;
+  }
+
+  static async listUserSubmissions(userId, questionId, limit = 20) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 50);
+    const { rows } = await pool.query(
+      `SELECT
+         cs.id,
+         cs.question_id,
+         cs.language,
+         cs.status,
+         cs.created_at,
+         cs.finished_at,
+         ctr.passed_count,
+         ctr.total_count,
+         ctr.execution_ms,
+         ctr.memory_kb,
+         ctr.summary,
+         ctr.verdict
+       FROM coding_submissions cs
+       LEFT JOIN coding_test_results ctr ON ctr.submission_id = cs.id
+       WHERE cs.user_id = $1 AND cs.question_id = $2
+       ORDER BY cs.created_at DESC
+       LIMIT $3`,
+      [userId, questionId, safeLimit]
+    );
+    return rows;
+  }
 }
 
 module.exports = Dsa;

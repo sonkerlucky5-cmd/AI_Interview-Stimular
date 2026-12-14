@@ -10,7 +10,7 @@ import { getJobsRequest } from "../services/jobService";
 import { getMatchesRequest } from "../services/matchService";
 import { getAnalyticsOverviewRequest } from "../services/analyticsService";
 import { getInterviewsRequest } from "../services/interviewService";
-import { getDsaProblemsRequest } from "../services/dsaService";
+import { getDsaProblemsRequest, getDsaProgressRequest } from "../services/dsaService";
 import { getLearningPlansRequest } from "../services/learningPlanService";
 import robotMascotLight from "../assets/robot_mascot_light.webp";
 import robotMascotDark from "../assets/robot_mascot_dark.webp";
@@ -35,6 +35,7 @@ export default function Dashboard() {
   const [weeklyActivity, setWeeklyActivity] = useState(emptyWeek);
   const [recentInterviews, setRecentInterviews] = useState([]);
   const [dsaProblemsCount, setDsaProblemsCount] = useState(null);
+  const [dsaSolvedCount, setDsaSolvedCount] = useState(null);
   const [roadmapProgress, setRoadmapProgress] = useState(null);
   const [roadmapStepsText, setRoadmapStepsText] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -46,13 +47,14 @@ export default function Dashboard() {
 
     const fetchDashboardData = async () => {
       try {
-        const [rRes, jRes, mRes, aRes, iRes, dsaRes, planRes] = await Promise.allSettled([
+        const [rRes, jRes, mRes, aRes, iRes, dsaRes, dsaProgRes, planRes] = await Promise.allSettled([
           getResumesRequest(),
           getJobsRequest(),
           getMatchesRequest(),
           getAnalyticsOverviewRequest(),
           getInterviewsRequest({ limit: 5 }),
           getDsaProblemsRequest(),
+          getDsaProgressRequest(),
           getLearningPlansRequest(),
         ]);
 
@@ -90,6 +92,11 @@ export default function Dashboard() {
           setDsaProblemsCount(dsaRes.value.length);
         } else {
           setDsaProblemsCount(0);
+        }
+        if (dsaProgRes.status === "fulfilled" && dsaProgRes.value) {
+          setDsaSolvedCount(dsaProgRes.value.solvedCount || 0);
+        } else {
+          setDsaSolvedCount(null);
         }
         if (planRes.status === "fulfilled" && planRes.value?.success && Array.isArray(planRes.value?.data)) {
           const plans = planRes.value.data;
@@ -276,7 +283,13 @@ export default function Dashboard() {
               value={isLoading ? "…" : dsaProblemsCount === null ? "—" : `${dsaProblemsCount}`}
               icon="💻"
               color="pink"
-              change="Curated coding challenges"
+              change={
+                isLoading
+                  ? "…"
+                  : dsaSolvedCount !== null && dsaProblemsCount
+                  ? `${dsaSolvedCount} / ${dsaProblemsCount} solved`
+                  : "Curated coding challenges"
+              }
             />
 
             {/* StatCard 4: Roadmap Progress (Q4: Option A) */}

@@ -10,6 +10,23 @@ const getProblemsHandler = catchAsync(async (_req, res) => {
   res.status(200).json({ success: true, data: problems });
 });
 
+const createGetProgressHandler = (getProgress = (userId) => dsaService.getUserProgress(userId)) =>
+  catchAsync(async (req, res) => {
+    const progress = await getProgress(req.user.id);
+    res.status(200).json({ success: true, data: progress });
+  });
+
+const createGetProblemSubmissionsHandler = (
+  getSubmissions = (input) => dsaService.getProblemSubmissions(input)
+) =>
+  catchAsync(async (req, res) => {
+    const submissions = await getSubmissions({
+      userId: req.user.id,
+      problemId: req.params.id,
+    });
+    res.status(200).json({ success: true, data: submissions });
+  });
+
 const createSubmitCodeHandler = (submit = (input) => dsaService.submit(input)) => catchAsync(async (req, res) => {
   const body = req.body || {};
   const unexpectedFields = Object.keys(body).filter((field) => !SUBMISSION_FIELDS.has(field));
@@ -26,6 +43,16 @@ const createSubmitCodeHandler = (submit = (input) => dsaService.submit(input)) =
   res.status(200).json({ success: true, message: "Submission evaluated.", data: result });
 });
 
+const getProgressHandler = createGetProgressHandler();
+const getProblemSubmissionsHandler = createGetProblemSubmissionsHandler();
 const submitCodeHandler = createSubmitCodeHandler();
 
-module.exports = { getProblemsHandler, submitCodeHandler, createSubmitCodeHandler };
+module.exports = {
+  getProblemsHandler,
+  getProgressHandler,
+  getProblemSubmissionsHandler,
+  submitCodeHandler,
+  createGetProgressHandler,
+  createGetProblemSubmissionsHandler,
+  createSubmitCodeHandler,
+};

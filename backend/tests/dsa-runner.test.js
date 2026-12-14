@@ -6,6 +6,11 @@ const Dsa = require("../models/Dsa");
 const { pool } = require("../config/db");
 const dsaRoutes = require("../routes/dsaRoutes");
 const ApiError = require("../utils/ApiError");
+const {
+  createSubmitCodeHandler,
+  createGetProgressHandler,
+  createGetProblemSubmissionsHandler,
+} = require("../controllers/dsaController");
 const { createDsaService, validateSubmission } = require("../services/dsaService");
 const { createJudge0Runner, normalizeOutput } = require("../services/judge0Service");
 
@@ -166,6 +171,128 @@ test("Additive SQL migration has valid JSONB catalogue payloads and seed rows", 
   assert.equal(jsonValues.length, 15);
   assert.match(sql, /ON CONFLICT \(slug\) DO NOTHING/);
   assert.match(sql, /ALTER TABLE coding_submissions|ALTER TABLE coding_test_results/);
+});
+
+test("Judge0 adapter returns bounded compile/stderr errorDetail without exposing hidden test expectations", async () => {
+  const longStderr = `${"SyntaxError: unexpected token\n".repeat(30)}`;
+  const fakeFetch = async (_url, options = {}) => {
+    if ((options.method || "GET") === "POST") return { ok: true, json: async () => ({ token: "tok-err" }) };
+    return {
+      ok: true,
+      json: async () => ({
+        status: { id: 6, description: "Compilation Error" },
+        compile_output: Buffer.from(longStderr).toString("base64"),
+        time: "0.005",
+        memory: 1024,
+      }),
+    };
+  };
+  const runner = createJudge0Runner({
+    fetchImpl: fakeFetch,
+    config: { JUDGE0_API_URL: "https://judge0-ce.p.rapidapi.com", JUDGE0_API_KEY: "key-1" },
+    wait: async () => {},
+  });
+  const result = await runner({ code: "bad(", language: "javascript", problem: testProblem });
+  assert.equal(result.verdict, "compilation_error");
+  assert.equal(result.results[0].passed, false);
+  assert.ok(result.results[0].errorDetail.startsWith("SyntaxError: unexpected token"));
+  assert.ok(result.results[0].errorDetail.length <= 403);
+  assert.equal(JSON.stringify(result).includes("expected_output"), false);
+});
+
+test("DSA progress aggregation computes solvedIds, attemptedIds, and executionReady cleanly", async () => {
+  const secondId = "22222222-2222-4222-8222-222222222222";
+  const service = createDsaService({
+    model: fakeModel({
+      getUserProgress: async (uid) => {
+        assert.equal(uid, "user-42");
+        return [
+          { question_id: problemId, solved: true, attempts: 2 },
+          { question_id: secondId, solved: false, attempts: 1 },
+        ];
+      },
+    }),
+    config: {
+      DSA_EXECUTION_ENABLED: true,
+      DSA_SECURITY_REVIEW_APPROVED: true,
+      JUDGE0_API_URL: "https://judge0-ce.p.rapidapi.com",
+      JUDGE0_API_KEY: "rapid-key",
+    },
+  });
+  const progress = await service.getUserProgress("user-42");
+  assert.deepEqual(progress.solvedIds, [problemId]);
+  assert.deepEqual(progress.attemptedIds, [secondId]);
+  assert.equal(progress.solvedCount, 1);
+  assert.equal(progress.attemptedCount, 1);
+  assert.equal(progress.executionReady, true);
+});
+
+test("DSA problem submissions enforces valid UUID, problem existence, and user scoping", async () => {
+  let queriedUser = null;
+  let queriedProblem = null;
+  const service = createDsaService({
+    model: fakeModel({
+      findProblemById: async (id) => (id === problemId ? testProblem : null),
+      listUserSubmissions: async (uid, pid) => {
+        queriedUser = uid;
+        queriedProblem = pid;
+        return [{ id: "sub-1", status: "accepted" }];
+      },
+    }),
+  });
+
+  await assert.rejects(() => service.getProblemSubmissions({ userId: "u1", problemId: "bad-id" }), { code: "INVALID_PROBLEM_ID" });
+  await assert.rejects(() => service.getProblemSubmissions({ userId: "u1", problemId: "99999999-9999-4999-8999-999999999999" }), { code: "PROBLEM_NOT_FOUND" });
+  const rows = await service.getProblemSubmissions({ userId: "u1", problemId });
+  assert.equal(queriedUser, "u1");
+  assert.equal(queriedProblem, problemId);
+  assert.equal(rows.length, 1);
+});
+
+test("Progress and submissions handlers take userId strictly from req.user and reject unauthenticated requests on Express router", async () => {
+  const unauthApp = express();
+  unauthApp.use("/api/dsa", dsaRoutes);
+  unauthApp.use((error, _req, res, _next) => res.status(error.statusCode || 500).json({ success: false, message: error.message }));
+  const unauthServer = await new Promise((resolve, reject) => {
+    const l = unauthApp.listen(0, "127.0.0.1", () => resolve(l));
+    l.once("error", reject);
+  });
+  try {
+    const r1 = await fetch(`http://127.0.0.1:${unauthServer.address().port}/api/dsa/progress`);
+    const r2 = await fetch(`http://127.0.0.1:${unauthServer.address().port}/api/dsa/problems/${problemId}/submissions`);
+    assert.equal(r1.status, 401);
+    assert.equal(r2.status, 401);
+  } finally {
+    await new Promise((resolve) => unauthServer.close(resolve));
+  }
+
+  let capturedProgressUser = null;
+  let capturedSubInput = null;
+  const authedApp = express();
+  authedApp.get(
+    "/progress",
+    (req, _res, next) => { req.user = { id: "user-A" }; next(); },
+    createGetProgressHandler(async (uid) => { capturedProgressUser = uid; return { solvedCount: 2 }; })
+  );
+  authedApp.get(
+    "/problems/:id/submissions",
+    (req, _res, next) => { req.user = { id: "user-A" }; next(); },
+    createGetProblemSubmissionsHandler(async (input) => { capturedSubInput = input; return [{ id: "s1" }]; })
+  );
+  const authedServer = await new Promise((resolve, reject) => {
+    const l = authedApp.listen(0, "127.0.0.1", () => resolve(l));
+    l.once("error", reject);
+  });
+  try {
+    const pRes = await fetch(`http://127.0.0.1:${authedServer.address().port}/progress`);
+    const sRes = await fetch(`http://127.0.0.1:${authedServer.address().port}/problems/${problemId}/submissions`);
+    assert.equal(pRes.status, 200);
+    assert.equal(sRes.status, 200);
+    assert.equal(capturedProgressUser, "user-A");
+    assert.deepEqual(capturedSubInput, { userId: "user-A", problemId });
+  } finally {
+    await new Promise((resolve) => authedServer.close(resolve));
+  }
 });
 
 (async () => {

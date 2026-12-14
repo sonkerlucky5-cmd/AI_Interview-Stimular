@@ -16,6 +16,44 @@ const validateSubmission = ({ problemId, language, code }) => {
 
 const createDsaService = ({ model = Dsa, runner = createJudge0Runner() , config = env } = {}) => ({
   listProblems: () => model.listProblems(),
+  getExecutionReadiness: () => {
+    const executionEnabled = config.DSA_EXECUTION_ENABLED === true;
+    const securityApproved = config.DSA_SECURITY_REVIEW_APPROVED === true;
+    const runnerConfigured = Boolean(config.JUDGE0_API_URL && config.JUDGE0_API_KEY);
+    return {
+      executionEnabled,
+      securityApproved,
+      runnerConfigured,
+      executionReady: executionEnabled && securityApproved && runnerConfigured,
+    };
+  },
+  async getUserProgress(userId) {
+    const rows = await model.getUserProgress(userId);
+    const solvedIds = [];
+    const attemptedIds = [];
+    for (const row of rows) {
+      if (row.solved) solvedIds.push(row.question_id);
+      else attemptedIds.push(row.question_id);
+    }
+    const readiness = this.getExecutionReadiness();
+    return {
+      solvedIds,
+      attemptedIds,
+      solvedCount: solvedIds.length,
+      attemptedCount: attemptedIds.length,
+      ...readiness,
+    };
+  },
+  async getProblemSubmissions({ userId, problemId }) {
+    if (typeof problemId !== "string" || !UUID_RE.test(problemId)) {
+      throw new ApiError(400, "problemId must be a valid problem UUID.", "INVALID_PROBLEM_ID");
+    }
+    const problem = await model.findProblemById(problemId);
+    if (!problem) {
+      throw new ApiError(404, "Problem not found or unavailable.", "PROBLEM_NOT_FOUND");
+    }
+    return model.listUserSubmissions(userId, problemId);
+  },
   async submit({ userId, problemId, language, code }) {
     validateSubmission({ problemId, language, code });
     const problem = await model.findProblemById(problemId);
