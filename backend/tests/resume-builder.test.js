@@ -10,10 +10,13 @@ const {
 } = require("../services/quotaService");
 const {
   MAX_RESUME_DATA_BYTES,
+  DEFAULT_TEMPLATE,
   validateAndSanitizeDocumentPayload,
   renderResumeToPlainText,
   validateImprovePayload,
   improveResumeText,
+  parseResumeTextDeterministically,
+  importResumeFromParsedText,
 } = require("../services/resumeBuilderService");
 const { createResumeBuilderHandlers } = require("../controllers/resumeBuilderController");
 
@@ -30,11 +33,13 @@ const buildTestApp = (handlers, getUser = () => ({ id: "user-A", tier: TIERS.FRE
   });
   app.get("/api/resume-builder", handlers.listDocumentsHandler);
   app.post("/api/resume-builder", handlers.createDocumentHandler);
+  app.post("/api/resume-builder/import-from-resume/:resumeId", handlers.importFromUploadedResumeHandler);
   app.get("/api/resume-builder/:id", handlers.getDocumentHandler);
   app.patch("/api/resume-builder/:id", handlers.updateDocumentHandler);
   app.delete("/api/resume-builder/:id", handlers.deleteDocumentHandler);
   app.post("/api/resume-builder/:id/improve", handlers.improveDocumentHandler);
   app.post("/api/resume-builder/:id/save-as-resume", handlers.saveAsResumeHandler);
+  app.post("/api/resume-builder/:id/keyword-check", handlers.keywordCheckHandler);
   app.use(errorHandler);
   return app;
 };
@@ -349,6 +354,269 @@ test("save-as-resume renders plain text, extracts skills, and inserts into resum
     assert.ok(insertedResume.extractedData.skills.includes("Docker"));
     assert.equal(insertedResume.extractedData.contactCues.hasEmail, true);
     assert.equal(body.data.id, "resume-uuid-1");
+  });
+});
+
+test("Templates support professional (new default) and fresher alongside existing templates, and reject unknown", () => {
+  assert.equal(DEFAULT_TEMPLATE, "professional");
+
+  const defaulted = validateAndSanitizeDocumentPayload({ title: "New CV" });
+  assert.equal(defaulted.template, "professional");
+
+  for (const tpl of ["professional", "classic", "modern", "compact", "fresher"]) {
+    const valid = validateAndSanitizeDocumentPayload({ title: "Test CV", template: tpl });
+    assert.equal(valid.template, tpl);
+  }
+
+  const preservedExisting = validateAndSanitizeDocumentPayload(
+    { title: "Updated Title" },
+    { existing: { title: "Old Title", template: "classic", data: {} } }
+  );
+  assert.equal(preservedExisting.template, "classic");
+
+  assert.throws(
+    () => validateAndSanitizeDocumentPayload({ title: "Bad CV", template: "infographic" }),
+    (err) => err.statusCode === 400 && err.code === "INVALID_TEMPLATE"
+  );
+});
+
+test("Headline, location, institution, and grouped skills validate, sanitize, and render to plain text cleanly", () => {
+  const payload = validateAndSanitizeDocumentPayload({
+    title: "Senior Platform Engineer",
+    template: "professional",
+    data: {
+      personal: {
+        name: "Maya Lin",
+        headline: "<b>Senior Software Engineer</b> @ CloudScale",
+        email: "maya@example.com",
+        phone: "555-010-2020",
+        location: "Seattle, WA",
+        links: ["https://github.com/mayalin"],
+      },
+      summary: "Distributed systems developer.",
+      skills: [
+        { category: "Programming <script>x</script>Languages", items: ["JavaScript", "Python", "TypeScript"] },
+        { category: "Databases", items: ["PostgreSQL", "Redis"] },
+      ],
+      experience: [
+        {
+          role: "Backend Engineer",
+          company: "CloudScale",
+          location: "Seattle, WA",
+          start: "Jan 2023",
+          end: "Present",
+          bullets: ["Engineered PostgreSQL partitioning pipeline"],
+        },
+      ],
+      projects: [
+        {
+          name: "Stream Metrics Collector",
+          tech: "Node.js, Redis, Docker",
+          bullets: ["Processed telemetry streams with Redis workers"],
+        },
+      ],
+      education: [
+        {
+          institution: "Pacific Technical University",
+          location: "Seattle, WA",
+          degree: "B.S. Computer Science",
+          start: "2019",
+          end: "2023",
+        },
+      ],
+      certifications: ["AWS Solutions Architect (2024)"],
+    },
+  });
+
+  assert.equal(payload.data.personal.headline, "Senior Software Engineer @ CloudScale");
+  assert.equal(payload.data.experience[0].location, "Seattle, WA");
+  assert.equal(payload.data.education[0].institution, "Pacific Technical University");
+  assert.equal(payload.data.education[0].location, "Seattle, WA");
+  assert.equal(payload.data.skills[0].category, "Programming Languages");
+
+  assert.throws(
+    () =>
+      validateAndSanitizeDocumentPayload({
+        title: "Mixed Skills",
+        data: { skills: ["React", { category: "Backend", items: ["Node.js"] }] },
+      }),
+    (err) => err.statusCode === 400 && err.code === "INVALID_FIELD_TYPE"
+  );
+
+  const plain = renderResumeToPlainText({ title: payload.title, data: payload.data });
+  assert.match(plain, /Senior Software Engineer @ CloudScale/);
+  assert.match(plain, /Programming Languages: JavaScript, Python, TypeScript/);
+  assert.match(plain, /Databases: PostgreSQL, Redis/);
+  assert.match(plain, /Backend Engineer at CloudScale, Seattle, WA \(Jan 2023 - Present\)/);
+  assert.match(plain, /Pacific Technical University, Seattle, WA/);
+
+  const extracted = extractSkillsAndEntities(plain);
+  assert.ok(extracted.skills.includes("JavaScript"));
+  assert.ok(extracted.skills.includes("PostgreSQL"));
+  assert.ok(extracted.skills.includes("Docker"));
+});
+
+test("Import from uploaded resume enforces ownership, quota, deterministic fallback without Gemini, and ai_usage_events counter", async () => {
+  const sampleRawResumeText = [
+    "Jordan Patel",
+    "Software Engineer @ CloudScale",
+    "jordan.patel@example.com | +1 555-234-5678 | Austin, TX | https://github.com/jordanpatel",
+    "",
+    "SUMMARY",
+    "Full-stack software engineer focused on Node.js APIs and React frontends.",
+    "",
+    "SKILLS",
+    "Languages: JavaScript, Python, SQL",
+    "Frameworks: React.js, Express, PostgreSQL",
+    "",
+    "EXPERIENCE",
+    "Software Engineer - CloudScale, Austin, TX (Jan 2023 - Present)",
+    "• Built REST APIs with Node.js and PostgreSQL",
+    "",
+    "PROJECTS",
+    "Rate Limiter Gateway [Node.js, Redis]",
+    "• Designed sliding-window throttling service",
+    "",
+    "EDUCATION",
+    "State Tech University, Austin, TX | B.S. Computer Science (2019 - 2023)",
+    "",
+    "CERTIFICATIONS",
+    "• AWS Developer Associate (2024)",
+  ].join("\n");
+
+  const parsed = parseResumeTextDeterministically(sampleRawResumeText);
+  assert.equal(parsed.personal.name, "Jordan Patel");
+  assert.equal(parsed.personal.email, "jordan.patel@example.com");
+  assert.equal(parsed.personal.location, "Austin, TX");
+  assert.equal(parsed.experience[0].company, "CloudScale");
+  assert.equal(parsed.experience[0].bullets[0], "Built REST APIs with Node.js and PostgreSQL");
+  assert.equal(parsed.education[0].institution, "State Tech University");
+
+  const badGeminiResult = await importResumeFromParsedText({
+    parsedText: sampleRawResumeText,
+    geminiClient: {
+      getGenerativeModel: () => ({
+        generateContent: async () => ({
+          response: { text: () => "not-valid-json" },
+        }),
+      }),
+    },
+  });
+  assert.equal(badGeminiResult.source, "deterministic_fallback");
+  assert.equal(badGeminiResult.data.personal.name, "Jordan Patel");
+
+  const ownResumeId = "55555555-5555-4555-8555-555555555555";
+  const otherResumeId = "66666666-6666-4666-8666-666666666666";
+  const createdDocs = [];
+  const recordedEvents = [];
+  let docCountForUser = 0;
+
+  const handlers = createResumeBuilderHandlers({
+    docModel: {
+      countByUser: async () => docCountForUser,
+      create: async (record) => {
+        const doc = { id: "77777777-7777-4777-8777-777777777777", ...record };
+        createdDocs.push(doc);
+        return doc;
+      },
+      recordUsageEvent: async (evt) => {
+        recordedEvents.push(evt);
+        return { id: "evt-import-1" };
+      },
+    },
+    resumeModel: {
+      findByIdAndUser: async (id, userId) => {
+        if (id === ownResumeId && userId === "user-A") {
+          return {
+            id: ownResumeId,
+            user_id: "user-A",
+            file_name: "Jordan_Patel_Resume.pdf",
+            parsed_text: sampleRawResumeText,
+            extracted_data: { skills: ["Node.js", "PostgreSQL"] },
+          };
+        }
+        return null;
+      },
+    },
+    importFn: (args) => importResumeFromParsedText({ ...args, geminiClient: null }),
+  });
+
+  const app = buildTestApp(handlers, () => ({ id: "user-A", tier: TIERS.FREE }));
+  await withServer(app, async (baseUrl) => {
+    const otherRes = await fetch(`${baseUrl}/api/resume-builder/import-from-resume/${otherResumeId}`, {
+      method: "POST",
+    });
+    assert.equal(otherRes.status, 404);
+
+    const ownRes = await fetch(`${baseUrl}/api/resume-builder/import-from-resume/${ownResumeId}`, {
+      method: "POST",
+    });
+    const ownBody = await ownRes.json();
+    assert.equal(ownRes.status, 201);
+    assert.equal(ownBody.data.template, "professional");
+    assert.equal(ownBody.data.title, "Jordan Patel Resume");
+    assert.equal(ownBody.meta.importSource, "deterministic_fallback");
+    assert.equal(createdDocs.length, 1);
+    assert.equal(recordedEvents.length, 1);
+    assert.equal(recordedEvents[0].feature, "resume_import");
+    assert.equal(recordedEvents[0].userId, "user-A");
+
+    docCountForUser = 2;
+    const quotaRes = await fetch(`${baseUrl}/api/resume-builder/import-from-resume/${ownResumeId}`, {
+      method: "POST",
+    });
+    assert.equal(quotaRes.status, 403);
+  });
+});
+
+test("Keyword check endpoint deterministically reports matched and missing JD keywords with ownership isolation", async () => {
+  const docId = "88888888-8888-4888-8888-888888888888";
+  const handlers = createResumeBuilderHandlers({
+    docModel: {
+      findByIdAndUser: async (id, userId) =>
+        id === docId && userId === "user-A"
+          ? {
+              id: docId,
+              user_id: "user-A",
+              title: "Backend Resume",
+              template: "professional",
+              data: {
+                personal: { name: "Jordan Patel", headline: "Backend Engineer", links: [] },
+                summary: "Node.js developer",
+                experience: [],
+                projects: [],
+                education: [],
+                skills: [{ category: "Backend", items: ["Node.js", "PostgreSQL"] }],
+                certifications: [],
+              },
+            }
+          : null,
+    },
+  });
+
+  let currentUser = { id: "user-B", tier: TIERS.FREE };
+  const app = buildTestApp(handlers, () => currentUser);
+
+  await withServer(app, async (baseUrl) => {
+    const otherRes = await fetch(`${baseUrl}/api/resume-builder/${docId}/keyword-check`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jobDescription: "Looking for Node.js, PostgreSQL, Docker, and Kubernetes." }),
+    });
+    assert.equal(otherRes.status, 404);
+
+    currentUser = { id: "user-A", tier: TIERS.FREE };
+    const okRes = await fetch(`${baseUrl}/api/resume-builder/${docId}/keyword-check`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jobDescription: "Looking for Node.js, PostgreSQL, Docker, and Kubernetes." }),
+    });
+    const body = await okRes.json();
+    assert.equal(okRes.status, 200);
+    assert.ok(body.data.matchedKeywords.includes("Node.js"));
+    assert.ok(body.data.matchedKeywords.includes("PostgreSQL"));
+    assert.ok(body.data.missingKeywords.includes("Docker"));
+    assert.ok(body.data.missingKeywords.includes("Kubernetes"));
   });
 });
 

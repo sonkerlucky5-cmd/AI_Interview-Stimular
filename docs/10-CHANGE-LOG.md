@@ -1,5 +1,29 @@
 # 10 — Change Log
 
+## [Resume Builder — Professional/Fresher Templates, ATS Check & Resume Import] — 2026-12-14
+
+### Approved Scope
+- Approved by Lucky: extend the existing Resume Builder (`backend/routes/resumeBuilderRoutes.js`, `backend/controllers/resumeBuilderController.js`, `backend/services/resumeBuilderService.js`, `frontend/src/services/resumeBuilderService.js`, `frontend/src/pages/ResumeBuilder.jsx`, `frontend/src/css/pages.css`, `backend/tests/resume-builder.test.js`, `docs/PROJECT-STATUS.md`, `docs/10-CHANGE-LOG.md`) with new ATS templates (`professional` default, `fresher`), backward-compatible schema additions (`personal.headline`, `experience[].location`, `education[].institution`/`location`, grouped & flat `skills`), client-side ATS readiness checklist + optional JD keyword check endpoint, uploaded resume import endpoint/UI, fictional sample data loader, and expanded tests. No new migration, no new npm packages, no billing/auth changes, and no git push.
+
+### Added
+- `POST /api/resume-builder/import-from-resume/:resumeId`: Protected, ownership-checked endpoint parsing existing uploaded resumes deterministically first (sections, bullets, dates, contacts, skill categories) with optional strict non-fabricating Gemini JSON mapping and fallback, quota enforcement (`maxResumeBuilderDocs`), and `ai_usage_events` counter-only logging (`feature: "resume_import"`).
+- `POST /api/resume-builder/:id/keyword-check`: Protected, ownership-checked deterministic endpoint reusing `resumeService.extractSkillsAndEntities` and `matchingService.calculateResumeMatch` to compare resume content against pasted job descriptions without Gemini or content logging.
+- `ResumeBuilder.jsx` & `pages.css`: Added `professional` (new default) and `fresher` (Education & Projects before Experience) single-column white-paper A4 templates preserving `classic`/`modern`/`compact`, grouped & flat skills editor, `headline`/`location`/`institution` inputs, fictional `"Load sample data"` button, collapsible 11-point client ATS Check panel, JD keyword matcher UI, `"Import from my uploaded resume"` modal + review notice, and `@page { size: A4 }` print styles.
+
+### Modified
+- `backend/services/resumeBuilderService.js`, `backend/controllers/resumeBuilderController.js`, `backend/routes/resumeBuilderRoutes.js`
+- `frontend/src/services/resumeBuilderService.js`, `frontend/src/pages/ResumeBuilder.jsx`, `frontend/src/css/pages.css`
+- `backend/tests/resume-builder.test.js`: Expanded from 7 to 11 tests covering all 5 templates, rejection of unknown templates, grouped/flat skills, `headline`/`location`/`institution` sanitization and plain-text rendering, import ownership/quota/fallback/telemetry, and deterministic JD keyword matching.
+- `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`.
+
+### Verification
+- **All 12 Backend Test Suites Passed:** `resume-builder.test.js` (11/11), `dsa-runner.test.js` (10/10), `phase2-matching.test.js` (4/4), `phase3-interview.test.js` (6/6), `phase4-analytics.test.js` (4/4), `phase5-roadmap.test.js` (4/4), `phase6-voice.test.js` (3/3), `phase7-dsa.test.js` (3/3), `phase8-ui-audit.test.js` (6/6), `phase9-release-hardening.test.js` (6/6), `problems-seed.test.js` (4/4), `security-critical.test.js` (5/5).
+- **Frontend Production Build:** `npm --prefix frontend run build` passed in `5.43s` (`142` modules).
+- **ESLint:** `npx eslint src/pages/ResumeBuilder.jsx src/services/resumeBuilderService.js` passed (`0` errors, `0` warnings).
+- **GitHub Push:** **NOT PERFORMED.**
+
+---
+
 ## [Resume Builder Feature] — 2026-12-13
 
 ### Approved Scope

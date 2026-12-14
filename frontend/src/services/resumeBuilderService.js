@@ -34,3 +34,13 @@ export const saveBuilderAsResumeRequest = async (id) => {
   const { data } = await api.post(`/resume-builder/${id}/save-as-resume`);
   return data;
 };
+
+export const importResumeFromUploadedRequest = async (resumeId) => {
+  const { data } = await api.post(`/resume-builder/import-from-resume/${resumeId}`);
+  return data;
+};
+
+export const keywordCheckResumeRequest = async (id, payload) => {
+  const { data } = await api.post(`/resume-builder/${id}/keyword-check`, payload);
+  return data;
+};

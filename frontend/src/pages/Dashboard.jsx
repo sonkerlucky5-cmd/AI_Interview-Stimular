@@ -13,7 +13,8 @@ import { getAnalyticsOverviewRequest } from "../services/analyticsService";
 import { getInterviewsRequest } from "../services/interviewService";
 import { getDsaProblemsRequest } from "../services/dsaService";
 import { getLearningPlansRequest } from "../services/learningPlanService";
-import robotMascot from "../assets/robot_mascot.webp";
+import robotMascotLight from "../assets/robot_mascot_light.webp";
+import robotMascotDark from "../assets/robot_mascot_dark.webp";
 
 const emptyWeek = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({
   day,
@@ -212,7 +213,7 @@ export default function Dashboard() {
               <div className="dashboard-mascot-card">
                 <div className="dashboard-mascot-halo" />
                 <img
-                  src={robotMascot}
+                  src={isLight ? robotMascotLight : robotMascotDark}
                   alt="AI Interviewer Copilot Mascot"
                   className="dashboard-mascot-img"
                   width="105"

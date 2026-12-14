@@ -1,15 +1,19 @@
 const Resume = require("../models/Resume");
 const ResumeDocument = require("../models/ResumeDocument");
 const { extractSkillsAndEntities } = require("../services/resumeService");
+const { calculateResumeMatch } = require("../services/matchingService");
 const {
   assertResumeBuilderQuota,
   assertResumeImproveQuota,
 } = require("../services/quotaService");
 const {
+  DEFAULT_TEMPLATE,
   validateAndSanitizeDocumentPayload,
   renderResumeToPlainText,
   validateImprovePayload,
+  validateKeywordCheckPayload,
   improveResumeText,
+  importResumeFromParsedText,
 } = require("../services/resumeBuilderService");
 const ApiError = require("../utils/ApiError");
 const catchAsync = require("../utils/catchAsync");
@@ -18,7 +22,9 @@ const createResumeBuilderHandlers = ({
   docModel = ResumeDocument,
   resumeModel = Resume,
   extractSkills = extractSkillsAndEntities,
+  calculateMatch = calculateResumeMatch,
   improveFn = improveResumeText,
+  importFn = importResumeFromParsedText,
   quota = { assertResumeBuilderQuota, assertResumeImproveQuota },
 } = {}) => {
   const listDocumentsHandler = catchAsync(async (req, res) => {
@@ -152,6 +158,99 @@ const createResumeBuilderHandlers = ({
     });
   });
 
+  const importFromUploadedResumeHandler = catchAsync(async (req, res) => {
+    if (!ResumeDocument.isValidUuid(req.params.resumeId)) {
+      throw new ApiError(404, "Uploaded resume not found.", "RESUME_NOT_FOUND");
+    }
+
+    const currentCount = await docModel.countByUser(req.user.id);
+    quota.assertResumeBuilderQuota(req.user.tier, currentCount);
+
+    const uploadedResume = await resumeModel.findByIdAndUser(req.params.resumeId, req.user.id);
+    if (!uploadedResume) {
+      throw new ApiError(404, "Uploaded resume not found.", "RESUME_NOT_FOUND");
+    }
+
+    const parsedText = String(uploadedResume.parsed_text || "").trim();
+    if (!parsedText) {
+      throw new ApiError(400, "Uploaded resume does not contain parsed text to import.", "EMPTY_UPLOADED_RESUME");
+    }
+
+    const existingSkills = Array.isArray(uploadedResume.extracted_data?.skills)
+      ? uploadedResume.extracted_data.skills
+      : extractSkills(parsedText).skills;
+
+    const imported = await importFn({
+      parsedText,
+      fallbackSkills: existingSkills,
+    });
+
+    const baseName = String(uploadedResume.file_name || "Imported Resume")
+      .replace(/\.(pdf|docx?|txt)$/i, "")
+      .replace(/[_]+/g, " ")
+      .trim();
+    const title = (baseName || "Imported Resume").slice(0, 160);
+
+    const created = await docModel.create({
+      userId: req.user.id,
+      title,
+      template: DEFAULT_TEMPLATE,
+      data: imported.data,
+    });
+
+    if (typeof docModel.recordUsageEvent === "function") {
+      await docModel.recordUsageEvent({
+        userId: req.user.id,
+        feature: "resume_import",
+        provider: imported.provider,
+        model: imported.model,
+        inputTokens: imported.inputTokens,
+        outputTokens: imported.outputTokens,
+        status: "success",
+        requestId: req.id || null,
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      message: "Please review everything, imported data may be incomplete.",
+      data: created,
+      meta: {
+        importSource: imported.source,
+        reviewNotice: "Please review everything, imported data may be incomplete.",
+      },
+    });
+  });
+
+  const keywordCheckHandler = catchAsync(async (req, res) => {
+    const doc = await docModel.findByIdAndUser(req.params.id, req.user.id);
+    if (!doc) {
+      throw new ApiError(404, "Resume document not found.", "RESUME_DOCUMENT_NOT_FOUND");
+    }
+
+    const { jobDescription, data } = validateKeywordCheckPayload(req.body || {});
+    const targetData = data || doc.data;
+    const plainText = renderResumeToPlainText({ ...doc, data: targetData });
+    const extracted = extractSkills(plainText);
+    const match = calculateMatch(plainText, extracted.skills, {
+      title: "",
+      description: jobDescription,
+      requirements: [],
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        score: match.score,
+        summary: match.summary,
+        matchedKeywords: match.matchedSkills,
+        missingKeywords: match.missingSkills,
+        suggestions: match.suggestions,
+        scoringVersion: match.scoringVersion,
+      },
+    });
+  });
+
   return {
     listDocumentsHandler,
     getDocumentHandler,
@@ -160,6 +259,8 @@ const createResumeBuilderHandlers = ({
     deleteDocumentHandler,
     improveDocumentHandler,
     saveAsResumeHandler,
+    importFromUploadedResumeHandler,
+    keywordCheckHandler,
   };
 };
 

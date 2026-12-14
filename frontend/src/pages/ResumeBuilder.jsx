@@ -1,9 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
 import Loader from "../components/Loader";
 import useAuth from "../hooks/useAuth";
+import { useTheme } from "../context/ThemeContext";
+import { getResumesRequest } from "../services/resumeService";
 import {
   listBuilderResumesRequest,
   createBuilderResumeRequest,
@@ -11,18 +13,112 @@ import {
   deleteBuilderResumeRequest,
   improveResumeTextRequest,
   saveBuilderAsResumeRequest,
+  importResumeFromUploadedRequest,
+  keywordCheckResumeRequest,
 } from "../services/resumeBuilderService";
 import { getApiErrorMessage } from "../services/api";
 
 const TEMPLATES = [
+  { id: "professional", label: "Professional" },
   { id: "classic", label: "Classic" },
   { id: "modern", label: "Modern" },
   { id: "compact", label: "Compact" },
+  { id: "fresher", label: "Fresher" },
 ];
+
+const WEAK_BULLET_OPENERS = [
+  /^i\b/i,
+  /^worked\s+on\b/i,
+  /^worked\s+with\b/i,
+  /^responsible\s+for\b/i,
+  /^helped\b/i,
+  /^assisted\b/i,
+  /^participated\b/i,
+  /^tasked\s+with\b/i,
+  /^did\b/i,
+  /^made\b/i,
+  /^was\b/i,
+  /^used\b/i,
+];
+
+const SAMPLE_RESUME_DRAFT = {
+  title: "Software Engineer Resume (Sample)",
+  template: "professional",
+  data: {
+    personal: {
+      name: "Jordan Patel",
+      headline: "Software Engineer @ CloudScale Systems",
+      email: "jordan.patel@example.com",
+      phone: "+1 555-019-4820",
+      location: "Austin, TX",
+      links: [
+        "https://linkedin.com/in/jordan-patel-dev",
+        "https://github.com/jordanpatel-dev",
+      ],
+    },
+    summary:
+      "Software Engineer specializing in full-stack JavaScript, React.js, and Node.js microservices. Focused on resilient REST APIs, PostgreSQL performance optimization, and automated test coverage.",
+    skillMode: "grouped",
+    flatSkills: [],
+    groupedSkills: [
+      { category: "Programming Languages", itemsText: "JavaScript, TypeScript, Python, SQL" },
+      { category: "Libraries & Frameworks", itemsText: "React.js, Node.js, Express.js, Next.js" },
+      { category: "Databases & Cloud", itemsText: "PostgreSQL, Redis, Docker, AWS, Git" },
+    ],
+    experience: [
+      {
+        role: "Software Engineer",
+        company: "CloudScale Systems",
+        location: "Austin, TX",
+        start: "Jan 2024",
+        end: "Present",
+        bullets: [
+          "Engineered modular REST APIs in Node.js and PostgreSQL supporting high-concurrency candidate workflows.",
+          "Reduced dashboard query latency by optimizing composite database indexes and Redis read caching.",
+          "Implemented automated regression suites covering authentication, validation, and data persistence.",
+        ],
+      },
+    ],
+    projects: [
+      {
+        name: "Distributed Rate Limiter Gateway",
+        tech: "Node.js, Express, Redis, Docker",
+        bullets: [
+          "Built sliding-window rate limiting middleware protecting downstream services against burst traffic.",
+          "Containerized local benchmark environment with reproducible load-testing scripts.",
+        ],
+      },
+      {
+        name: "Interactive Code Evaluation Workbench",
+        tech: "React.js, TypeScript, PostgreSQL",
+        bullets: [
+          "Developed responsive split-pane problem viewer with topic filtering and keyboard navigation.",
+        ],
+      },
+    ],
+    education: [
+      {
+        institution: "State University of Technology",
+        school: "State University of Technology",
+        location: "Austin, TX",
+        degree: "B.S. in Computer Science",
+        field: "",
+        start: "2020",
+        end: "2024",
+        details: "",
+      },
+    ],
+    certifications: [
+      "AWS Certified Developer - Associate (May 2024)",
+      "PostgreSQL Performance Tuning Certificate (Nov 2023)",
+    ],
+  },
+};
 
 const createEmptyData = (defaultName = "", defaultEmail = "") => ({
   personal: {
     name: defaultName,
+    headline: "",
     email: defaultEmail,
     phone: "",
     location: "",
@@ -30,21 +126,30 @@ const createEmptyData = (defaultName = "", defaultEmail = "") => ({
   },
   summary: "",
   experience: [
-    { company: "", role: "", start: "", end: "", bullets: [""] },
+    { company: "", role: "", location: "", start: "", end: "", bullets: [""] },
   ],
   projects: [],
   education: [
-    { school: "", degree: "", field: "", start: "", end: "", details: "" },
+    { institution: "", school: "", degree: "", field: "", location: "", start: "", end: "", details: "" },
   ],
-  skills: [],
+  skillMode: "grouped",
+  flatSkills: [],
+  groupedSkills: [
+    { category: "Programming Languages", itemsText: "" },
+  ],
   certifications: [],
 });
 
 const hydrateEditorData = (raw = {}) => {
   const personal = raw.personal || {};
+  const rawSkills = Array.isArray(raw.skills) ? raw.skills : [];
+  const isGrouped = rawSkills.length > 0 && typeof rawSkills[0] === "object" && rawSkills[0] !== null;
+  const isFlatLegacy = rawSkills.length > 0 && typeof rawSkills[0] === "string";
+
   return {
     personal: {
       name: personal.name || "",
+      headline: personal.headline || "",
       email: personal.email || "",
       phone: personal.phone || "",
       location: personal.location || "",
@@ -55,6 +160,7 @@ const hydrateEditorData = (raw = {}) => {
       ? raw.experience.map((e) => ({
           company: e.company || "",
           role: e.role || "",
+          location: e.location || "",
           start: e.start || "",
           end: e.end || "",
           bullets: Array.isArray(e.bullets) && e.bullets.length > 0 ? e.bullets : [""],
@@ -68,71 +174,334 @@ const hydrateEditorData = (raw = {}) => {
         }))
       : [],
     education: Array.isArray(raw.education)
-      ? raw.education.map((ed) =>
-          typeof ed === "string"
-            ? { school: ed, degree: "", field: "", start: "", end: "", details: "" }
-            : {
-                school: ed.school || "",
-                degree: ed.degree || "",
-                field: ed.field || "",
-                start: ed.start || "",
-                end: ed.end || "",
-                details: ed.details || "",
-              }
-        )
+      ? raw.education.map((ed) => {
+          if (typeof ed === "string") {
+            return {
+              institution: ed,
+              school: ed,
+              degree: "",
+              field: "",
+              location: "",
+              start: "",
+              end: "",
+              details: "",
+            };
+          }
+          const inst = ed.institution || ed.school || "";
+          return {
+            institution: inst,
+            school: inst,
+            degree: ed.degree || "",
+            field: ed.field || "",
+            location: ed.location || "",
+            start: ed.start || "",
+            end: ed.end || "",
+            details: ed.details || "",
+          };
+        })
       : [],
-    skills: Array.isArray(raw.skills) ? raw.skills : [],
+    skillMode: isFlatLegacy ? "flat" : "grouped",
+    flatSkills: isFlatLegacy ? rawSkills : [],
+    groupedSkills: isGrouped
+      ? rawSkills.map((g) => ({
+          category: g.category || "",
+          itemsText: Array.isArray(g.items) ? g.items.join(", ") : "",
+        }))
+      : [{ category: "Programming Languages", itemsText: "" }],
     certifications: Array.isArray(raw.certifications)
-      ? raw.certifications.map((c) => (typeof c === "string" ? c : [c.name, c.issuer, c.year].filter(Boolean).join(" - ")))
+      ? raw.certifications.map((c) =>
+          typeof c === "string" ? c : [c.name, c.issuer, c.year].filter(Boolean).join(" - ")
+        )
       : [],
   };
 };
 
-const preparePayloadData = (editorData) => ({
-  personal: {
-    name: editorData.personal.name.trim(),
-    email: editorData.personal.email.trim(),
-    phone: editorData.personal.phone.trim(),
-    location: editorData.personal.location.trim(),
-    links: editorData.personal.links.map((l) => l.trim()).filter(Boolean),
-  },
-  summary: editorData.summary.trim(),
-  experience: editorData.experience
-    .map((exp) => ({
-      company: exp.company.trim(),
-      role: exp.role.trim(),
-      start: exp.start.trim(),
-      end: exp.end.trim(),
-      bullets: exp.bullets.map((b) => b.trim()).filter(Boolean),
-    }))
-    .filter((exp) => exp.company || exp.role || exp.bullets.length > 0),
-  projects: editorData.projects
-    .map((proj) => ({
-      name: proj.name.trim(),
-      tech: proj.tech.trim(),
-      bullets: proj.bullets.map((b) => b.trim()).filter(Boolean),
-    }))
-    .filter((proj) => proj.name || proj.tech || proj.bullets.length > 0),
-  education: editorData.education
-    .map((ed) => ({
-      school: ed.school.trim(),
-      degree: ed.degree.trim(),
-      field: ed.field.trim(),
-      start: ed.start.trim(),
-      end: ed.end.trim(),
-      details: ed.details.trim(),
-    }))
-    .filter((ed) => ed.school || ed.degree || ed.field || ed.details),
-  skills: editorData.skills.map((s) => s.trim()).filter(Boolean),
-  certifications: editorData.certifications.map((c) => c.trim()).filter(Boolean),
-});
+const preparePayloadData = (editorData) => {
+  const skills =
+    editorData.skillMode === "flat"
+      ? (editorData.flatSkills || []).map((s) => s.trim()).filter(Boolean)
+      : (editorData.groupedSkills || [])
+          .map((g) => ({
+            category: (g.category || "").trim(),
+            items: String(g.itemsText || "")
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean),
+          }))
+          .filter((g) => g.category || g.items.length > 0);
+
+  return {
+    personal: {
+      name: (editorData.personal.name || "").trim(),
+      headline: (editorData.personal.headline || "").trim(),
+      email: (editorData.personal.email || "").trim(),
+      phone: (editorData.personal.phone || "").trim(),
+      location: (editorData.personal.location || "").trim(),
+      links: (editorData.personal.links || []).map((l) => l.trim()).filter(Boolean),
+    },
+    summary: (editorData.summary || "").trim(),
+    experience: (editorData.experience || [])
+      .map((exp) => ({
+        company: (exp.company || "").trim(),
+        role: (exp.role || "").trim(),
+        location: (exp.location || "").trim(),
+        start: (exp.start || "").trim(),
+        end: (exp.end || "").trim(),
+        bullets: (exp.bullets || []).map((b) => b.trim()).filter(Boolean),
+      }))
+      .filter((exp) => exp.company || exp.role || exp.location || exp.bullets.length > 0),
+    projects: (editorData.projects || [])
+      .map((proj) => ({
+        name: (proj.name || "").trim(),
+        tech: (proj.tech || "").trim(),
+        bullets: (proj.bullets || []).map((b) => b.trim()).filter(Boolean),
+      }))
+      .filter((proj) => proj.name || proj.tech || proj.bullets.length > 0),
+    education: (editorData.education || [])
+      .map((ed) => {
+        const inst = (ed.institution || ed.school || "").trim();
+        return {
+          institution: inst,
+          school: inst,
+          degree: (ed.degree || "").trim(),
+          field: (ed.field || "").trim(),
+          location: (ed.location || "").trim(),
+          start: (ed.start || "").trim(),
+          end: (ed.end || "").trim(),
+          details: (ed.details || "").trim(),
+        };
+      })
+      .filter((ed) => ed.institution || ed.degree || ed.field || ed.location || ed.details),
+    skills,
+    certifications: (editorData.certifications || []).map((c) => c.trim()).filter(Boolean),
+  };
+};
+
+const flattenPreviewSkills = (skills) => {
+  if (!Array.isArray(skills)) return [];
+  if (skills.length === 0) return [];
+  if (typeof skills[0] === "string") return skills;
+  return skills.flatMap((g) => (Array.isArray(g.items) ? g.items : []));
+};
+
+const formatLinkLabel = (rawUrl) => {
+  const lower = String(rawUrl || "").toLowerCase();
+  if (lower.includes("linkedin.com")) return "LinkedIn";
+  if (lower.includes("github.com")) return "GitHub";
+  if (lower.includes("gitlab.com")) return "GitLab";
+  if (lower.includes("leetcode.com")) return "LeetCode";
+  return rawUrl.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/$/, "") || "Link";
+};
+
+const classifyDateStyle = (dateStr) => {
+  const val = String(dateStr || "").trim();
+  if (!val || /^(?:present|current|ongoing)$/i.test(val)) return "ongoing";
+  if (/^\d{4}$/.test(val)) return "year";
+  if (/^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}$/i.test(val)) {
+    return "month_year";
+  }
+  if (/^\d{1,2}\/\d{4}$/.test(val)) return "numeric";
+  return "custom";
+};
+
+const computeAtsEvaluation = (prepared, rawEditor) => {
+  const flatSkills = flattenPreviewSkills(prepared.skills);
+  const allBullets = [
+    ...prepared.experience.flatMap((e) => e.bullets),
+    ...prepared.projects.flatMap((p) => p.bullets),
+  ];
+
+  const hasContact = Boolean(
+    prepared.personal.name &&
+      prepared.personal.email &&
+      prepared.personal.phone &&
+      prepared.personal.location
+  );
+
+  const summaryWords = prepared.summary ? prepared.summary.split(/\s+/).filter(Boolean).length : 0;
+  const summaryGood = summaryWords >= 16 && summaryWords <= 85;
+
+  const hasSkills = flatSkills.length >= 5;
+  const hasBullets = allBullets.length >= 1;
+
+  const weakBullets = allBullets.filter((b) => {
+    if (!b || !/^[A-Z]/.test(b)) return true;
+    return WEAK_BULLET_OPENERS.some((re) => re.test(b));
+  });
+  const bulletsActionVerb = allBullets.length > 0 && weakBullets.length === 0;
+
+  const longBullets = allBullets.filter((b) => b.length > 190);
+  const bulletsConcise = allBullets.length > 0 && longBullets.length === 0;
+
+  const collectSectionDateStyles = (entries, allowSingleEnd = false) => {
+    const styles = new Set();
+    let hasDates = false;
+    entries.forEach((entry) => {
+      [entry.start, entry.end].forEach((val, idx) => {
+        if (!val) return;
+        hasDates = true;
+        const style = classifyDateStyle(val);
+        if (style === "ongoing") return;
+        if (allowSingleEnd && idx === 1 && style === "year") {
+          styles.add(styles.has("month_year") ? "year" : style);
+        } else {
+          styles.add(style);
+        }
+      });
+    });
+    return { hasDates, valid: !hasDates || (styles.size <= 1 && !styles.has("custom")) };
+  };
+
+  const expDates = collectSectionDateStyles(prepared.experience);
+  const eduDates = collectSectionDateStyles(prepared.education);
+  const hasAnyDates = expDates.hasDates || eduDates.hasDates;
+  const datesConsistent = hasAnyDates && expDates.valid && eduDates.valid;
+
+  const hasEmptyExpRow = (rawEditor.experience || []).some(
+    (e) => !e.role.trim() && !e.company.trim() && !(e.bullets || []).some((b) => b.trim())
+  );
+  const hasEmptySkillCat =
+    rawEditor.skillMode === "grouped" &&
+    (rawEditor.groupedSkills || []).some((g) => g.category.trim() && !g.itemsText.trim());
+  const noEmptySections =
+    !hasEmptyExpRow &&
+    !hasEmptySkillCat &&
+    Boolean(prepared.summary) &&
+    flatSkills.length > 0 &&
+    (prepared.experience.length > 0 || prepared.projects.length > 0) &&
+    prepared.education.length > 0;
+
+  const linksValid = prepared.personal.links.every(
+    (link) =>
+      !/\s/.test(link) &&
+      !/^\s*(javascript|data|vbscript):/i.test(link) &&
+      (/^(https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(link))
+  );
+
+  // Estimate A4 one-page line budget (~48 lines per A4 sheet at 10pt)
+  const estimatedLines =
+    4 +
+    (prepared.summary ? Math.ceil(prepared.summary.length / 88) + 2 : 0) +
+    (prepared.skills.length > 0
+      ? (typeof prepared.skills[0] === "string" ? 2 : prepared.skills.length) + 2
+      : 0) +
+    prepared.experience.reduce(
+      (sum, e) => sum + 2 + e.bullets.reduce((bs, b) => bs + Math.max(1, Math.ceil(b.length / 86)), 0),
+      prepared.experience.length > 0 ? 2 : 0
+    ) +
+    prepared.projects.reduce(
+      (sum, p) => sum + (p.tech ? 2 : 1) + p.bullets.reduce((bs, b) => bs + Math.max(1, Math.ceil(b.length / 86)), 0),
+      prepared.projects.length > 0 ? 2 : 0
+    ) +
+    prepared.education.length * 2 +
+    (prepared.education.length > 0 ? 2 : 0) +
+    prepared.certifications.length +
+    (prepared.certifications.length > 0 ? 2 : 0);
+
+  const fitsOnePage = estimatedLines > 6 && estimatedLines <= 48;
+
+  const allTextBlob = JSON.stringify(prepared);
+  const hasUnsupportedChars =
+    /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}│┼╔╗╚╝═]/u.test(allTextBlob) ||
+    allBullets.some((b) => /\t/.test(b));
+
+  const checks = [
+    {
+      id: "contact",
+      label: "Contact info complete (name, email, phone, city)",
+      passed: hasContact,
+      tip: "Fill in full name, email, phone, and city/location so recruiters can reach you.",
+    },
+    {
+      id: "summary",
+      label: "Summary present and 2–4 lines long",
+      passed: summaryGood,
+      tip:
+        summaryWords === 0
+          ? "Add a crisp 2–4 line summary highlighting your stack and focus."
+          : summaryWords < 16
+          ? "Expand summary slightly (aim for 20–75 words) with core technologies."
+          : "Trim summary to 2–4 concise lines (under 85 words) for faster scanning.",
+    },
+    {
+      id: "skills",
+      label: `Skills listed (${flatSkills.length} found)`,
+      passed: hasSkills,
+      tip: "Add at least 5 relevant technical skills across languages, frameworks, and tools.",
+    },
+    {
+      id: "bullets",
+      label: "Experience or Project bullets included",
+      passed: hasBullets,
+      tip: "Add impact bullets under Experience or Projects explaining what you built.",
+    },
+    {
+      id: "action-verbs",
+      label: "Bullets start with strong action verbs",
+      passed: bulletsActionVerb,
+      tip:
+        allBullets.length === 0
+          ? "Add bullets starting with verbs like Engineered, Built, Optimized."
+          : `Rephrase ${weakBullets.length} bullet(s) starting with weak phrases or lowercase; try "Improve with AI".`,
+    },
+    {
+      id: "bullet-length",
+      label: "Bullets stay within ~2 lines",
+      passed: bulletsConcise,
+      tip: `${longBullets.length || "Some"} bullet(s) exceed 190 characters; tighten them to 1–2 crisp lines.`,
+    },
+    {
+      id: "dates",
+      label: "Dates use a consistent format",
+      passed: datesConsistent,
+      tip: hasAnyDates
+        ? 'Use one format everywhere, e.g. "Jan 2024" and "Present", or "2022" and "2026".'
+        : "Add consistent start/end dates to your experience and education entries.",
+    },
+    {
+      id: "no-empty",
+      label: "No empty sections or blank rows",
+      passed: noEmptySections,
+      tip: "Complete Summary, Skills, Experience/Projects, and Education, or remove blank placeholder rows.",
+    },
+    {
+      id: "links",
+      label: "Profile links look valid",
+      passed: linksValid,
+      tip: "Ensure every link is a valid URL like https://github.com/username with no spaces.",
+    },
+    {
+      id: "one-page",
+      label: `Estimated length fits 1 A4 page (~${estimatedLines}/48 lines)`,
+      passed: fitsOnePage,
+      tip:
+        estimatedLines > 48
+          ? "Trim older bullets or switch to Tight spacing / Professional layout to keep it on one A4 page."
+          : "Add enough role, project, and skill detail to fill a solid one-page resume.",
+    },
+    {
+      id: "ats-chars",
+      label: "No emojis, tabs, or unsupported symbols",
+      passed: !hasUnsupportedChars,
+      tip: "Remove emojis, decorative Unicode symbols, or tab characters inside bullets.",
+    },
+  ];
+
+  const passedCount = checks.filter((c) => c.passed).length;
+  const score = Math.round((passedCount / checks.length) * 100);
+
+  return { score, passedCount, totalCount: checks.length, checks };
+};
 
 export default function ResumeBuilder() {
   const { user } = useAuth();
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+
   const [documents, setDocuments] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [title, setTitle] = useState("Software Engineer Resume");
-  const [template, setTemplate] = useState("classic");
+  const [template, setTemplate] = useState("professional");
   const [targetRole, setTargetRole] = useState(user?.targetRole || "");
   const [data, setData] = useState(() => createEmptyData(user?.name || "", user?.email || ""));
   const [skillDraft, setSkillDraft] = useState("");
@@ -143,12 +512,24 @@ export default function ResumeBuilder() {
   const [improvingKey, setImprovingKey] = useState(null);
   const [lastSavedResume, setLastSavedResume] = useState(null);
 
+  const [isAtsOpen, setIsAtsOpen] = useState(true);
+  const [jdText, setJdText] = useState("");
+  const [isCheckingJd, setIsCheckingJd] = useState(false);
+  const [jdResult, setJdResult] = useState(null);
+
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [uploadedResumes, setUploadedResumes] = useState([]);
+  const [loadingUploaded, setLoadingUploaded] = useState(false);
+  const [importingId, setImportingId] = useState(null);
+  const [importNotice, setImportNotice] = useState(false);
+
   const loadDocumentIntoEditor = (doc) => {
     setActiveId(doc.id);
     setTitle(doc.title || "Untitled Resume");
     setTemplate(doc.template || "classic");
     setData(hydrateEditorData(doc.data));
     setLastSavedResume(null);
+    setJdResult(null);
   };
 
   useEffect(() => {
@@ -216,9 +597,19 @@ export default function ResumeBuilder() {
   const handleNewDraft = () => {
     setActiveId(null);
     setTitle("Untitled Resume");
-    setTemplate("classic");
+    setTemplate("professional");
     setData(createEmptyData(user?.name || "", user?.email || ""));
     setLastSavedResume(null);
+    setImportNotice(false);
+    setJdResult(null);
+  };
+
+  const handleLoadSampleData = () => {
+    setTitle(SAMPLE_RESUME_DRAFT.title);
+    setTemplate(SAMPLE_RESUME_DRAFT.template);
+    setData(JSON.parse(JSON.stringify(SAMPLE_RESUME_DRAFT.data)));
+    setImportNotice(false);
+    toast.success("Loaded fictional sample resume data.");
   };
 
   const handleDeleteDocument = async (id) => {
@@ -237,6 +628,38 @@ export default function ResumeBuilder() {
       }
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to delete resume document."));
+    }
+  };
+
+  const handleOpenImportModal = async () => {
+    setShowImportModal(true);
+    try {
+      setLoadingUploaded(true);
+      const res = await getResumesRequest();
+      setUploadedResumes(res.data || []);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to load uploaded resumes."));
+    } finally {
+      setLoadingUploaded(false);
+    }
+  };
+
+  const handleImportResume = async (resumeId) => {
+    try {
+      setImportingId(resumeId);
+      const res = await importResumeFromUploadedRequest(resumeId);
+      const created = res.data;
+      if (created) {
+        setDocuments((prev) => [created, ...prev]);
+        loadDocumentIntoEditor(created);
+        setImportNotice(true);
+        setShowImportModal(false);
+        toast.success("Imported resume draft created. Please review every field.");
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to import uploaded resume."));
+    } finally {
+      setImportingId(null);
     }
   };
 
@@ -272,6 +695,30 @@ export default function ResumeBuilder() {
       toast.error(getApiErrorMessage(err, "Failed to improve text."));
     } finally {
       setImprovingKey(null);
+    }
+  };
+
+  const handleCheckJdKeywords = async () => {
+    if (!jdText.trim()) {
+      toast.error("Paste a job description first.");
+      return;
+    }
+    try {
+      setIsCheckingJd(true);
+      let docId = activeId;
+      if (!docId) {
+        const created = await persistCurrentDocument();
+        docId = created.id;
+      }
+      const res = await keywordCheckResumeRequest(docId, {
+        jobDescription: jdText.trim(),
+        data: preparePayloadData(data),
+      });
+      setJdResult(res.data || null);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to check job description keywords."));
+    } finally {
+      setIsCheckingJd(false);
     }
   };
 
@@ -321,24 +768,52 @@ export default function ResumeBuilder() {
     }));
   };
 
-  const addSkillsFromDraft = () => {
+  const addFlatSkillsFromDraft = () => {
     const items = skillDraft
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
     if (items.length === 0) return;
     setData((prev) => {
-      const existing = new Set(prev.skills.map((s) => s.toLowerCase()));
-      const merged = [...prev.skills];
+      const existing = new Set((prev.flatSkills || []).map((s) => s.toLowerCase()));
+      const merged = [...(prev.flatSkills || [])];
       items.forEach((s) => {
         if (!existing.has(s.toLowerCase())) {
           existing.add(s.toLowerCase());
           merged.push(s);
         }
       });
-      return { ...prev, skills: merged };
+      return { ...prev, flatSkills: merged };
     });
     setSkillDraft("");
+  };
+
+  const toggleSkillMode = (nextMode) => {
+    setData((prev) => {
+      if (prev.skillMode === nextMode) return prev;
+      if (nextMode === "grouped") {
+        const currentFlat = (prev.flatSkills || []).filter(Boolean);
+        return {
+          ...prev,
+          skillMode: "grouped",
+          groupedSkills:
+            currentFlat.length > 0
+              ? [{ category: "Core Skills", itemsText: currentFlat.join(", ") }]
+              : [{ category: "Programming Languages", itemsText: "" }],
+        };
+      }
+      const flattened = (prev.groupedSkills || []).flatMap((g) =>
+        String(g.itemsText || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+      return {
+        ...prev,
+        skillMode: "flat",
+        flatSkills: Array.from(new Set(flattened)),
+      };
+    });
   };
 
   const addCertification = () => {
@@ -348,13 +823,161 @@ export default function ResumeBuilder() {
     setCertDraft("");
   };
 
-  const previewData = preparePayloadData(data);
-  const contactItems = [
+  const previewData = useMemo(() => preparePayloadData(data), [data]);
+  const atsReport = useMemo(() => computeAtsEvaluation(previewData, data), [previewData, data]);
+
+  const plainContactItems = [
     previewData.personal.email,
     previewData.personal.phone,
     previewData.personal.location,
     ...previewData.personal.links,
   ].filter(Boolean);
+
+  const isProOrFresher = template === "professional" || template === "fresher";
+
+  const renderPreviewSection = (sectionKey) => {
+    if (sectionKey === "summary") {
+      if (!previewData.summary) return null;
+      return (
+        <section key="summary" className="resume-preview-sheet__section">
+          <h3 className="resume-preview-sheet__section-title">SUMMARY</h3>
+          <p className="resume-preview-sheet__text">{previewData.summary}</p>
+        </section>
+      );
+    }
+
+    if (sectionKey === "skills") {
+      if (previewData.skills.length === 0) return null;
+      const isFlat = typeof previewData.skills[0] === "string";
+      return (
+        <section key="skills" className="resume-preview-sheet__section">
+          <h3 className="resume-preview-sheet__section-title">SKILLS</h3>
+          {isFlat ? (
+            <p className="resume-preview-sheet__text">{previewData.skills.join(", ")}</p>
+          ) : (
+            <div>
+              {previewData.skills.map((group, idx) => (
+                <p key={idx} className="resume-preview-sheet__skill-line">
+                  {group.category && <strong>{group.category}: </strong>}
+                  <span>{group.items.join(", ")}</span>
+                </p>
+              ))}
+            </div>
+          )}
+        </section>
+      );
+    }
+
+    if (sectionKey === "experience") {
+      if (previewData.experience.length === 0) return null;
+      return (
+        <section key="experience" className="resume-preview-sheet__section">
+          <h3 className="resume-preview-sheet__section-title">EXPERIENCE</h3>
+          {previewData.experience.map((exp, idx) => {
+            const companyPlace = [exp.company, exp.location].filter(Boolean).join(", ");
+            const leftHeading = isProOrFresher
+              ? [exp.role, companyPlace].filter(Boolean).join("  ")
+              : [exp.role, companyPlace].filter(Boolean).join(" - ");
+            const dateRange = [exp.start, exp.end].filter(Boolean).join(" - ");
+            return (
+              <div key={idx} className="resume-preview-sheet__entry">
+                <div className="resume-preview-sheet__entry-head">
+                  <span className="resume-preview-sheet__entry-title">{leftHeading}</span>
+                  {dateRange && <span className="resume-preview-sheet__entry-meta">{dateRange}</span>}
+                </div>
+                {exp.bullets.length > 0 && (
+                  <ul className="resume-preview-sheet__bullets">
+                    {exp.bullets.map((b, bIdx) => (
+                      <li key={bIdx}>{b}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      );
+    }
+
+    if (sectionKey === "projects") {
+      if (previewData.projects.length === 0) return null;
+      return (
+        <section key="projects" className="resume-preview-sheet__section">
+          <h3 className="resume-preview-sheet__section-title">PROJECTS</h3>
+          {previewData.projects.map((proj, idx) => (
+            <div key={idx} className="resume-preview-sheet__entry">
+              <div className="resume-preview-sheet__entry-head">
+                <span className="resume-preview-sheet__entry-title">{proj.name}</span>
+                {!isProOrFresher && proj.tech && (
+                  <span className="resume-preview-sheet__entry-meta">{proj.tech}</span>
+                )}
+              </div>
+              {proj.bullets.length > 0 && (
+                <ul className="resume-preview-sheet__bullets">
+                  {proj.bullets.map((b, bIdx) => (
+                    <li key={bIdx}>{b}</li>
+                  ))}
+                </ul>
+              )}
+              {isProOrFresher && proj.tech && (
+                <p className="resume-preview-sheet__tech-line">Tech Stack: {proj.tech}</p>
+              )}
+            </div>
+          ))}
+        </section>
+      );
+    }
+
+    if (sectionKey === "education") {
+      if (previewData.education.length === 0) return null;
+      return (
+        <section key="education" className="resume-preview-sheet__section">
+          <h3 className="resume-preview-sheet__section-title">EDUCATION</h3>
+          {previewData.education.map((edu, idx) => {
+            const instPlace = [edu.institution || edu.school, edu.location].filter(Boolean).join(", ");
+            const degreePart = [edu.degree, edu.field].filter(Boolean).join(" - ");
+            const dates = [edu.start, edu.end].filter(Boolean).join(" - ");
+            const leftText = isProOrFresher
+              ? instPlace || degreePart
+              : [degreePart, instPlace].filter(Boolean).join(" - ");
+            const rightText = isProOrFresher
+              ? [degreePart, dates].filter(Boolean).join("  ")
+              : dates;
+            return (
+              <div key={idx} className="resume-preview-sheet__entry">
+                <div className="resume-preview-sheet__entry-head">
+                  <span className="resume-preview-sheet__entry-title">{leftText}</span>
+                  {rightText && <span className="resume-preview-sheet__entry-meta">{rightText}</span>}
+                </div>
+                {edu.details && <p className="resume-preview-sheet__text">{edu.details}</p>}
+              </div>
+            );
+          })}
+        </section>
+      );
+    }
+
+    if (sectionKey === "certifications") {
+      if (previewData.certifications.length === 0) return null;
+      return (
+        <section key="certifications" className="resume-preview-sheet__section">
+          <h3 className="resume-preview-sheet__section-title">CERTIFICATIONS</h3>
+          <ul className="resume-preview-sheet__bullets">
+            {previewData.certifications.map((cert, idx) => (
+              <li key={idx}>{cert}</li>
+            ))}
+          </ul>
+        </section>
+      );
+    }
+
+    return null;
+  };
+
+  const sectionOrder =
+    template === "fresher"
+      ? ["summary", "education", "projects", "skills", "experience", "certifications"]
+      : ["summary", "skills", "experience", "projects", "education", "certifications"];
 
   return (
     <div className="page page--dashboard" style={{ maxWidth: "1320px", margin: "0 auto", padding: "1.25rem 1rem 5rem" }}>
@@ -368,13 +991,16 @@ export default function ResumeBuilder() {
               <span className="eyebrow">ATS-Ready Document Studio</span>
               <h1>Resume Builder</h1>
               <p>
-                Build single-column, ATS-safe resumes with AI bullet phrasing, instant PDF print export, and one-click integration with Job Matching and Mock Interviews.
+                Build single-column, ATS-safe resumes with 5 templates, deterministic ATS readiness checks, uploaded resume import, and one-click PDF print export.
               </p>
             </div>
 
             <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
               <button type="button" className="btn btn--outline" onClick={handleNewDraft}>
                 + New Resume
+              </button>
+              <button type="button" className="btn btn--outline" onClick={handleLoadSampleData}>
+                Load sample data
               </button>
               <button type="button" className="btn btn--primary" onClick={handleSave} disabled={isSaving || isLoading}>
                 {isSaving ? "Saving..." : activeId ? "Save Changes" : "Save Resume"}
@@ -388,9 +1014,23 @@ export default function ResumeBuilder() {
             </div>
           </div>
 
+          {importNotice && (
+            <div className="resume-builder__import-banner" role="status">
+              <span>Please review everything, imported data may be incomplete.</span>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                style={{ padding: "0.3rem 0.7rem", fontSize: "0.78rem" }}
+                onClick={() => setImportNotice(false)}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {lastSavedResume && (
             <div
-              className="glass-card resume-builder__doc-bar"
+              className="glass-card glass-card--static resume-builder__doc-bar"
               style={{ borderColor: "var(--accent-mint)", padding: "0.95rem 1.35rem" }}
             >
               <span style={{ color: "var(--title)", fontSize: "0.92rem", fontWeight: 600 }}>
@@ -407,8 +1047,8 @@ export default function ResumeBuilder() {
             </div>
           )}
 
-          {/* Saved Resumes Bar */}
-          <div className="glass-card resume-builder__doc-bar">
+          {/* Saved Resumes & Template Switcher Bar */}
+          <div className="glass-card glass-card--static resume-builder__doc-bar">
             <div className="resume-builder__doc-list">
               <span style={{ fontSize: "0.85rem", color: "var(--text-muted)", fontWeight: 600 }}>
                 My Resumes ({documents.length}):
@@ -438,6 +1078,14 @@ export default function ResumeBuilder() {
                   {title || "Untitled Draft"} (Unsaved)
                 </span>
               )}
+              <button
+                type="button"
+                className="btn btn--outline"
+                style={{ padding: "0.42rem 0.85rem", fontSize: "0.8rem" }}
+                onClick={handleOpenImportModal}
+              >
+                Import from my uploaded resume
+              </button>
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -462,10 +1110,10 @@ export default function ResumeBuilder() {
             </div>
           ) : (
             <div className="resume-builder__grid">
-              {/* LEFT: Section Forms */}
+              {/* LEFT: Section Forms & ATS Check */}
               <div className="resume-builder__editor">
                 {/* Document Metadata */}
-                <div className="glass-card resume-builder__section">
+                <div className="glass-card glass-card--static resume-builder__section">
                   <div className="resume-builder__section-head">
                     <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Resume Settings</h2>
                   </div>
@@ -499,28 +1147,168 @@ export default function ResumeBuilder() {
                   </div>
                 </div>
 
+                {/* Collapsible Client-Side ATS Check + JD Keyword Matcher */}
+                <div className="glass-card glass-card--static resume-builder__section resume-builder__ats-panel">
+                  <div className="resume-builder__section-head">
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+                      <h2 style={{ margin: 0, fontSize: "1.08rem" }}>ATS Check</h2>
+                      <span
+                        className="status-pill"
+                        style={{
+                          color:
+                            atsReport.score >= 80
+                              ? "var(--accent-mint)"
+                              : atsReport.score >= 55
+                              ? "var(--accent-amber)"
+                              : "var(--accent-coral)",
+                        }}
+                      >
+                        Score: {atsReport.score} / 100
+                      </span>
+                      <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                        {atsReport.passedCount}/{atsReport.totalCount} checks passed
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      style={{ padding: "0.35rem 0.75rem", fontSize: "0.8rem" }}
+                      onClick={() => setIsAtsOpen((prev) => !prev)}
+                    >
+                      {isAtsOpen ? "Hide Checklist ▲" : "Show Checklist ▼"}
+                    </button>
+                  </div>
+
+                  {isAtsOpen && (
+                    <div style={{ display: "grid", gap: "0.85rem" }}>
+                      <div className="resume-builder__ats-list">
+                        {atsReport.checks.map((item) => (
+                          <div key={item.id} className="resume-builder__ats-item">
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 600, color: "var(--title)" }}>{item.label}</div>
+                              {!item.passed && (
+                                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
+                                  Tip: {item.tip}
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              style={{
+                                fontWeight: 700,
+                                fontSize: "0.75rem",
+                                whiteSpace: "nowrap",
+                                color: item.passed ? "var(--accent-mint)" : "var(--accent-coral)",
+                              }}
+                            >
+                              {item.passed ? "PASS" : "FIX"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Optional Job Description Keyword Check */}
+                      <div
+                        style={{
+                          borderTop: "1px solid var(--border-subtle, rgba(255,255,255,0.1))",
+                          paddingTop: "0.85rem",
+                          display: "grid",
+                          gap: "0.55rem",
+                        }}
+                      >
+                        <div className="resume-builder__section-head">
+                          <label htmlFor="rb-jd-check" style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--title)" }}>
+                            Job Description Keyword Check (Optional)
+                          </label>
+                          <button
+                            type="button"
+                            className="btn btn--outline"
+                            style={{ padding: "0.38rem 0.85rem", fontSize: "0.78rem" }}
+                            disabled={isCheckingJd}
+                            onClick={handleCheckJdKeywords}
+                          >
+                            {isCheckingJd ? "Checking..." : "Check JD Keywords"}
+                          </button>
+                        </div>
+                        <textarea
+                          id="rb-jd-check"
+                          rows={3}
+                          className="form-input"
+                          value={jdText}
+                          onChange={(e) => setJdText(e.target.value)}
+                          placeholder="Paste a target job description to check missing keywords..."
+                        />
+                        {jdResult && (
+                          <div
+                            className="resume-builder__subcard"
+                            style={{ gap: "0.5rem" }}
+                          >
+                            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                              <strong style={{ color: "var(--title)", fontSize: "0.86rem" }}>
+                                JD Skill Match: {jdResult.score}%
+                              </strong>
+                              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                                Matched {jdResult.summary?.matchedCount || 0} of {jdResult.summary?.totalJobSkillsRequired || 0}
+                              </span>
+                            </div>
+                            {jdResult.missingKeywords?.length > 0 ? (
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", alignItems: "center" }}>
+                                <span style={{ fontSize: "0.78rem", color: "var(--accent-coral)", fontWeight: 700 }}>
+                                  Missing:
+                                </span>
+                                {jdResult.missingKeywords.map((kw) => (
+                                  <span
+                                    key={kw}
+                                    style={{
+                                      fontSize: "0.76rem",
+                                      padding: "0.18rem 0.55rem",
+                                      borderRadius: "999px",
+                                      background: isLight ? "rgba(225, 29, 72, 0.08)" : "rgba(255, 77, 109, 0.14)",
+                                      color: "var(--accent-coral)",
+                                      border: "1px solid rgba(255, 77, 109, 0.25)",
+                                    }}
+                                  >
+                                    {kw}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: "0.8rem", color: "var(--accent-mint)", fontWeight: 600 }}>
+                                All detected JD keywords are present in this resume.
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {/* Personal Information */}
-                <div className="glass-card resume-builder__section">
+                <div className="glass-card glass-card--static resume-builder__section">
                   <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Personal Information</h2>
                   <div className="resume-builder__row-2">
                     <div>
                       <label htmlFor="rb-name" style={{ display: "block", fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>Full Name</label>
-                      <input id="rb-name" type="text" className="form-input" value={data.personal.name} onChange={(e) => updatePersonalField("name", e.target.value)} placeholder="Alex Johnson" />
+                      <input id="rb-name" type="text" className="form-input" value={data.personal.name} onChange={(e) => updatePersonalField("name", e.target.value)} placeholder="Jordan Patel" />
                     </div>
                     <div>
-                      <label htmlFor="rb-email" style={{ display: "block", fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>Email</label>
-                      <input id="rb-email" type="email" className="form-input" value={data.personal.email} onChange={(e) => updatePersonalField("email", e.target.value)} placeholder="alex@example.com" />
+                      <label htmlFor="rb-headline" style={{ display: "block", fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>Headline</label>
+                      <input id="rb-headline" type="text" className="form-input" value={data.personal.headline} onChange={(e) => updatePersonalField("headline", e.target.value)} placeholder="e.g. Software Engineer @ CloudScale" />
                     </div>
                   </div>
                   <div className="resume-builder__row-2">
                     <div>
-                      <label htmlFor="rb-phone" style={{ display: "block", fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>Phone</label>
-                      <input id="rb-phone" type="text" className="form-input" value={data.personal.phone} onChange={(e) => updatePersonalField("phone", e.target.value)} placeholder="+1 555-012-3456" />
+                      <label htmlFor="rb-email" style={{ display: "block", fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>Email</label>
+                      <input id="rb-email" type="email" className="form-input" value={data.personal.email} onChange={(e) => updatePersonalField("email", e.target.value)} placeholder="jordan@example.com" />
                     </div>
                     <div>
-                      <label htmlFor="rb-location" style={{ display: "block", fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>Location</label>
-                      <input id="rb-location" type="text" className="form-input" value={data.personal.location} onChange={(e) => updatePersonalField("location", e.target.value)} placeholder="San Francisco, CA" />
+                      <label htmlFor="rb-phone" style={{ display: "block", fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>Phone</label>
+                      <input id="rb-phone" type="text" className="form-input" value={data.personal.phone} onChange={(e) => updatePersonalField("phone", e.target.value)} placeholder="+1 555-019-4820" />
                     </div>
+                  </div>
+                  <div>
+                    <label htmlFor="rb-location" style={{ display: "block", fontSize: "0.82rem", color: "var(--text-muted)", marginBottom: "0.3rem" }}>Location</label>
+                    <input id="rb-location" type="text" className="form-input" value={data.personal.location} onChange={(e) => updatePersonalField("location", e.target.value)} placeholder="Austin, TX" />
                   </div>
                   <div style={{ display: "grid", gap: "0.5rem" }}>
                     <div className="resume-builder__section-head">
@@ -569,7 +1357,7 @@ export default function ResumeBuilder() {
                 </div>
 
                 {/* Summary */}
-                <div className="glass-card resume-builder__section">
+                <div className="glass-card glass-card--static resume-builder__section">
                   <div className="resume-builder__section-head">
                     <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Professional Summary</h2>
                     <button
@@ -598,8 +1386,198 @@ export default function ResumeBuilder() {
                   />
                 </div>
 
+                {/* Skills (Grouped Categories or Legacy Flat List) */}
+                <div className="glass-card glass-card--static resume-builder__section">
+                  <div className="resume-builder__section-head">
+                    <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Skills &amp; Certifications</h2>
+                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className={`btn ${data.skillMode === "grouped" ? "btn--primary" : "btn--ghost"}`}
+                        style={{ padding: "0.35rem 0.75rem", fontSize: "0.78rem" }}
+                        onClick={() => toggleSkillMode("grouped")}
+                      >
+                        Grouped Categories
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ${data.skillMode === "flat" ? "btn--primary" : "btn--ghost"}`}
+                        style={{ padding: "0.35rem 0.75rem", fontSize: "0.78rem" }}
+                        onClick={() => toggleSkillMode("flat")}
+                      >
+                        Flat List
+                      </button>
+                    </div>
+                  </div>
+
+                  {data.skillMode === "grouped" ? (
+                    <div style={{ display: "grid", gap: "0.65rem" }}>
+                      <div className="resume-builder__section-head">
+                        <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                          Add categories with comma-separated skills
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn--outline"
+                          style={{ padding: "0.35rem 0.75rem", fontSize: "0.78rem" }}
+                          onClick={() =>
+                            setData((prev) => ({
+                              ...prev,
+                              groupedSkills: [...(prev.groupedSkills || []), { category: "", itemsText: "" }],
+                            }))
+                          }
+                        >
+                          + Add Category
+                        </button>
+                      </div>
+                      {(data.groupedSkills || []).map((group, gIdx) => (
+                        <div key={gIdx} className="resume-builder__subcard">
+                          <div className="resume-builder__bullet-row">
+                            <input
+                              type="text"
+                              className="form-input"
+                              value={group.category}
+                              onChange={(e) =>
+                                setData((prev) => ({
+                                  ...prev,
+                                  groupedSkills: prev.groupedSkills.map((item, i) =>
+                                    i === gIdx ? { ...item, category: e.target.value } : item
+                                  ),
+                                }))
+                              }
+                              placeholder="Category (e.g. Programming Languages)"
+                            />
+                            <button
+                              type="button"
+                              className="btn btn--danger"
+                              style={{ padding: "0.45rem 0.75rem", fontSize: "0.78rem" }}
+                              onClick={() =>
+                                setData((prev) => ({
+                                  ...prev,
+                                  groupedSkills: prev.groupedSkills.filter((_, i) => i !== gIdx),
+                                }))
+                              }
+                            >
+                              Remove
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={group.itemsText}
+                            onChange={(e) =>
+                              setData((prev) => ({
+                                ...prev,
+                                groupedSkills: prev.groupedSkills.map((item, i) =>
+                                  i === gIdx ? { ...item, itemsText: e.target.value } : item
+                                ),
+                              }))
+                            }
+                            placeholder="Comma-separated items (e.g. JavaScript, Python, SQL)"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="resume-builder__bullet-row">
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={skillDraft}
+                          onChange={(e) => setSkillDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addFlatSkillsFromDraft();
+                            }
+                          }}
+                          placeholder="Add skills comma-separated (e.g. React, Node.js, PostgreSQL)"
+                        />
+                        <button type="button" className="btn btn--outline" onClick={addFlatSkillsFromDraft}>
+                          + Add Skills
+                        </button>
+                      </div>
+                      {(data.flatSkills || []).length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                          {data.flatSkills.map((skill, sIdx) => (
+                            <button
+                              key={`${skill}-${sIdx}`}
+                              type="button"
+                              className="status-pill"
+                              style={{ cursor: "pointer" }}
+                              title="Click to remove skill"
+                              onClick={() =>
+                                setData((prev) => ({
+                                  ...prev,
+                                  flatSkills: prev.flatSkills.filter((_, i) => i !== sIdx),
+                                }))
+                              }
+                            >
+                              <span>{skill}</span>
+                              <span>×</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* Certifications */}
+                  <div className="resume-builder__bullet-row" style={{ marginTop: "0.35rem" }}>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={certDraft}
+                      onChange={(e) => setCertDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addCertification();
+                        }
+                      }}
+                      placeholder="Add certification (e.g. AWS Certified Developer - May 2024)"
+                    />
+                    <button type="button" className="btn btn--outline" onClick={addCertification}>
+                      + Add Cert
+                    </button>
+                  </div>
+                  {data.certifications.length > 0 && (
+                    <div style={{ display: "grid", gap: "0.4rem" }}>
+                      {data.certifications.map((cert, cIdx) => (
+                        <div key={cIdx} className="resume-builder__bullet-row">
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={cert}
+                            onChange={(e) =>
+                              setData((prev) => ({
+                                ...prev,
+                                certifications: prev.certifications.map((item, i) => (i === cIdx ? e.target.value : item)),
+                              }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="btn btn--ghost"
+                            style={{ padding: "0.5rem 0.7rem", fontSize: "0.78rem" }}
+                            onClick={() =>
+                              setData((prev) => ({
+                                ...prev,
+                                certifications: prev.certifications.filter((_, i) => i !== cIdx),
+                              }))
+                            }
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {/* Experience */}
-                <div className="glass-card resume-builder__section">
+                <div className="glass-card glass-card--static resume-builder__section">
                   <div className="resume-builder__section-head">
                     <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Experience</h2>
                     <button
@@ -609,7 +1587,10 @@ export default function ResumeBuilder() {
                       onClick={() =>
                         setData((prev) => ({
                           ...prev,
-                          experience: [...prev.experience, { company: "", role: "", start: "", end: "", bullets: [""] }],
+                          experience: [
+                            ...prev.experience,
+                            { company: "", role: "", location: "", start: "", end: "", bullets: [""] },
+                          ],
                         }))
                       }
                     >
@@ -640,8 +1621,11 @@ export default function ResumeBuilder() {
                         <input type="text" className="form-input" value={exp.company} onChange={(e) => updateExperience(expIdx, { company: e.target.value })} placeholder="Company" />
                       </div>
                       <div className="resume-builder__row-2">
-                        <input type="text" className="form-input" value={exp.start} onChange={(e) => updateExperience(expIdx, { start: e.target.value })} placeholder="Start (e.g. Jan 2023)" />
-                        <input type="text" className="form-input" value={exp.end} onChange={(e) => updateExperience(expIdx, { end: e.target.value })} placeholder="End (e.g. Present)" />
+                        <input type="text" className="form-input" value={exp.location} onChange={(e) => updateExperience(expIdx, { location: e.target.value })} placeholder="Location (e.g. Austin, TX)" />
+                        <div className="resume-builder__row-2">
+                          <input type="text" className="form-input" value={exp.start} onChange={(e) => updateExperience(expIdx, { start: e.target.value })} placeholder="Start (e.g. Jan 2024)" />
+                          <input type="text" className="form-input" value={exp.end} onChange={(e) => updateExperience(expIdx, { end: e.target.value })} placeholder="End (e.g. Present)" />
+                        </div>
                       </div>
 
                       <div style={{ display: "grid", gap: "0.5rem" }}>
@@ -712,7 +1696,7 @@ export default function ResumeBuilder() {
                 </div>
 
                 {/* Projects */}
-                <div className="glass-card resume-builder__section">
+                <div className="glass-card glass-card--static resume-builder__section">
                   <div className="resume-builder__section-head">
                     <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Projects</h2>
                     <button
@@ -750,7 +1734,7 @@ export default function ResumeBuilder() {
                       </div>
                       <div className="resume-builder__row-2">
                         <input type="text" className="form-input" value={proj.name} onChange={(e) => updateProject(pIdx, { name: e.target.value })} placeholder="Project Name" />
-                        <input type="text" className="form-input" value={proj.tech} onChange={(e) => updateProject(pIdx, { tech: e.target.value })} placeholder="Tech Stack (e.g. React, Express, Redis)" />
+                        <input type="text" className="form-input" value={proj.tech} onChange={(e) => updateProject(pIdx, { tech: e.target.value })} placeholder="Tech Stack (e.g. React.js, Node.js, Redis)" />
                       </div>
                       <div style={{ display: "grid", gap: "0.5rem" }}>
                         <div className="resume-builder__section-head">
@@ -820,7 +1804,7 @@ export default function ResumeBuilder() {
                 </div>
 
                 {/* Education */}
-                <div className="glass-card resume-builder__section">
+                <div className="glass-card glass-card--static resume-builder__section">
                   <div className="resume-builder__section-head">
                     <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Education</h2>
                     <button
@@ -830,7 +1814,10 @@ export default function ResumeBuilder() {
                       onClick={() =>
                         setData((prev) => ({
                           ...prev,
-                          education: [...prev.education, { school: "", degree: "", field: "", start: "", end: "", details: "" }],
+                          education: [
+                            ...prev.education,
+                            { institution: "", school: "", degree: "", field: "", location: "", start: "", end: "", details: "" },
+                          ],
                         }))
                       }
                     >
@@ -856,111 +1843,50 @@ export default function ResumeBuilder() {
                         </button>
                       </div>
                       <div className="resume-builder__row-2">
-                        <input type="text" className="form-input" value={edu.school} onChange={(e) => updateEducation(edIdx, { school: e.target.value })} placeholder="University / Institution" />
-                        <input type="text" className="form-input" value={edu.degree} onChange={(e) => updateEducation(edIdx, { degree: e.target.value })} placeholder="Degree (e.g. B.S.)" />
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={edu.institution || edu.school}
+                          onChange={(e) =>
+                            updateEducation(edIdx, { institution: e.target.value, school: e.target.value })
+                          }
+                          placeholder="University / Institution"
+                        />
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={edu.location}
+                          onChange={(e) => updateEducation(edIdx, { location: e.target.value })}
+                          placeholder="City (e.g. Austin, TX)"
+                        />
                       </div>
                       <div className="resume-builder__row-2">
-                        <input type="text" className="form-input" value={edu.field} onChange={(e) => updateEducation(edIdx, { field: e.target.value })} placeholder="Field (e.g. Computer Science)" />
-                        <input type="text" className="form-input" value={edu.end} onChange={(e) => updateEducation(edIdx, { end: e.target.value })} placeholder="Graduation Year (e.g. 2024)" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Skills & Certifications */}
-                <div className="glass-card resume-builder__section">
-                  <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Skills &amp; Certifications</h2>
-                  <div className="resume-builder__bullet-row">
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={skillDraft}
-                      onChange={(e) => setSkillDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addSkillsFromDraft();
-                        }
-                      }}
-                      placeholder="Add skills comma-separated (e.g. React, Node.js, PostgreSQL)"
-                    />
-                    <button type="button" className="btn btn--outline" onClick={addSkillsFromDraft}>
-                      + Add Skills
-                    </button>
-                  </div>
-                  {data.skills.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-                      {data.skills.map((skill, sIdx) => (
-                        <button
-                          key={`${skill}-${sIdx}`}
-                          type="button"
-                          className="status-pill"
-                          style={{ cursor: "pointer" }}
-                          title="Click to remove skill"
-                          onClick={() =>
-                            setData((prev) => ({
-                              ...prev,
-                              skills: prev.skills.filter((_, i) => i !== sIdx),
-                            }))
-                          }
-                        >
-                          <span>{skill}</span>
-                          <span>×</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="resume-builder__bullet-row" style={{ marginTop: "0.35rem" }}>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={certDraft}
-                      onChange={(e) => setCertDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addCertification();
-                        }
-                      }}
-                      placeholder="Add certification (e.g. AWS Certified Developer - Associate)"
-                    />
-                    <button type="button" className="btn btn--outline" onClick={addCertification}>
-                      + Add Cert
-                    </button>
-                  </div>
-                  {data.certifications.length > 0 && (
-                    <div style={{ display: "grid", gap: "0.4rem" }}>
-                      {data.certifications.map((cert, cIdx) => (
-                        <div key={cIdx} className="resume-builder__bullet-row">
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={edu.degree}
+                          onChange={(e) => updateEducation(edIdx, { degree: e.target.value })}
+                          placeholder="Degree (e.g. B.S. in Computer Science)"
+                        />
+                        <div className="resume-builder__row-2">
                           <input
                             type="text"
                             className="form-input"
-                            value={cert}
-                            onChange={(e) =>
-                              setData((prev) => ({
-                                ...prev,
-                                certifications: prev.certifications.map((item, i) => (i === cIdx ? e.target.value : item)),
-                              }))
-                            }
+                            value={edu.start}
+                            onChange={(e) => updateEducation(edIdx, { start: e.target.value })}
+                            placeholder="Start (e.g. 2020)"
                           />
-                          <button
-                            type="button"
-                            className="btn btn--ghost"
-                            style={{ padding: "0.5rem 0.7rem", fontSize: "0.78rem" }}
-                            onClick={() =>
-                              setData((prev) => ({
-                                ...prev,
-                                certifications: prev.certifications.filter((_, i) => i !== cIdx),
-                              }))
-                            }
-                          >
-                            ✕
-                          </button>
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={edu.end}
+                            onChange={(e) => updateEducation(edIdx, { end: e.target.value })}
+                            placeholder="End (e.g. 2024)"
+                          />
                         </div>
-                      ))}
+                      </div>
                     </div>
-                  )}
+                  ))}
                 </div>
               </div>
 
@@ -971,7 +1897,7 @@ export default function ResumeBuilder() {
                     Live ATS Preview ({template})
                   </span>
                   <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    Single-column • No tables • No icons
+                    Single-column • A4 White Paper • Print-safe
                   </span>
                 </div>
 
@@ -985,110 +1911,49 @@ export default function ResumeBuilder() {
                       <h2 className="resume-preview-sheet__name">
                         {previewData.personal.name || title || "Your Name"}
                       </h2>
-                      {contactItems.length > 0 && (
+                      {previewData.personal.headline && (
+                        <div className="resume-preview-sheet__headline">
+                          {previewData.personal.headline}
+                        </div>
+                      )}
+                      {plainContactItems.length > 0 && (
                         <div className="resume-preview-sheet__contact">
-                          {contactItems.join(" | ")}
+                          {isProOrFresher ? (
+                            [
+                              previewData.personal.email && { text: previewData.personal.email },
+                              previewData.personal.phone && { text: previewData.personal.phone },
+                              previewData.personal.location && { text: previewData.personal.location },
+                              ...previewData.personal.links.map((raw) => ({
+                                text: formatLinkLabel(raw),
+                                href: /^https?:\/\//i.test(raw) ? raw : `https://${raw}`,
+                              })),
+                            ]
+                              .filter(Boolean)
+                              .map((part, idx) => (
+                                <span key={idx}>
+                                  {idx > 0 ? " | " : ""}
+                                  {part.href ? (
+                                    <a
+                                      href={part.href}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      style={{ color: "inherit", textDecoration: "none" }}
+                                    >
+                                      {part.text}
+                                    </a>
+                                  ) : (
+                                    part.text
+                                  )}
+                                </span>
+                              ))
+                          ) : (
+                            plainContactItems.join(" | ")
+                          )}
                         </div>
                       )}
                     </header>
 
-                    {previewData.summary && (
-                      <section className="resume-preview-sheet__section">
-                        <h3 className="resume-preview-sheet__section-title">Summary</h3>
-                        <p className="resume-preview-sheet__text">{previewData.summary}</p>
-                      </section>
-                    )}
-
-                    {previewData.skills.length > 0 && (
-                      <section className="resume-preview-sheet__section">
-                        <h3 className="resume-preview-sheet__section-title">Skills</h3>
-                        <p className="resume-preview-sheet__text">{previewData.skills.join(", ")}</p>
-                      </section>
-                    )}
-
-                    {previewData.experience.length > 0 && (
-                      <section className="resume-preview-sheet__section">
-                        <h3 className="resume-preview-sheet__section-title">Experience</h3>
-                        {previewData.experience.map((exp, idx) => (
-                          <div key={idx} className="resume-preview-sheet__entry">
-                            <div className="resume-preview-sheet__entry-head">
-                              <span className="resume-preview-sheet__entry-title">
-                                {[exp.role, exp.company].filter(Boolean).join(" - ")}
-                              </span>
-                              {(exp.start || exp.end) && (
-                                <span className="resume-preview-sheet__entry-meta">
-                                  {[exp.start, exp.end].filter(Boolean).join(" - ")}
-                                </span>
-                              )}
-                            </div>
-                            {exp.bullets.length > 0 && (
-                              <ul className="resume-preview-sheet__bullets">
-                                {exp.bullets.map((b, bIdx) => (
-                                  <li key={bIdx}>{b}</li>
-                                ))}
-                              </ul>
-                            )}
-                          </div>
-                        ))}
-                      </section>
-                    )}
-
-                    {previewData.projects.length > 0 && (
-                      <section className="resume-preview-sheet__section">
-                        <h3 className="resume-preview-sheet__section-title">Projects</h3>
-                        {previewData.projects.map((proj, idx) => (
-                          <div key={idx} className="resume-preview-sheet__entry">
-                            <div className="resume-preview-sheet__entry-head">
-                              <span className="resume-preview-sheet__entry-title">{proj.name}</span>
-                              {proj.tech && (
-                                <span className="resume-preview-sheet__entry-meta">{proj.tech}</span>
-                              )}
-                            </div>
-                            {proj.bullets.length > 0 && (
-                              <ul className="resume-preview-sheet__bullets">
-                                {proj.bullets.map((b, bIdx) => (
-                                  <li key={bIdx}>{b}</li>
-                                ))}
-                              </ul>
-                            )}
-                          </div>
-                        ))}
-                      </section>
-                    )}
-
-                    {previewData.education.length > 0 && (
-                      <section className="resume-preview-sheet__section">
-                        <h3 className="resume-preview-sheet__section-title">Education</h3>
-                        {previewData.education.map((edu, idx) => (
-                          <div key={idx} className="resume-preview-sheet__entry">
-                            <div className="resume-preview-sheet__entry-head">
-                              <span className="resume-preview-sheet__entry-title">
-                                {[edu.degree, edu.field, edu.school].filter(Boolean).join(" - ")}
-                              </span>
-                              {(edu.start || edu.end) && (
-                                <span className="resume-preview-sheet__entry-meta">
-                                  {[edu.start, edu.end].filter(Boolean).join(" - ")}
-                                </span>
-                              )}
-                            </div>
-                            {edu.details && (
-                              <p className="resume-preview-sheet__text">{edu.details}</p>
-                            )}
-                          </div>
-                        ))}
-                      </section>
-                    )}
-
-                    {previewData.certifications.length > 0 && (
-                      <section className="resume-preview-sheet__section">
-                        <h3 className="resume-preview-sheet__section-title">Certifications</h3>
-                        <ul className="resume-preview-sheet__bullets">
-                          {previewData.certifications.map((cert, idx) => (
-                            <li key={idx}>{cert}</li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
+                    {sectionOrder.map((key) => renderPreviewSection(key))}
                   </article>
                 </div>
               </div>
@@ -1096,6 +1961,95 @@ export default function ResumeBuilder() {
           )}
         </section>
       </div>
+
+      {/* Import from Uploaded Resume Modal */}
+      {showImportModal && (
+        <div
+          className="nexa-modal-backdrop"
+          role="presentation"
+          onClick={() => !importingId && setShowImportModal(false)}
+        >
+          <div
+            className="nexa-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="import-resume-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="nexa-modal__header">
+              <div>
+                <h2 id="import-resume-modal-title" style={{ margin: 0, fontSize: "1.2rem" }}>
+                  Import from my uploaded resume
+                </h2>
+                <p style={{ margin: "0.25rem 0 0", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                  Select an uploaded PDF or DOCX resume to preload into a new Resume Builder draft.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="nexa-modal__close"
+                aria-label="Close modal"
+                onClick={() => !importingId && setShowImportModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {loadingUploaded ? (
+              <div style={{ padding: "2rem", textAlign: "center" }}>
+                <Loader />
+              </div>
+            ) : uploadedResumes.length === 0 ? (
+              <div style={{ padding: "1.5rem 0", textAlign: "center" }}>
+                <p style={{ color: "var(--text-muted)", marginBottom: "1rem" }}>
+                  You have not uploaded any resumes yet. Upload a PDF or DOCX in your Resume Library first.
+                </p>
+                <Link to="/resumes" className="btn btn--primary" onClick={() => setShowImportModal(false)}>
+                  Go to Resume Library →
+                </Link>
+              </div>
+            ) : (
+              <div style={{ display: "grid", gap: "0.75rem", maxHeight: "55vh", overflowY: "auto" }}>
+                {uploadedResumes.map((r) => (
+                  <div
+                    key={r.id}
+                    className="resume-builder__subcard"
+                    style={{
+                      display: "flex",
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "0.75rem",
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ color: "var(--title)", display: "block", fontSize: "0.95rem" }}>
+                        {r.file_name}
+                      </strong>
+                      <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                        Uploaded {r.created_at ? new Date(r.created_at).toLocaleDateString() : ""}
+                        {Array.isArray(r.extracted_data?.skills) && r.extracted_data.skills.length > 0
+                          ? ` · ${r.extracted_data.skills.length} detected skills`
+                          : ""}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      style={{ padding: "0.45rem 1rem", fontSize: "0.84rem" }}
+                      disabled={Boolean(importingId)}
+                      onClick={() => handleImportResume(r.id)}
+                    >
+                      {importingId === r.id ? "Importing..." : "Import →"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
