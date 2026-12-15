@@ -7,6 +7,7 @@ const {
   EXISTING_SLUGS,
   loadProblemBatches,
 } = require("../scripts/verify-problems");
+const { seedProblems } = require("../scripts/seed-problems");
 
 const EXPECTED_NEW_SLUGS = [
   // Batch 1: Arrays / Hashing (excluding existing two-sum, maximum-subarray)
@@ -98,19 +99,132 @@ test("Seeder omits reference_solution and uses ON CONFLICT (slug) DO NOTHING", (
   assert.equal(seederSrc.includes("problem.reference_solution"), false);
 });
 
-const run = () => {
+test("Seeder refuses production without ALLOW_PRODUCTION_SEED=true", async () => {
+  let txCalled = false;
+  await assert.rejects(
+    () =>
+      seedProblems({
+        nodeEnv: "production",
+        databaseUrl: "postgresql://user:SecretPw@prod.db.example.com:5432/nexa_prod?sslmode=require",
+        withTransactionFn: async () => {
+          txCalled = true;
+        },
+      }),
+    /Refusing to run seed-problems against production database/
+  );
+  assert.equal(txCalled, false);
+});
+
+test("Seeder requires TLS on DATABASE_URL when ALLOW_PRODUCTION_SEED=true", async () => {
+  let txCalled = false;
+  const insecureUrls = [
+    "postgresql://user:SecretPw@prod.db.example.com:5432/nexa_prod",
+    "postgresql://user:SecretPw@prod.db.example.com:5432/nexa_prod?sslmode=disable",
+    "postgresql://user:SecretPw@prod.db.example.com:5432/nexa_prod?sslmode=prefer",
+    "postgresql://user:SecretPw@prod.db.example.com:5432/nexa_prod?ssl=false",
+  ];
+
+  for (const url of insecureUrls) {
+    await assert.rejects(
+      () =>
+        seedProblems({
+          nodeEnv: "production",
+          allowProductionSeed: "true",
+          databaseUrl: url,
+          withTransactionFn: async () => {
+            txCalled = true;
+          },
+        }),
+      /requires a TLS database URL/
+    );
+  }
+
+  await assert.rejects(
+    () =>
+      seedProblems({
+        nodeEnv: "production",
+        allowProductionSeed: "true",
+        databaseUrl: "postgresql://user:SecretPw@prod.db.example.com:5432/nexa_prod?sslmode=require",
+        pgSslMode: "disable",
+        withTransactionFn: async () => {
+          txCalled = true;
+        },
+      }),
+    /PGSSLMODE=disable/
+  );
+
+  assert.equal(txCalled, false);
+});
+
+test("Seeder allows production with ALLOW_PRODUCTION_SEED=true and TLS, printing only host and DB name", async () => {
+  const logs = [];
+  const logger = { log: (msg) => logs.push(String(msg)) };
+  let queryCount = 0;
+
+  const sampleBatch = [
+    {
+      problems: [
+        {
+          slug: "sample-problem",
+          title: "Sample Problem",
+          statement: "Sample",
+          difficulty: "Easy",
+          topics: ["Arrays"],
+          constraints: [],
+          examples: [],
+          starter_code: { javascript: "console.log(1);", python: "print(1)" },
+          test_cases: [{ input: "1\n", expected_output: "1\n" }],
+          time_limit_ms: 2000,
+          memory_limit_kb: 131072,
+          is_active: true,
+        },
+      ],
+    },
+  ];
+
+  for (const tlsQuery of ["sslmode=require", "sslmode=verify-full", "ssl=true"]) {
+    const res = await seedProblems({
+      nodeEnv: "production",
+      allowProductionSeed: "true",
+      databaseUrl: `postgresql://admin:TopSecretPass99!@prod.db.example.com:5432/nexa_prod?${tlsQuery}`,
+      loadBatchesFn: () => sampleBatch,
+      withTransactionFn: async (cb) => {
+        await cb({
+          query: async () => {
+            queryCount += 1;
+            return { rowCount: 1 };
+          },
+        });
+      },
+      logger,
+    });
+
+    assert.equal(res.inserted, 1);
+    assert.deepEqual({ host: res.target.host, database: res.target.database }, {
+      host: "prod.db.example.com:5432",
+      database: "nexa_prod",
+    });
+  }
+
+  assert.equal(queryCount, 3);
+  const combinedLogs = logs.join("\n");
+  assert.ok(combinedLogs.includes("prod.db.example.com:5432"));
+  assert.ok(combinedLogs.includes("nexa_prod"));
+  assert.equal(combinedLogs.includes("TopSecretPass99!"), false, "Password must never be logged");
+  assert.equal(combinedLogs.includes("admin"), false, "Username must never be logged");
+});
+
+const run = async () => {
   let passed = 0;
   for (const { name, fn } of tests) {
-    fn();
+    await fn();
     passed += 1;
     console.log(`[PASS] ${name}`);
   }
   console.log(`\nproblems-seed.test.js: ${passed}/${tests.length} passed.`);
 };
 
-try {
-  run();
-} catch (error) {
+run().catch((error) => {
   console.error("Test failed:", error);
   process.exit(1);
-}
+});

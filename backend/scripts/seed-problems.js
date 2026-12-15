@@ -1,21 +1,85 @@
-const { pool, withTransaction } = require("../config/db");
-const { env, validateEnv } = require("../config/env");
+const { pool, withTransaction, normalizeDatabaseUrl } = require("../config/db");
+const { env } = require("../config/env");
 const { loadProblemBatches } = require("./verify-problems");
 
-const seedProblems = async () => {
-  validateEnv();
+const ALLOWED_TLS_SSLMODES = new Set(["require", "verify-ca", "verify-full"]);
+const ALLOWED_TLS_SSL_FLAGS = new Set(["true", "1", "require"]);
 
-  if (env.NODE_ENV === "production") {
-    throw new Error("Refusing to run seed-problems against production database.");
+const formatSeedTarget = (databaseUrl) => {
+  if (!databaseUrl || !String(databaseUrl).trim()) {
+    throw new Error("DATABASE_URL is required to seed DSA problems.");
   }
 
-  const batches = loadProblemBatches(null, { requireReferenceSolution: false });
+  let parsed;
+  try {
+    parsed = new URL(normalizeDatabaseUrl(String(databaseUrl).trim()));
+  } catch {
+    throw new Error("DATABASE_URL is not a valid PostgreSQL connection URL.");
+  }
+
+  return {
+    host: parsed.host || parsed.hostname || "unknown",
+    database: parsed.pathname.replace(/^\/+/, "") || "(default)",
+    parsedUrl: parsed,
+  };
+};
+
+const assertProductionTls = (databaseUrl, pgSslMode = "") => {
+  if (String(pgSslMode || "").trim().toLowerCase() === "disable") {
+    throw new Error("Refusing production seed with PGSSLMODE=disable; TLS is required.");
+  }
+
+  const { host, database, parsedUrl } = formatSeedTarget(databaseUrl);
+  const sslmode = (parsedUrl.searchParams.get("sslmode") || "").trim().toLowerCase();
+  const sslParam = (parsedUrl.searchParams.get("ssl") || "").trim().toLowerCase();
+
+  if (
+    sslmode === "disable" ||
+    sslmode === "allow" ||
+    sslmode === "prefer" ||
+    sslParam === "false" ||
+    sslParam === "0" ||
+    (!ALLOWED_TLS_SSLMODES.has(sslmode) && !ALLOWED_TLS_SSL_FLAGS.has(sslParam))
+  ) {
+    throw new Error(
+      "Production seeding requires a TLS database URL (e.g. sslmode=require, verify-ca, verify-full, or ssl=true)."
+    );
+  }
+
+  return { host, database };
+};
+
+const seedProblems = async ({
+  nodeEnv = process.env.NODE_ENV ?? env.NODE_ENV ?? "development",
+  allowProductionSeed = process.env.ALLOW_PRODUCTION_SEED,
+  databaseUrl = process.env.DATABASE_URL ?? env.DATABASE_URL ?? "",
+  pgSslMode = process.env.PGSSLMODE ?? "",
+  withTransactionFn = withTransaction,
+  loadBatchesFn = loadProblemBatches,
+  logger = console,
+} = {}) => {
+  const isProduction = nodeEnv === "production";
+  const prodSeedAllowed = String(allowProductionSeed || "").toLowerCase() === "true";
+
+  if (isProduction && !prodSeedAllowed) {
+    throw new Error(
+      "Refusing to run seed-problems against production database. Set ALLOW_PRODUCTION_SEED=true on this command to explicitly allow production seeding."
+    );
+  }
+
+  const target = isProduction
+    ? assertProductionTls(databaseUrl, pgSslMode)
+    : formatSeedTarget(databaseUrl);
+
+  logger.log(`[seed:problems] Target host: ${target.host} | Database: ${target.database}`);
+
+  const batches = loadBatchesFn(null, { requireReferenceSolution: false });
   const problems = batches.flatMap((batch) => batch.problems);
 
   let inserted = 0;
   let skipped = 0;
 
-  await withTransaction(async (client) => {
+  await withTransactionFn(async (client) => {
     for (const problem of problems) {
       const result = await client.query(
         `INSERT INTO coding_questions
@@ -50,8 +114,8 @@ const seedProblems = async () => {
     }
   });
 
-  console.log(`DSA seed complete: inserted=${inserted}, skipped=${skipped}, total=${problems.length}`);
-  return { inserted, skipped, total: problems.length };
+  logger.log(`DSA seed complete: inserted=${inserted}, skipped=${skipped}, total=${problems.length}`);
+  return { inserted, skipped, total: problems.length, target };
 };
 
 if (require.main === module) {
@@ -65,4 +129,8 @@ if (require.main === module) {
     });
 }
 
-module.exports = { seedProblems };
+module.exports = {
+  seedProblems,
+  formatSeedTarget,
+  assertProductionTls,
+};

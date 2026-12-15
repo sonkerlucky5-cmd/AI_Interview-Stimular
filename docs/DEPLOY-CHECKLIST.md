@@ -38,21 +38,27 @@
 
 ## 2. Database Migration & Seeding Order (Fresh Production DB)
 
-All base schema and SQL migration files (`001`, `002`, `003`) are **idempotent** (`IF NOT EXISTS`, `ON CONFLICT (slug) DO NOTHING`, transactional `BEGIN ... COMMIT`) and must run in this exact order on a brand-new empty PostgreSQL database:
+All base schema and SQL migration files (`001` through `005`) are **idempotent** (`IF NOT EXISTS`, `ON CONFLICT (slug) DO NOTHING`, `DO $$ IF NOT EXISTS ... END $$;`) and must run in this exact order on a brand-new empty PostgreSQL database:
 
-1. **Base Schema (`migrate.js`):**
-   - Run `backend/scripts/migrate.js` (`npm --prefix backend run db:migrate`).
-   - Creates `users`, `resumes`, `job_descriptions`, `resume_matches`, `interviews`, `interview_questions`, `interview_answers`, `answer_evaluations`, `coding_questions`, `coding_submissions`, `coding_test_results`, `learning_plans`, `learning_plan_items`, `interview_reports`, and `ai_usage_events`.
-2. **Migration `001` — DSA Runner Catalogue Columns & First 3 Problems:**
-   - Apply [001_dsa_runner.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/001_dsa_runner.sql) (depends on `coding_questions` and `coding_test_results` from step 1).
-3. **Migration `002` — Resume Builder Table:**
-   - Apply [002_resume_builder.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/002_resume_builder.sql) (depends on `users` from step 1).
-4. **Migration `003` — Auth Recovery, Verification & Session Versioning:**
-   - Apply [003_auth_recovery.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/003_auth_recovery.sql) (adds `email_verified`, `email_verified_at`, `token_version` on `users` and creates `auth_tokens`).
-5. **Seed Remaining 47 DSA Problems:**
-   - Run `backend/scripts/seed-problems.js` (`npm --prefix backend run seed:problems`) after `001_dsa_runner.sql`.
-   - **Important Current Safeguard:** [seed-problems.js](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/scripts/seed-problems.js) currently throws and aborts whenever `NODE_ENV` is production. Complete the reviewed seed-script safeguard update (or run explicitly with your approved pre-launch override) and verify `SELECT COUNT(*) FROM coding_questions WHERE is_active = true;` equals `50`.
-6. **Promote First Admin User:**
+1. **Automated Schema & Migrations (`run-migrations.js` — recommended):**
+   - Run:
+     ```bash
+     NODE_ENV=production DATABASE_URL="<prod-postgres-url>" npm --prefix backend run db:migrate:all -- --yes
+     ```
+   - *(Or set `CONFIRM_MIGRATE=true` instead of `--yes`.)* This creates `schema_migrations`, applies the base schema from [migrate.js](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/scripts/migrate.js) when base tables are missing, and executes `001` through `005` in order inside transactions:
+     1. Base Schema ([migrate.js](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/scripts/migrate.js)) — `users`, `resumes`, `job_descriptions`, `resume_matches`, `interviews`, `interview_questions`, `interview_answers`, `answer_evaluations`, `coding_questions`, `coding_submissions`, `coding_test_results`, `learning_plans`, `learning_plan_items`, `interview_reports`, `ai_usage_events`.
+     2. [001_dsa_runner.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/001_dsa_runner.sql) — DSA runner columns + initial 3 problems.
+     3. [002_resume_builder.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/002_resume_builder.sql) — `resume_documents` table.
+     4. [003_auth_recovery.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/003_auth_recovery.sql) — auth verification/token-version columns + `auth_tokens`.
+     5. [004_user_tier.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/004_user_tier.sql) — `users.tier`.
+     6. [005_evaluation_provenance.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/005_evaluation_provenance.sql) — `evaluation_source` & `evaluation_status` on `answer_evaluations`.
+2. **Seed Remaining 47 DSA Problems (`50` total):**
+   - [seed-problems.js](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/scripts/seed-problems.js) refuses production runs by default unless `ALLOW_PRODUCTION_SEED=true` is passed on that single command AND `DATABASE_URL` uses TLS (`sslmode=require` or equivalent). Keep `NODE_ENV=production` — never override or fake `NODE_ENV` to bypass the guard:
+     ```bash
+     NODE_ENV=production ALLOW_PRODUCTION_SEED=true DATABASE_URL="<prod-postgres-url-with-sslmode=require>" npm --prefix backend run seed:problems
+     ```
+   - Verify `SELECT COUNT(*) FROM coding_questions WHERE is_active = true;` equals `50`.
+3. **Promote First Admin User:**
    - Run SQL directly on the database for your own account email after registering:
      ```sql
      UPDATE users
