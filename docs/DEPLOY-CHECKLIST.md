@@ -1,0 +1,113 @@
+# Production Deployment Checklist — NEXA AI (`AI_Interview-Stimular`)
+
+> Pre-deployment runbook compiled from the Deploy Checkpoint audit. Verify every item below before deploying to production. Do **not** store real keys, passwords, or database credentials in documentation or Git.
+
+---
+
+## 1. Required Environment Variables (Names Only)
+
+### Backend (`backend/` — Render / Railway / Node Host)
+- **Core Runtime & Origins**
+  - `NODE_ENV`
+  - `PORT`
+  - `CLIENT_URLS`
+  - `CLIENT_URL`
+- **Database**
+  - `DATABASE_URL`
+  - `PGSSLMODE` *(optional; required only when connecting over a private VPC URL that does not use TLS)*
+- **Authentication & Sessions**
+  - `JWT_SECRET`
+  - `JWT_EXPIRES_IN`
+  - `COOKIE_NAME`
+  - `COOKIE_MAX_AGE_MS`
+- **Email Recovery & Verification (Resend)**
+  - `RESEND_API_KEY`
+  - `EMAIL_FROM`
+- **AI Interview & Resume Evaluation**
+  - `GEMINI_API_KEY`
+- **DSA Coding Runner (Judge0 via RapidAPI)**
+  - `DSA_EXECUTION_ENABLED`
+  - `DSA_SECURITY_REVIEW_APPROVED`
+  - `JUDGE0_API_URL`
+  - `JUDGE0_API_KEY`
+
+### Frontend (`frontend/` — Vercel / Static Host)
+- `VITE_API_URL`
+
+---
+
+## 2. Database Migration & Seeding Order (Fresh Production DB)
+
+All base schema and SQL migration files (`001`, `002`, `003`) are **idempotent** (`IF NOT EXISTS`, `ON CONFLICT (slug) DO NOTHING`, transactional `BEGIN ... COMMIT`) and must run in this exact order on a brand-new empty PostgreSQL database:
+
+1. **Base Schema (`migrate.js`):**
+   - Run `backend/scripts/migrate.js` (`npm --prefix backend run db:migrate`).
+   - Creates `users`, `resumes`, `job_descriptions`, `resume_matches`, `interviews`, `interview_questions`, `interview_answers`, `answer_evaluations`, `coding_questions`, `coding_submissions`, `coding_test_results`, `learning_plans`, `learning_plan_items`, `interview_reports`, and `ai_usage_events`.
+2. **Migration `001` — DSA Runner Catalogue Columns & First 3 Problems:**
+   - Apply [001_dsa_runner.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/001_dsa_runner.sql) (depends on `coding_questions` and `coding_test_results` from step 1).
+3. **Migration `002` — Resume Builder Table:**
+   - Apply [002_resume_builder.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/002_resume_builder.sql) (depends on `users` from step 1).
+4. **Migration `003` — Auth Recovery, Verification & Session Versioning:**
+   - Apply [003_auth_recovery.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/003_auth_recovery.sql) (adds `email_verified`, `email_verified_at`, `token_version` on `users` and creates `auth_tokens`).
+5. **Seed Remaining 47 DSA Problems:**
+   - Run `backend/scripts/seed-problems.js` (`npm --prefix backend run seed:problems`) after `001_dsa_runner.sql`.
+   - **Important Current Safeguard:** [seed-problems.js](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/scripts/seed-problems.js) currently throws and aborts whenever `NODE_ENV` is production. Complete the reviewed seed-script safeguard update (or run explicitly with your approved pre-launch override) and verify `SELECT COUNT(*) FROM coding_questions WHERE is_active = true;` equals `50`.
+6. **Promote First Admin User:**
+   - Run SQL directly on the database for your own account email after registering:
+     ```sql
+     UPDATE users
+     SET role = 'admin', updated_at = NOW()
+     WHERE LOWER(email) = LOWER('<your-admin-email>');
+     ```
+
+---
+
+## 3. Cross-Origin Cookies, Proxy & Ephemeral Storage Check
+
+- **Vercel (Frontend) + Render (Backend) Across Different Sites:**
+  - `tokenService.js` sets `httpOnly: true`, `secure: true`, `sameSite: "none"`, host-only (no `domain`) when `NODE_ENV` is production.
+  - Browsers such as Safari (ITP) and strict privacy modes block third-party `SameSite=None` cookies across different eTLD+1 sites (`vercel.app` vs `onrender.com`).
+  - **Recommended Production Topology:** Either place a **reverse-proxy rewrite** on Vercel (`/api/:path*` -> backend origin, setting `VITE_API_URL=/api`) OR host frontend + backend on **subdomains of the same parent domain** (so cookies stay first-party same-site and work reliably everywhere).
+  - Ensure `CLIENT_URLS` and `CLIENT_URL` contain exact HTTPS origins with **no trailing slash** so both `cors` and `originCheckMiddleware` accept mutations.
+- **Uploaded Resume Storage (`backend/uploads/resumes`):**
+  - Free ephemeral container disks reset on restart/deploy. `resumes.parsed_text` stays in PostgreSQL, but physical PDF/DOCX files disappear and future downloads or clean unlinks will miss wiped files. Mount a **Persistent Disk** or move resume file storage to S3/R2 object storage before scaling.
+
+---
+
+## 4. External Services Setup (Judge0 & Resend)
+
+### Judge0 CE (RapidAPI)
+1. Subscribe to **Judge0 CE** on RapidAPI and copy your API key into `JUDGE0_API_KEY`.
+2. Set `JUDGE0_API_URL` to the Judge0 RapidAPI base URL (without trailing slash).
+3. Complete your security review and set `DSA_EXECUTION_ENABLED=true` and `DSA_SECURITY_REVIEW_APPROVED=true`.
+4. Confirm in `/dsa` that the header badge updates to **Live Code Runner Active** and watch RapidAPI quota/429 limits.
+
+### Resend Transactional Email
+1. Create an API key in Resend and set `RESEND_API_KEY`.
+2. Verify a sending domain in Resend (the default sandbox sender only delivers to your own Resend account email) and configure `EMAIL_FROM`.
+3. Verify `CLIENT_URL` points to your live HTTPS frontend URL so reset/verify email links resolve properly.
+
+---
+
+## 5. Security Pre-Flight Confirmations
+
+- **`JWT_SECRET`:** Generate a cryptographically random secret (`>= 32` chars; never reuse `.env.example` placeholder).
+- **Database SSL:** Verify `node backend/scripts/test-pg.js` succeeds against your production Postgres TLS config (`rejectUnauthorized` vs CA / VPC setting).
+- **Helmet & CSP:** Helmet non-CSP headers are enforced; `Content-Security-Policy-Report-Only` monitors Google Fonts, Vite assets, Three.js WebGL (`blob:`/`data:`), and the inline `onclick` print button in `reportController.js` before enforcing CSP.
+- **Google Fonts & 3D Hero:** Confirm `Inter`, `Space Grotesk`, and `ThreeSphereCanvas` render cleanly in the production build with zero console/CSP errors.
+
+---
+
+## 6. Post-Deploy Production Smoke-Test List
+
+Run these checks using a dedicated **throwaway test account** after deployment:
+
+- [ ] **Signup & Verification Email:** Register a throwaway account -> logs in cleanly, shows non-blocking email verification banner, and Resend delivers verification link using production `CLIENT_URL`.
+- [ ] **Verify Email:** Click verification link (`/verify-email?token=...`) -> Profile reflects `Verified`; reusing link fails cleanly.
+- [ ] **Login Across Reloads:** Refresh `/dashboard` and verify session persistence across browser reload (and on Safari/mobile if testing cross-site cookies).
+- [ ] **Forgot Password & Session Invalidation:** Trigger `/forgot-password` from Tab B while Tab A stays open -> reset password via email link -> confirm Tab A's existing session receives `401` (`token_version` invalidated) and Tab B signs in with the new password; verify old link cannot be reused.
+- [ ] **Resume Upload:** Upload a real PDF/DOCX (< 5 MB) in `/resumes` -> parses skills and text without errors.
+- [ ] **Mock Interview & Printable Report:** Complete a short session in `/interviews/new` -> `/interviews/:id` -> `/interviews/:id/result` -> open Printable HTML Report and verify print button and escaped output.
+- [ ] **DSA Code Submit:** Submit a passing JavaScript and Python solution for `two-sum` in `/dsa` -> `accepted` verdict saved, progress count increments (`Solved`), and `/api/dsa/problems/:id/submissions` shows the attempt.
+- [ ] **Resume Builder PDF Export:** Open `/resume-builder`, switch presets in Design Studio, and verify **Download PDF** prints white A4 paper cleanly with custom margins/colors and no app chrome.
+- [ ] **Account Deletion Cleanup:** Go to `/profile` -> `"Delete my account and all data"` -> enter `"DELETE"` + throwaway password -> confirm redirect to `/`, login now fails, and DB/disk retain zero records for that throwaway user.
