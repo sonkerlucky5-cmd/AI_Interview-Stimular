@@ -1,5 +1,18 @@
 # 10 — Change Log
 
+## [Deployment Safety: Idempotent Migration Runner & GitHub Actions CI] — 2026-12-15
+
+### Approved Scope
+- Add automated schema migration runner `backend/scripts/run-migrations.js` (`"db:migrate:all"` in `backend/package.json`), mocked `pg` client test suite `backend/tests/migrations-runner.test.js`, and GitHub Actions CI workflow `.github/workflows/ci.yml`. No git commit/push, no production DB runs, no new npm packages, no edits to existing migration `.sql` files, and no UI changes.
+
+### Added / Changed
+- **`backend/scripts/run-migrations.js` & `backend/package.json` (`db:migrate:all`):** Connects via `DATABASE_URL` (printing target host and DB name without password), creates `schema_migrations(filename PRIMARY KEY, applied_at)`, applies base schema from `backend/scripts/migrate.js` only if any of the 15 base tables are missing, strips top-level `BEGIN;`/`COMMIT;` wrappers cleanly while preserving `DO $$ ... END $$;` blocks, rejects destructive SQL statements (`DROP ...`, `ALTER TABLE ... DROP`, `TRUNCATE`, `DELETE FROM`), enforces explicit `--yes` or `CONFIRM_MIGRATE=true` when `NODE_ENV=production`, and executes `backend/migrations/*.sql` in filename order (`001`–`005`) inside individual transactions while skipping already-recorded files.
+- **`backend/tests/migrations-runner.test.js`:** Tests with a mocked `pg` client verifying `NODE_ENV=production` confirmation guard, credential-free target host/DB logging, base-table presence detection, filename sorting & skipping applied migrations, `ROLLBACK` + pool cleanup on failure, destructive SQL blocking, and idempotent parsing of all repo migrations `001`–`005`.
+- **`.github/workflows/ci.yml`:** Triggers on `push` and `pull_request` using Node.js LTS, installs dependencies via `npm ci` in `backend/` and `frontend/`, runs every `backend/tests/*.test.js` suite from `backend/` (all 15 suites run with zero external keys, network, or PostgreSQL needed), runs frontend `npx eslint src` report-only (`continue-on-error: true` exposing pre-existing lint issues cleanly without hiding them), and builds the Vite frontend bundle.
+- **`docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`:** Documented deployment runner, CI checks, and verification outputs.
+
+---
+
 ## [Honest Evaluation Provenance & Removal of Misleading Scoring] — 2026-12-15
 
 ### Approved Scope

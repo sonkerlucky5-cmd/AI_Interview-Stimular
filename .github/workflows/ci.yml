@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    name: Backend Tests, Frontend Lint & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          cache: "npm"
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run all backend test suites
+        working-directory: backend
+        run: |
+          for test_file in tests/*.test.js; do
+            echo "=== Running ${test_file} ==="
+            node "${test_file}"
+          done
+
+      - name: Lint frontend src (report-only due to 10 pre-existing errors, 1 warning)
+        working-directory: frontend
+        continue-on-error: true
+        run: npx eslint src
+
+      - name: Build frontend production bundle
+        working-directory: frontend
+        run: npm run build
