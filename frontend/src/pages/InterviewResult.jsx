@@ -3,7 +3,10 @@ import { useParams, Link } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
 import Loader from "../components/Loader";
-import { getInterviewEvaluationsRequest } from "../services/interviewService";
+import {
+  getInterviewEvaluationsRequest,
+  retryEvaluationsRequest,
+} from "../services/interviewService";
 import { getPrintableReportUrl } from "../services/reportService";
 import { getApiErrorMessage } from "../services/api";
 import { useTheme } from "../context/ThemeContext";
@@ -14,6 +17,8 @@ function InterviewResult() {
   const isLight = theme === "light";
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRetryingAll, setIsRetryingAll] = useState(false);
+  const [retryingAnswerId, setRetryingAnswerId] = useState(null);
   const [activeFeedbackTab, setActiveFeedbackTab] = useState("strengths"); // 'strengths' | 'improvements'
   const [expandedQuestions, setExpandedQuestions] = useState({});
 
@@ -42,6 +47,34 @@ function InterviewResult() {
     }));
   };
 
+  const handleRetryEvaluations = async (answerId = null) => {
+    try {
+      if (answerId) {
+        setRetryingAnswerId(answerId);
+      } else {
+        setIsRetryingAll(true);
+      }
+      const res = await retryEvaluationsRequest(id, answerId ? { answerId } : {});
+      if (res.success && res.data) {
+        setData((prev) => ({
+          ...(prev || {}),
+          summary: res.data.summary ?? prev?.summary,
+          evaluations: res.data.evaluations ?? prev?.evaluations,
+        }));
+      }
+      if (res.data?.succeededCount > 0) {
+        toast.success(res.message || "AI evaluation completed.");
+      } else {
+        toast(res.message || "AI evaluation is still unavailable.");
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to retry evaluation."));
+    } finally {
+      setIsRetryingAll(false);
+      setRetryingAnswerId(null);
+    }
+  };
+
   const getScoreColor = (score) => {
     if (score >= 80) return "var(--accent-mint)";
     if (score >= 60) return "var(--accent-mint-soft)";
@@ -50,14 +83,48 @@ function InterviewResult() {
 
   const { interview, summary, evaluations } = data || {};
   const dimAvg = summary?.dimensionAverages || {};
-  const overallScore = Math.round(summary?.averageOverallScore || 0);
+  const aiEvaluatedCount = Number(summary?.aiEvaluatedCount ?? summary?.evaluatedCount ?? 0);
+  const excludedCount = Number(summary?.excludedCount ?? 0);
+  const unavailableCount = Number(summary?.unavailableCount ?? 0);
+  const legacyUnverifiedCount = Number(summary?.legacyUnverifiedCount ?? 0);
+  const hasAiScore =
+    summary?.averageOverallScore !== null &&
+    summary?.averageOverallScore !== undefined &&
+    aiEvaluatedCount > 0;
+  const overallScore = hasAiScore ? Math.round(summary.averageOverallScore) : null;
 
-  // Derive score-based performance metadata (Option A - Authentic thresholds)
+  // Derive score-based performance metadata (only when verified AI evaluations exist)
   const performanceData = useMemo(() => {
+    if (overallScore === null) {
+      if (unavailableCount > 0) {
+        return {
+          tagline: "AI Evaluation Unavailable",
+          description:
+            "Your answers and practice metrics were saved while AI scoring was unavailable. Retry evaluation anytime when the AI model is ready.",
+          color: "#f59e0b",
+          badge: "Unavailable",
+        };
+      }
+      if (legacyUnverifiedCount > 0) {
+        return {
+          tagline: "Legacy, Unverified Session",
+          description:
+            "This older session predates AI provenance tracking and is excluded from AI averages.",
+          color: "var(--text-muted)",
+          badge: "Legacy",
+        };
+      }
+      return {
+        tagline: "No AI Score Yet",
+        description: "Submit answers with an active AI evaluator to view rubric scoring.",
+        color: "var(--text-muted)",
+        badge: "Unscored",
+      };
+    }
     if (overallScore >= 80) {
       return {
         tagline: "Great Performance!",
-        description: "Demonstrated strong technical depth, structured reasoning, and comprehensive answers across evaluated questions.",
+        description: "Demonstrated strong technical depth, structured reasoning, and comprehensive answers across AI-evaluated questions.",
         color: "var(--accent-mint)",
         badge: "Exceptional",
       };
@@ -76,9 +143,9 @@ function InterviewResult() {
       color: "var(--accent-coral)",
       badge: "Developing",
     };
-  }, [overallScore]);
+  }, [overallScore, unavailableCount, legacyUnverifiedCount]);
 
-  // Aggregate unique strengths and improvements from all questions
+  // Aggregate unique strengths and improvements strictly from verified AI evaluations
   const aggregatedFeedback = useMemo(() => {
     if (!evaluations || evaluations.length === 0) {
       return { strengths: [], improvements: [] };
@@ -86,14 +153,16 @@ function InterviewResult() {
     const strSet = new Set();
     const impSet = new Set();
 
-    evaluations.forEach((item) => {
-      (item.strengths || []).forEach((s) => {
-        if (typeof s === "string" && s.trim()) strSet.add(s.trim());
+    evaluations
+      .filter((item) => item.evaluation_source === "ai" && item.evaluation_status === "completed")
+      .forEach((item) => {
+        (item.strengths || []).forEach((s) => {
+          if (typeof s === "string" && s.trim()) strSet.add(s.trim());
+        });
+        (item.improvements || []).forEach((i) => {
+          if (typeof i === "string" && i.trim()) impSet.add(i.trim());
+        });
       });
-      (item.improvements || []).forEach((i) => {
-        if (typeof i === "string" && i.trim()) impSet.add(i.trim());
-      });
-    });
 
     return {
       strengths: Array.from(strSet),
@@ -106,15 +175,18 @@ function InterviewResult() {
   const strokeWidth = 11;
   const radius = (ringSize - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (overallScore / 100) * circumference;
+  const strokeDashoffset =
+    overallScore !== null
+      ? circumference - (overallScore / 100) * circumference
+      : circumference;
 
-  // 5 Real Rubric Dimensions mapped directly to backend schema
+  // 5 Real Rubric Dimensions mapped directly to verified AI average scores
   const rubricDimensions = [
-    { label: "Technical Accuracy", score: Math.round(dimAvg.technical_correctness || 0) },
-    { label: "Relevance & Context", score: Math.round(dimAvg.relevance || 0) },
-    { label: "Depth & Scope", score: Math.round(dimAvg.completeness || 0) },
-    { label: "Structure & Reasoning", score: Math.round(dimAvg.reasoning_structure || 0) },
-    { label: "Practical Trade-offs", score: Math.round(dimAvg.practical_tradeoffs || 0) },
+    { label: "Technical Accuracy", score: hasAiScore && typeof dimAvg.technical_correctness === "number" ? Math.round(dimAvg.technical_correctness) : null },
+    { label: "Relevance & Context", score: hasAiScore && typeof dimAvg.relevance === "number" ? Math.round(dimAvg.relevance) : null },
+    { label: "Depth & Scope", score: hasAiScore && typeof dimAvg.completeness === "number" ? Math.round(dimAvg.completeness) : null },
+    { label: "Structure & Reasoning", score: hasAiScore && typeof dimAvg.reasoning_structure === "number" ? Math.round(dimAvg.reasoning_structure) : null },
+    { label: "Practical Trade-offs", score: hasAiScore && typeof dimAvg.practical_tradeoffs === "number" ? Math.round(dimAvg.practical_tradeoffs) : null },
   ];
 
   if (isLoading) {
@@ -170,6 +242,27 @@ function InterviewResult() {
 
             {/* Preserved Actions with responsive touch-friendly styling */}
             <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
+              {unavailableCount > 0 && (
+                <button
+                  type="button"
+                  id="btn-retry-evaluations"
+                  onClick={() => handleRetryEvaluations()}
+                  disabled={isRetryingAll || Boolean(retryingAnswerId)}
+                  className="button button--primary"
+                  style={{
+                    minHeight: "44px",
+                    padding: "0.65rem 1.15rem",
+                    fontSize: "0.88rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.4rem",
+                    fontWeight: 700,
+                    cursor: isRetryingAll ? "wait" : "pointer",
+                  }}
+                >
+                  {isRetryingAll ? "Retrying Evaluation…" : `🔄 Retry Evaluation (${unavailableCount})`}
+                </button>
+              )}
               <a
                 href={getPrintableReportUrl(id)}
                 target="_blank"
@@ -322,15 +415,15 @@ function InterviewResult() {
                       letterSpacing: "-0.03em",
                     }}
                   >
-                    {overallScore}%
+                    {overallScore !== null ? `${overallScore}%` : "—"}
                   </span>
                   <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                    Score
+                    {overallScore !== null ? "AI Score" : "No AI Score"}
                   </span>
                 </div>
               </div>
 
-              {/* Authentic Score Tagline (Option A - No Fake Percentile) */}
+              {/* Authentic Score Tagline (No Fake Score When Unavailable) */}
               <div style={{ marginTop: "auto", width: "100%" }}>
                 <strong
                   style={{
@@ -346,19 +439,37 @@ function InterviewResult() {
                 <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", lineHeight: 1.5, margin: "0 0 0.75rem" }}>
                   {performanceData.description}
                 </p>
-                <div
-                  style={{
-                    display: "inline-block",
-                    padding: "0.25rem 0.75rem",
-                    borderRadius: "9999px",
-                    background: "rgba(0, 245, 184, 0.08)",
-                    border: "1px solid rgba(0, 245, 184, 0.2)",
-                    fontSize: "0.75rem",
-                    color: "var(--accent-mint-soft)",
-                    fontWeight: 600,
-                  }}
-                >
-                  Assessed across {summary?.evaluatedCount || 0} of {summary?.totalQuestions || 0} questions
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", justifyContent: "center" }}>
+                  <div
+                    style={{
+                      display: "inline-block",
+                      padding: "0.25rem 0.75rem",
+                      borderRadius: "9999px",
+                      background: "rgba(0, 245, 184, 0.08)",
+                      border: "1px solid rgba(0, 245, 184, 0.2)",
+                      fontSize: "0.75rem",
+                      color: "var(--accent-mint-soft)",
+                      fontWeight: 600,
+                    }}
+                  >
+                    AI evaluated {aiEvaluatedCount} of {summary?.totalQuestions || 0} questions
+                  </div>
+                  {excludedCount > 0 && (
+                    <div
+                      style={{
+                        display: "inline-block",
+                        padding: "0.25rem 0.75rem",
+                        borderRadius: "9999px",
+                        background: "rgba(255, 193, 7, 0.12)",
+                        border: "1px solid rgba(255, 193, 7, 0.3)",
+                        fontSize: "0.75rem",
+                        color: "#f59e0b",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {excludedCount} excluded from average
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -392,8 +503,8 @@ function InterviewResult() {
                       <span style={{ fontSize: "0.86rem", color: "var(--text-main)", fontWeight: 500 }}>
                         {dim.label}
                       </span>
-                      <strong style={{ fontSize: "0.86rem", color: getScoreColor(dim.score), fontWeight: 700 }}>
-                        {dim.score}%
+                      <strong style={{ fontSize: "0.86rem", color: dim.score !== null ? getScoreColor(dim.score) : "var(--text-muted)", fontWeight: 700 }}>
+                        {dim.score !== null ? `${dim.score}%` : "—"}
                       </strong>
                     </div>
 
@@ -411,7 +522,7 @@ function InterviewResult() {
                       {/* Animated Fill Bar */}
                       <div
                         style={{
-                          width: `${Math.min(100, Math.max(0, dim.score))}%`,
+                          width: `${dim.score !== null ? Math.min(100, Math.max(0, dim.score)) : 0}%`,
                           height: "100%",
                           background: isLight
                             ? "linear-gradient(90deg, #10B981 0%, #059669 100%)"
@@ -602,14 +713,36 @@ function InterviewResult() {
               fontSize: "0.85rem",
               color: "var(--text-muted)",
               display: "flex",
+              flexWrap: "wrap",
               alignItems: "center",
-              gap: "0.6rem",
+              justifyContent: "space-between",
+              gap: "0.75rem",
             }}
           >
-            <span>ℹ️</span>
-            <span>
-              Rubric evaluations benchmark technical depth, structure, and communication. Scores reflect structured engineering rubrics and do not infer an employment guarantee.
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+              <span>ℹ️</span>
+              <span>
+                <strong style={{ color: "var(--title)" }}>
+                  Practice feedback generated by AI. Not a hiring decision.
+                </strong>{" "}
+                Only completed AI evaluations are included in session and platform averages.
+              </span>
+            </div>
+            {summary?.hasSampleQuestions && (
+              <span
+                style={{
+                  padding: "0.25rem 0.7rem",
+                  borderRadius: "999px",
+                  background: "rgba(255, 193, 7, 0.14)",
+                  border: "1px solid rgba(255, 193, 7, 0.35)",
+                  color: "#f59e0b",
+                  fontSize: "0.78rem",
+                  fontWeight: 700,
+                }}
+              >
+                Sample questions, not AI-generated
+              </span>
+            )}
           </div>
 
           {/* ═════════════════════════════════════════════
@@ -658,6 +791,16 @@ function InterviewResult() {
                 {evaluations.map((item, idx) => {
                   const qScores = item.scores || {};
                   const isExpanded = Boolean(expandedQuestions[idx]);
+                  const isVerifiedAi =
+                    item.evaluation_source === "ai" &&
+                    item.evaluation_status === "completed" &&
+                    typeof qScores.overall === "number";
+                  const isUnavailable = item.evaluation_status === "unavailable";
+                  const isLegacy =
+                    item.evaluation_source == null && item.evaluation_status == null;
+                  const isSampleQuestion = item.question_metadata?.source === "curated_catalogue";
+                  const practiceMetrics = qScores.practiceMetrics || null;
+                  const thisAnswerId = item.answer_id;
 
                   return (
                     <article
@@ -709,38 +852,127 @@ function InterviewResult() {
                                 {item.category}
                               </span>
                             )}
+                            {isSampleQuestion && (
+                              <span
+                                style={{
+                                  background: "rgba(255, 193, 7, 0.14)",
+                                  color: "#f59e0b",
+                                  border: "1px solid rgba(255, 193, 7, 0.35)",
+                                  padding: "0.2rem 0.65rem",
+                                  borderRadius: "6px",
+                                  fontSize: "0.74rem",
+                                  fontWeight: 700,
+                                }}
+                              >
+                                Sample questions, not AI-generated
+                              </span>
+                            )}
+                            {isLegacy && (
+                              <span
+                                style={{
+                                  background: "rgba(148, 163, 184, 0.14)",
+                                  color: "var(--text-muted)",
+                                  border: "1px solid rgba(148, 163, 184, 0.3)",
+                                  padding: "0.2rem 0.65rem",
+                                  borderRadius: "6px",
+                                  fontSize: "0.74rem",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Legacy, unverified
+                              </span>
+                            )}
                           </div>
                           <h3 style={{ margin: 0, color: "var(--title)", fontSize: "1.15rem", lineHeight: 1.45, fontWeight: 700 }}>
                             {item.question_text}
                           </h3>
                         </div>
 
-                        {/* Overall Question Score */}
-                        <div
-                          style={{
-                            textAlign: "center",
-                            background: "var(--code-bg, rgba(0, 0, 0, 0.35))",
-                            border: `1px solid ${getScoreColor(qScores.overall || 0)}33`,
-                            borderRadius: "var(--radius-sm)",
-                            padding: "0.5rem 1rem",
-                            minWidth: "75px",
-                          }}
-                        >
-                          <span
+                        {/* Overall Question Score or Honest Provenance Status */}
+                        {isVerifiedAi ? (
+                          <div
                             style={{
-                              fontSize: "1.6rem",
-                              fontWeight: 800,
-                              color: getScoreColor(qScores.overall || 0),
-                              lineHeight: 1,
-                              display: "block",
+                              textAlign: "center",
+                              background: "var(--code-bg, rgba(0, 0, 0, 0.35))",
+                              border: `1px solid ${getScoreColor(qScores.overall)}33`,
+                              borderRadius: "var(--radius-sm)",
+                              padding: "0.5rem 1rem",
+                              minWidth: "75px",
                             }}
                           >
-                            {qScores.overall || 0}
-                          </span>
-                          <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                            Score
-                          </span>
-                        </div>
+                            <span
+                              style={{
+                                fontSize: "1.6rem",
+                                fontWeight: 800,
+                                color: getScoreColor(qScores.overall),
+                                lineHeight: 1,
+                                display: "block",
+                              }}
+                            >
+                              {qScores.overall}
+                            </span>
+                            <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                              AI Score
+                            </span>
+                          </div>
+                        ) : isUnavailable ? (
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+                            <span
+                              style={{
+                                padding: "0.4rem 0.85rem",
+                                borderRadius: "var(--radius-sm)",
+                                background: "rgba(255, 193, 7, 0.12)",
+                                border: "1px solid rgba(255, 193, 7, 0.35)",
+                                color: "#f59e0b",
+                                fontSize: "0.8rem",
+                                fontWeight: 700,
+                              }}
+                            >
+                              Evaluation unavailable
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRetryEvaluations(thisAnswerId)}
+                              disabled={isRetryingAll || retryingAnswerId === thisAnswerId}
+                              className="button button--ghost"
+                              style={{
+                                padding: "0.35rem 0.85rem",
+                                fontSize: "0.8rem",
+                                minHeight: "36px",
+                                borderColor: "rgba(0, 245, 184, 0.35)",
+                              }}
+                            >
+                              {retryingAnswerId === thisAnswerId ? "Retrying…" : "Retry evaluation"}
+                            </button>
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              textAlign: "center",
+                              background: "var(--code-bg, rgba(0, 0, 0, 0.25))",
+                              border: "1px solid rgba(148, 163, 184, 0.3)",
+                              borderRadius: "var(--radius-sm)",
+                              padding: "0.5rem 0.9rem",
+                              minWidth: "110px",
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: "0.85rem",
+                                fontWeight: 700,
+                                color: "var(--text-muted)",
+                                display: "block",
+                              }}
+                            >
+                              Legacy, unverified
+                            </span>
+                            <span style={{ fontSize: "0.72rem", color: "var(--text-dim)" }}>
+                              {typeof qScores.overall === "number"
+                                ? `Recorded: ${qScores.overall} (excluded)`
+                                : "Excluded from average"}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Candidate Submitted Answer */}
@@ -766,110 +998,141 @@ function InterviewResult() {
                         </div>
                       </div>
 
-                      {/* Strengths & Improvements Responsive 2-Col Grid */}
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-                          gap: "1rem",
-                          marginBottom: "1.25rem",
-                        }}
-                      >
-                        {/* Strengths Card */}
+                      {isUnavailable ? (
                         <div
                           style={{
-                            background: "rgba(0, 245, 184, 0.05)",
-                            border: "1px solid rgba(0, 245, 184, 0.22)",
+                            background: "rgba(255, 193, 7, 0.08)",
+                            border: "1px solid rgba(255, 193, 7, 0.3)",
                             borderRadius: "var(--radius-sm)",
-                            padding: "1.1rem",
+                            padding: "1rem 1.2rem",
+                            marginBottom: "0.25rem",
                           }}
                         >
-                          <strong style={{ color: "var(--accent-mint)", fontSize: "0.88rem", display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.5rem" }}>
-                            <span>✓</span> Key Strengths
+                          <strong style={{ color: "#f59e0b", fontSize: "0.9rem", display: "block", marginBottom: "0.45rem" }}>
+                            Practice Metrics (AI evaluation was unavailable — no correctness score assigned)
                           </strong>
-                          {item.strengths && item.strengths.length > 0 ? (
-                            <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "0.84rem", color: "var(--text-main)", lineHeight: 1.6 }}>
-                              {item.strengths.map((s, sIdx) => (
-                                <li key={sIdx} style={{ marginBottom: "0.25rem" }}>{s}</li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-muted)" }}>None noted.</p>
-                          )}
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "1.25rem", fontSize: "0.86rem", color: "var(--text-main)" }}>
+                            <span>
+                              Answered: <strong>{practiceMetrics?.answered ?? Boolean(item.answer_text?.trim()) ? "Yes" : "No"}</strong>
+                            </span>
+                            <span>
+                              Word count: <strong>{practiceMetrics?.wordCount ?? String(item.answer_text || "").trim().split(/\s+/).filter(Boolean).length}</strong>
+                            </span>
+                            {typeof practiceMetrics?.timeTakenSeconds === "number" && (
+                              <span>
+                                Time taken: <strong>{practiceMetrics.timeTakenSeconds}s</strong>
+                              </span>
+                            )}
+                          </div>
                         </div>
-
-                        {/* Improvements Card */}
-                        <div
-                          style={{
-                            background: "rgba(255, 77, 109, 0.05)",
-                            border: "1px solid rgba(255, 77, 109, 0.22)",
-                            borderRadius: "var(--radius-sm)",
-                            padding: "1.1rem",
-                          }}
-                        >
-                          <strong style={{ color: "var(--accent-coral)", fontSize: "0.88rem", display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.5rem" }}>
-                            <span>▲</span> Areas for Improvement
-                          </strong>
-                          {item.improvements && item.improvements.length > 0 ? (
-                            <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "0.84rem", color: "var(--text-main)", lineHeight: 1.6 }}>
-                              {item.improvements.map((imp, iIdx) => (
-                                <li key={iIdx} style={{ marginBottom: "0.25rem" }}>{imp}</li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-muted)" }}>None noted.</p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Exemplary Benchmark Response (Accordion / Toggle) */}
-                      {item.ideal_answer && (
-                        <div
-                          style={{
-                            background: "rgba(0, 245, 184, 0.04)",
-                            border: "1px solid rgba(0, 245, 184, 0.18)",
-                            borderRadius: "var(--radius-sm)",
-                            overflow: "hidden",
-                          }}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => toggleQuestionExpanded(idx)}
+                      ) : (
+                        <>
+                          {/* Strengths & Improvements Responsive 2-Col Grid */}
+                          <div
                             style={{
-                              width: "100%",
-                              padding: "0.85rem 1.15rem",
-                              background: "transparent",
-                              border: "none",
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              cursor: "pointer",
-                              textAlign: "left",
-                              color: "var(--accent-mint)",
-                              fontWeight: 600,
-                              fontSize: "0.88rem",
+                              display: "grid",
+                              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                              gap: "1rem",
+                              marginBottom: "1.25rem",
                             }}
                           >
-                            <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                              <span>💡</span>
-                              <span>Exemplary Benchmark Model Response</span>
-                            </span>
-                            <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                              {isExpanded ? "Hide ▲" : "Show Model Answer ▼"}
-                            </span>
-                          </button>
+                            {/* Strengths Card */}
+                            <div
+                              style={{
+                                background: "rgba(0, 245, 184, 0.05)",
+                                border: "1px solid rgba(0, 245, 184, 0.22)",
+                                borderRadius: "var(--radius-sm)",
+                                padding: "1.1rem",
+                              }}
+                            >
+                              <strong style={{ color: "var(--accent-mint)", fontSize: "0.88rem", display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.5rem" }}>
+                                <span>✓</span> Key Strengths
+                              </strong>
+                              {item.strengths && item.strengths.length > 0 ? (
+                                <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "0.84rem", color: "var(--text-main)", lineHeight: 1.6 }}>
+                                  {item.strengths.map((s, sIdx) => (
+                                    <li key={sIdx} style={{ marginBottom: "0.25rem" }}>{s}</li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-muted)" }}>None noted.</p>
+                              )}
+                            </div>
 
-                          {isExpanded && (
-                            <div style={{ padding: "0 1.15rem 1rem", borderTop: "1px solid rgba(0, 245, 184, 0.12)", paddingTop: "0.75rem" }}>
-                              <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--text-main)", lineHeight: 1.6 }}>
-                                {item.ideal_answer}
-                              </p>
-                              <small style={{ color: "var(--text-dim)", fontSize: "0.75rem", display: "block", marginTop: "0.5rem" }}>
-                                Note: This is an exemplary benchmark response demonstrating structured reasoning, not the only acceptable answer.
-                              </small>
+                            {/* Improvements Card */}
+                            <div
+                              style={{
+                                background: "rgba(255, 77, 109, 0.05)",
+                                border: "1px solid rgba(255, 77, 109, 0.22)",
+                                borderRadius: "var(--radius-sm)",
+                                padding: "1.1rem",
+                              }}
+                            >
+                              <strong style={{ color: "var(--accent-coral)", fontSize: "0.88rem", display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.5rem" }}>
+                                <span>▲</span> Areas for Improvement
+                              </strong>
+                              {item.improvements && item.improvements.length > 0 ? (
+                                <ul style={{ margin: 0, paddingLeft: "1.2rem", fontSize: "0.84rem", color: "var(--text-main)", lineHeight: 1.6 }}>
+                                  {item.improvements.map((imp, iIdx) => (
+                                    <li key={iIdx} style={{ marginBottom: "0.25rem" }}>{imp}</li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-muted)" }}>None noted.</p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Exemplary Benchmark Response (Accordion / Toggle) */}
+                          {item.ideal_answer && (
+                            <div
+                              style={{
+                                background: "rgba(0, 245, 184, 0.04)",
+                                border: "1px solid rgba(0, 245, 184, 0.18)",
+                                borderRadius: "var(--radius-sm)",
+                                overflow: "hidden",
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => toggleQuestionExpanded(idx)}
+                                style={{
+                                  width: "100%",
+                                  padding: "0.85rem 1.15rem",
+                                  background: "transparent",
+                                  border: "none",
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  cursor: "pointer",
+                                  textAlign: "left",
+                                  color: "var(--accent-mint)",
+                                  fontWeight: 600,
+                                  fontSize: "0.88rem",
+                                }}
+                              >
+                                <span style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                                  <span>💡</span>
+                                  <span>Exemplary Benchmark Model Response</span>
+                                </span>
+                                <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                                  {isExpanded ? "Hide ▲" : "Show Model Answer ▼"}
+                                </span>
+                              </button>
+
+                              {isExpanded && (
+                                <div style={{ padding: "0 1.15rem 1rem", borderTop: "1px solid rgba(0, 245, 184, 0.12)", paddingTop: "0.75rem" }}>
+                                  <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--text-main)", lineHeight: 1.6 }}>
+                                    {item.ideal_answer}
+                                  </p>
+                                  <small style={{ color: "var(--text-dim)", fontSize: "0.75rem", display: "block", marginTop: "0.5rem" }}>
+                                    Note: This is an exemplary benchmark response demonstrating structured reasoning, not the only acceptable answer.
+                                  </small>
+                                </div>
+                              )}
                             </div>
                           )}
-                        </div>
+                        </>
                       )}
                     </article>
                   );

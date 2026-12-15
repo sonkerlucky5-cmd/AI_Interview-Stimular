@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
 import Loader from "../components/Loader";
@@ -8,7 +8,6 @@ import { getPrintableReportUrl } from "../services/reportService";
 import { getApiErrorMessage } from "../services/api";
 
 function InterviewHistory() {
-  const navigate = useNavigate();
   const [interviews, setInterviews] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, totalCount: 0 });
   const [statusFilter, setStatusFilter] = useState("all");
@@ -39,8 +38,35 @@ function InterviewHistory() {
   };
 
   useEffect(() => {
-    fetchHistory(1, statusFilter, searchTerm);
-  }, [statusFilter]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await getInterviewsRequest({ page: 1, limit: 8 });
+        if (!cancelled && res.success) {
+          setInterviews(res.data || []);
+          if (res.pagination) {
+            setPagination(res.pagination);
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          toast.error(getApiErrorMessage(err, "Failed to load interview history."));
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleStatusTabChange = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    fetchHistory(1, nextStatus, searchTerm);
+  };
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -117,7 +143,7 @@ function InterviewHistory() {
                     fontWeight: statusFilter === tab.id ? 700 : 500,
                     transition: "all 0.2s ease",
                   }}
-                  onClick={() => setStatusFilter(tab.id)}
+                  onClick={() => handleStatusTabChange(tab.id)}
                 >
                   {tab.label}
                 </button>
@@ -193,14 +219,50 @@ function InterviewHistory() {
                       </div>
 
                       {/* Right side Score & Actions */}
-                      <div style={{ display: "flex", alignItems: "center", gap: "1.25rem" }}>
-                        {item.status === "completed" && item.average_score && (
-                          <div style={{ textAlign: "right" }}>
-                            <div style={{ fontSize: "1.8rem", fontWeight: 800, color: Number(item.average_score) >= 75 ? "var(--teal)" : "var(--blue)", lineHeight: 1 }}>
-                              {item.average_score}%
+                      <div style={{ display: "flex", alignItems: "center", gap: "1.25rem", flexWrap: "wrap" }}>
+                        {item.has_sample_questions && (
+                          <span
+                            style={{
+                              padding: "0.2rem 0.55rem",
+                              borderRadius: "999px",
+                              fontSize: "0.72rem",
+                              fontWeight: 600,
+                              background: "rgba(255, 193, 7, 0.14)",
+                              border: "1px solid rgba(255, 193, 7, 0.35)",
+                              color: "#f59e0b",
+                            }}
+                          >
+                            Sample questions, not AI-generated
+                          </span>
+                        )}
+
+                        {item.status === "completed" && (
+                          Number(item.ai_evaluated_count || 0) > 0 && item.average_score !== null && item.average_score !== undefined ? (
+                            <div style={{ textAlign: "right" }}>
+                              <div style={{ fontSize: "1.8rem", fontWeight: 800, color: Number(item.average_score) >= 75 ? "var(--teal)" : "var(--blue)", lineHeight: 1 }}>
+                                {item.average_score}%
+                              </div>
+                              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "block" }}>
+                                AI Avg Score
+                              </span>
+                              {Number(item.excluded_from_average_count || 0) > 0 && (
+                                <span style={{ fontSize: "0.7rem", color: "#f59e0b", display: "block" }}>
+                                  {item.excluded_from_average_count} excluded
+                                </span>
+                              )}
                             </div>
-                            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Avg Score</span>
-                          </div>
+                          ) : (
+                            <div style={{ textAlign: "right" }}>
+                              <div style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--text-muted)", lineHeight: 1 }}>
+                                —
+                              </div>
+                              <span style={{ fontSize: "0.74rem", color: "var(--text-muted)", display: "block" }}>
+                                {Number(item.excluded_from_average_count || 0) > 0
+                                  ? `Unscored (${item.excluded_from_average_count} excluded)`
+                                  : "No AI score"}
+                              </span>
+                            </div>
+                          )
                         )}
 
                         <div style={{ display: "flex", gap: "0.5rem" }}>

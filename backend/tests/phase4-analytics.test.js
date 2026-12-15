@@ -1,4 +1,7 @@
 const assert = require("assert");
+const Interview = require("../models/Interview");
+const { generateReportSummary, getPrintableHtmlHandler } = require("../controllers/reportController");
+const { computeProgressionAndAverages, createAnalyticsHandlers } = require("../controllers/analyticsController");
 
 console.log("--------------------------------------------------");
 console.log("Running Phase 4 Analytics & Reports Tests...");
@@ -18,155 +21,345 @@ function test(name, fn) {
   }
 }
 
-// 1. Report summary generator logic test
-test("generateReportSummary correctly aggregates evaluated questions and computes average score", () => {
-  const interview = {
-    target_role: "Senior Full Stack Engineer",
-    difficulty: "senior",
-    interview_type: "technical",
-    status: "completed",
-    question_limit: 3,
-  };
-
-  const user = {
-    name: "Alex Developer",
-    email: "alex@example.com",
-  };
-
-  const items = [
-    {
-      position: 1,
-      category: "Architecture",
-      question_text: "Explain microservices trade-offs.",
-      answer_text: "Microservices improve team decoupling but introduce network latency and distributed data consistency challenges.",
-      scores: { overall: 85, relevance: 90, technical_correctness: 85, completeness: 80, reasoning_structure: 90, practical_tradeoffs: 80 },
-      strengths: ["Clear trade-off discussion"],
-      improvements: ["Mention distributed tracing tools"],
-      ideal_answer: "Ideal answer text...",
-    },
-    {
-      position: 2,
-      category: "Databases",
-      question_text: "How do you handle indexing in PostgreSQL?",
-      answer_text: "B-Tree indexes are standard; composite indexes must match query filter prefixes; partial indexes reduce index size.",
-      scores: { overall: 95, relevance: 95, technical_correctness: 95, completeness: 90, reasoning_structure: 95, practical_tradeoffs: 100 },
-      strengths: ["Excellent prefix rule explanation"],
-      improvements: [],
-      ideal_answer: "Ideal answer text...",
-    },
-  ];
-
-  // Replicate report generator function
-  let totalScore = 0;
-  let count = 0;
-  const questionsFeedback = [];
-
-  items.forEach((item) => {
-    const scores = item.scores || {};
-    if (typeof scores.overall === "number") {
-      totalScore += scores.overall;
-      count += 1;
-    }
-    questionsFeedback.push({
-      position: item.position,
-      category: item.category,
-      questionText: item.question_text,
-      answerText: item.answer_text,
-      scores: item.scores,
-      strengths: item.strengths,
-      improvements: item.improvements,
-    });
-  });
-
-  const averageScore = count > 0 ? Math.round(totalScore / count) : 0;
-
-  assert.strictEqual(count, 2);
-  assert.strictEqual(averageScore, 90, "Average score of 85 and 95 should be 90");
-  assert.strictEqual(questionsFeedback.length, 2);
-  assert.strictEqual(questionsFeedback[0].category, "Architecture");
-  assert.strictEqual(questionsFeedback[1].category, "Databases");
-});
-
-// 2. Analytics calculations with 0 sessions
-test("Analytics metrics gracefully handle 0 completed interviews without division by zero", () => {
-  const counts = {
-    total_interviews: "0",
-    completed_count: "0",
-    in_progress_count: "0",
-    abandoned_count: "0",
-  };
-
-  const total = parseInt(counts.total_interviews, 10);
-  const completed = parseInt(counts.completed_count, 10);
-  const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
-  const isSmallSample = completed < 3;
-
-  assert.strictEqual(completionRate, 0, "Completion rate should be 0%");
-  assert.strictEqual(isSmallSample, true, "Should flag small sample size");
-});
-
-// 3. Analytics dimension averages calculation
-test("Analytics calculates accurate dimension averages across multiple sessions", () => {
-  const sessions = [
-    {
-      score: 80,
-      dimensions: {
-        relevance: 80,
-        technical_correctness: 80,
-        completeness: 70,
-        reasoning_structure: 90,
-        practical_tradeoffs: 80,
-      },
-    },
-    {
-      score: 90,
-      dimensions: {
-        relevance: 90,
-        technical_correctness: 90,
-        completeness: 90,
-        reasoning_structure: 90,
-        practical_tradeoffs: 90,
-      },
-    },
-  ];
-
-  const sumOverall = sessions.reduce((acc, h) => acc + h.score, 0);
-  const avgOverall = Math.round(sumOverall / sessions.length);
-
-  const dimensionAverages = {
-    relevance: 0,
-    technical_correctness: 0,
-    completeness: 0,
-    reasoning_structure: 0,
-    practical_tradeoffs: 0,
-  };
-
-  Object.keys(dimensionAverages).forEach((key) => {
-    const sumDim = sessions.reduce((acc, h) => acc + h.dimensions[key], 0);
-    dimensionAverages[key] = Math.round(sumDim / sessions.length);
-  });
-
-  assert.strictEqual(avgOverall, 85);
-  assert.strictEqual(dimensionAverages.relevance, 85);
-  assert.strictEqual(dimensionAverages.technical_correctness, 85);
-  assert.strictEqual(dimensionAverages.completeness, 80);
-  assert.strictEqual(dimensionAverages.reasoning_structure, 90);
-  assert.strictEqual(dimensionAverages.practical_tradeoffs, 85);
-});
-
-// 4. Verification of mandatory disclaimer
-test("Report includes mandatory legal and algorithmic disclaimer", () => {
-  const disclaimer =
-    "This report provides structured technical practice feedback and rubric assessments. It does not certify hiring eligibility or replace comprehensive employer evaluations.";
-  assert.ok(disclaimer.includes("does not certify hiring eligibility"), "Disclaimer must contain explicit disclaimer clause");
-});
-
-console.log("--------------------------------------------------");
-console.log(`Phase 4 Tests Finished: ${passed} passed, ${failed} failed`);
-console.log("--------------------------------------------------");
-
-if (failed > 0) {
-  process.exit(1);
-} else {
-  process.exit(0);
+async function testAsync(name, fn) {
+  try {
+    await fn();
+    console.log(`[PASS] ${name}`);
+    passed++;
+  } catch (err) {
+    console.error(`[FAIL] ${name}:`, err.message);
+    failed++;
+  }
 }
+
+async function runAll() {
+  // 1. Real generateReportSummary excludes non-AI and legacy NULL rows and preserves honest labels
+  test("generateReportSummary averages only verified AI rows and excludes unavailable/legacy NULL rows", () => {
+    const interview = {
+      target_role: "Senior Full Stack Engineer",
+      difficulty: "senior",
+      interview_type: "technical",
+      status: "completed",
+      question_limit: 4,
+    };
+
+    const user = {
+      name: "Alex Developer",
+      email: "alex@example.com",
+    };
+
+    const items = [
+      {
+        position: 1,
+        category: "Architecture",
+        question_text: "Explain microservices trade-offs.",
+        question_metadata: { source: "curated_catalogue" },
+        answer_id: "ans-1",
+        answer_text: "Microservices improve decoupling.",
+        evaluation_source: "ai",
+        evaluation_status: "completed",
+        scores: { overall: 86, relevance: 90, technical_correctness: 85, completeness: 80, reasoning_structure: 90, practical_tradeoffs: 85 },
+        strengths: ["Clear trade-off discussion"],
+        improvements: ["Mention distributed tracing tools"],
+        ideal_answer: "Ideal answer text...",
+      },
+      {
+        position: 2,
+        category: "Databases",
+        question_text: "How do you handle indexing in PostgreSQL?",
+        question_metadata: { source: "gemini-2.5-flash" },
+        answer_id: "ans-2",
+        answer_text: "B-Tree indexes match prefixes.",
+        evaluation_source: null,
+        evaluation_status: null, // Legacy NULL row
+        scores: { overall: 20 }, // Must be excluded from AI average!
+        strengths: [],
+        improvements: [],
+      },
+      {
+        position: 3,
+        category: "Caching",
+        question_text: "How do you prevent cache stampedes?",
+        question_metadata: { source: "gemini-2.5-flash" },
+        answer_id: "ans-3",
+        answer_text: "Use mutex locks and jittered TTLs.",
+        evaluation_source: "practice_estimate",
+        evaluation_status: "unavailable",
+        scores: { practiceMetrics: { answered: true, wordCount: 6, timeTakenSeconds: 19 } },
+      },
+    ];
+
+    const summary = generateReportSummary(interview, items, user);
+    assert.strictEqual(summary.aiEvaluatedCount, 1);
+    assert.strictEqual(summary.excludedCount, 2);
+    assert.strictEqual(summary.overallScore, 86);
+    assert.strictEqual(summary.hasSampleQuestions, true);
+    assert.strictEqual(summary.disclaimer, "Practice feedback generated by AI. Not a hiring decision.");
+    assert.strictEqual(summary.questionsFeedback[1].evaluationSource, null);
+    assert.strictEqual(summary.questionsFeedback[1].evaluationStatus, null);
+    assert.strictEqual(summary.questionsFeedback[2].practiceMetrics.timeTakenSeconds, 19);
+  });
+
+  // 2. Zero AI evaluations produces null overallScore rather than 0
+  test("generateReportSummary returns null overallScore when all answers are unavailable or legacy NULL", () => {
+    const summary = generateReportSummary(
+      { target_role: "Backend Engineer", difficulty: "entry", interview_type: "technical", status: "completed", question_limit: 2 },
+      [
+        {
+          position: 1,
+          category: "APIs",
+          question_text: "Explain REST.",
+          answer_id: "a1",
+          answer_text: "Stateless HTTP endpoints.",
+          evaluation_source: "practice_estimate",
+          evaluation_status: "unavailable",
+          scores: { practiceMetrics: { answered: true, wordCount: 3 } },
+        },
+        {
+          position: 2,
+          category: "SQL",
+          question_text: "Explain JOINs.",
+          answer_id: "a2",
+          answer_text: "Inner join matches common keys.",
+          evaluation_source: null,
+          evaluation_status: null,
+          scores: { overall: 70 },
+        },
+      ],
+      { name: "Test Candidate", email: "test@example.com" }
+    );
+
+    assert.strictEqual(summary.overallScore, null);
+    assert.strictEqual(summary.aiEvaluatedCount, 0);
+    assert.strictEqual(summary.excludedCount, 2);
+  });
+
+  // 3. computeProgressionAndAverages filters out unevaluated sessions cleanly
+  test("computeProgressionAndAverages skips sessions without AI evaluations and tracks excluded count", () => {
+    const agg = computeProgressionAndAverages(
+      [
+        {
+          id: "s1",
+          target_role: "Backend Engineer",
+          difficulty: "intermediate",
+          created_at: "2026-12-01T10:00:00Z",
+          ai_evaluated_count: 2,
+          excluded_count: 1,
+          overall_score: "80",
+          relevance: "80",
+          technical_correctness: "80",
+          completeness: "80",
+          reasoning_structure: "80",
+          practical_tradeoffs: "80",
+        },
+        {
+          id: "s2",
+          target_role: "Backend Engineer",
+          difficulty: "intermediate",
+          created_at: "2026-12-02T10:00:00Z",
+          ai_evaluated_count: 0,
+          excluded_count: 3,
+          overall_score: null,
+        },
+        {
+          id: "s3",
+          target_role: "Backend Engineer",
+          difficulty: "senior",
+          created_at: "2026-12-03T10:00:00Z",
+          ai_evaluated_count: 1,
+          excluded_count: 0,
+          overall_score: "90",
+          relevance: "90",
+          technical_correctness: "90",
+          completeness: "90",
+          reasoning_structure: "90",
+          practical_tradeoffs: "90",
+        },
+      ],
+      { ai_evaluated_answer_count: 3, excluded_answer_count: 4 }
+    );
+
+    assert.strictEqual(agg.avgOverall, 85);
+    assert.strictEqual(agg.history.length, 2, "Session s2 with 0 AI evaluations must not appear in progression chart");
+    assert.strictEqual(agg.aiEvaluatedAnswerCount, 3);
+    assert.strictEqual(agg.excludedAnswerCount, 4);
+
+    const emptyAgg = computeProgressionAndAverages(
+      [{ id: "s4", ai_evaluated_count: 0, excluded_count: 2, overall_score: null }],
+      { ai_evaluated_answer_count: 0, excluded_answer_count: 2 }
+    );
+    assert.strictEqual(emptyAgg.avgOverall, null);
+    assert.strictEqual(emptyAgg.dimensionAverages.overall, undefined);
+    assert.strictEqual(emptyAgg.dimensionAverages.relevance, null);
+    assert.strictEqual(emptyAgg.excludedAnswerCount, 2);
+  });
+
+  // 4. SQL provenance filters exist in controller queries and handler works cleanly with mock DB
+  await testAsync("analyticsController queries filter on evaluation_source = ai and evaluation_status = completed", async () => {
+    const queries = [];
+    const mockDb = {
+      query: async (sql) => {
+        queries.push(sql);
+        if (sql.includes("total_interviews")) {
+          return {
+            rows: [{ total_interviews: "2", completed_count: "2", in_progress_count: "0", abandoned_count: "0", pending_count: "0" }],
+          };
+        }
+        if (sql.includes("FROM interviews i") && sql.includes("GROUP BY i.id")) {
+          return {
+            rows: [
+              {
+                id: "int-ai",
+                target_role: "Backend Engineer",
+                difficulty: "intermediate",
+                created_at: "2026-12-05T00:00:00Z",
+                ai_evaluated_count: 1,
+                excluded_count: 1,
+                overall_score: "82",
+                relevance: "84",
+                technical_correctness: "82",
+                completeness: "80",
+                reasoning_structure: "82",
+                practical_tradeoffs: "82",
+              },
+            ],
+          };
+        }
+        if (sql.includes("excluded_answer_count")) {
+          return { rows: [{ ai_evaluated_answer_count: 1, excluded_answer_count: 2 }] };
+        }
+        if (sql.includes("weekly")) {
+          return { rows: [] };
+        }
+        if (sql.includes("category_average_score")) {
+          return {
+            rows: [
+              { category: "Databases", questions_evaluated: 1, excluded_count: 1, category_average_score: "82" },
+              { category: "Legacy Only", questions_evaluated: 0, excluded_count: 1, category_average_score: null },
+            ],
+          };
+        }
+        return { rows: [] };
+      },
+    };
+
+    const handlers = createAnalyticsHandlers({ db: mockDb });
+    let ovRes = null;
+    await handlers.getAnalyticsOverview(
+      { user: { id: "user-1" } },
+      { status: () => ({ json: (b) => { ovRes = b; } }) },
+      (err) => { throw err; }
+    );
+    assert.strictEqual(ovRes.data.metrics.averageOverallScore, 82);
+    assert.strictEqual(ovRes.data.metrics.excludedAnswerCount, 2);
+
+    let skRes = null;
+    await handlers.getSkillsAnalytics(
+      { user: { id: "user-1" } },
+      { status: () => ({ json: (b) => { skRes = b; } }) },
+      (err) => { throw err; }
+    );
+    assert.strictEqual(skRes.data.categories.length, 1);
+    assert.strictEqual(skRes.data.excludedCount, 2);
+    assert.ok(queries.some((q) => q.includes("evaluation_source = 'ai'") && q.includes("evaluation_status = 'completed'")));
+  });
+
+  // 5. Printable HTML report renders honest provenance labels & handles legacy NULL rows without crashing
+  await testAsync("getPrintableHtmlHandler renders AI, unavailable practice metrics, legacy unverified, and mandatory disclaimer", async () => {
+    const origGetFull = Interview.getFullSessionDetails;
+    Interview.getFullSessionDetails = async () => ({
+      interview: {
+        id: "int-html-1",
+        target_role: "Full Stack Engineer",
+        difficulty: "intermediate",
+        interview_type: "technical",
+        status: "completed",
+        question_limit: 3,
+      },
+      items: [
+        {
+          position: 1,
+          category: "React",
+          question_text: "Explain keys in React lists.",
+          question_metadata: { source: "curated_catalogue" },
+          answer_id: "a1",
+          answer_text: "Keys help reconciliation identify items.",
+          evaluation_source: "ai",
+          evaluation_status: "completed",
+          scores: { overall: 88 },
+          strengths: ["Clear"],
+          improvements: ["Examples"],
+          ideal_answer: "Keys give stable identity across renders.",
+        },
+        {
+          position: 2,
+          category: "Node.js",
+          question_text: "Explain streams.",
+          question_metadata: { source: "gemini-2.5-flash" },
+          answer_id: "a2",
+          answer_text: "Streams process chunks with backpressure.",
+          evaluation_source: "practice_estimate",
+          evaluation_status: "unavailable",
+          scores: { practiceMetrics: { answered: true, wordCount: 6, timeTakenSeconds: 12 } },
+        },
+        {
+          position: 3,
+          category: "SQL",
+          question_text: "Explain vacuum.",
+          answer_id: "a3",
+          answer_text: "Reclaims dead tuples.",
+          evaluation_source: null,
+          evaluation_status: null,
+          scores: { overall: 15 },
+        },
+      ],
+    });
+
+    try {
+      let sentHtml = "";
+      let statusCode = 0;
+      await getPrintableHtmlHandler(
+        { params: { id: "int-html-1" }, user: { id: "u1", name: "Sam", email: "sam@example.com" } },
+        {
+          setHeader: () => {},
+          status: (code) => {
+            statusCode = code;
+            return {
+              send: (html) => {
+                sentHtml = html;
+              },
+            };
+          },
+        },
+        (err) => {
+          throw err;
+        }
+      );
+
+      assert.strictEqual(statusCode, 200);
+      assert.ok(sentHtml.includes("88%"), "Overall AI score must remain 88% (legacy 15 excluded)");
+      assert.ok(sentHtml.includes("Sample questions, not AI-generated"));
+      assert.ok(sentHtml.includes("Evaluation unavailable (not scored)"));
+      assert.ok(sentHtml.includes("Practice Metrics (AI scoring was unavailable)"));
+      assert.ok(sentHtml.includes("Legacy, unverified"));
+      assert.ok(sentHtml.includes("Practice feedback generated by AI. Not a hiring decision."));
+    } finally {
+      Interview.getFullSessionDetails = origGetFull;
+    }
+  });
+
+  console.log("--------------------------------------------------");
+  console.log(`Phase 4 Tests Finished: ${passed} passed, ${failed} failed`);
+  console.log("--------------------------------------------------");
+
+  if (failed > 0) {
+    process.exit(1);
+  } else {
+    process.exit(0);
+  }
+}
+
+runAll().catch((err) => {
+  console.error("Test execution error:", err);
+  process.exit(1);
+});

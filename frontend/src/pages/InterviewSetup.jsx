@@ -2,8 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
-import Loader from "../components/Loader";
-import { createInterviewRequest } from "../services/interviewService";
+import { createInterviewRequest, getInterviewStatusRequest } from "../services/interviewService";
 import { getResumesRequest } from "../services/resumeService";
 import { getJobsRequest } from "../services/jobService";
 import { getApiErrorMessage } from "../services/api";
@@ -67,24 +66,24 @@ function InterviewSetup() {
 
   const [resumes, setResumes] = useState([]);
   const [jobs, setJobs] = useState([]);
-  const [isLoadingData, setIsLoadingData] = useState(true);
+  const [interviewStatus, setInterviewStatus] = useState(null);
   const [isStarting, setIsStarting] = useState(false);
 
   useEffect(() => {
     const fetchContextOptions = async () => {
-      try {
-        const [rRes, jRes] = await Promise.allSettled([
-          getResumesRequest(),
-          getJobsRequest(),
-        ]);
-        if (rRes.status === "fulfilled" && rRes.value.success) {
-          setResumes(rRes.value.data || []);
-        }
-        if (jRes.status === "fulfilled" && jRes.value.success) {
-          setJobs(jRes.value.data || []);
-        }
-      } finally {
-        setIsLoadingData(false);
+      const [rRes, jRes, sRes] = await Promise.allSettled([
+        getResumesRequest(),
+        getJobsRequest(),
+        getInterviewStatusRequest(),
+      ]);
+      if (rRes.status === "fulfilled" && rRes.value.success) {
+        setResumes(rRes.value.data || []);
+      }
+      if (jRes.status === "fulfilled" && jRes.value.success) {
+        setJobs(jRes.value.data || []);
+      }
+      if (sRes.status === "fulfilled" && sRes.value.success) {
+        setInterviewStatus(sRes.value.data || null);
       }
     };
 
@@ -152,10 +151,45 @@ function InterviewSetup() {
               <h1>Configure Mock Interview</h1>
               <p>
                 3-step guided interview wizard. Set your target role, focus track, seniority level,
-                and attach your resume or job description for personalized AI questions.
+                and attach your resume or job description for tailored session questions.
               </p>
             </div>
           </div>
+
+          {interviewStatus && !interviewStatus.aiConfigured && (
+            <div
+              role="status"
+              style={{
+                marginBottom: "1.25rem",
+                padding: "0.9rem 1.2rem",
+                borderRadius: "14px",
+                background: "rgba(255, 193, 7, 0.1)",
+                border: "1px solid rgba(255, 193, 7, 0.35)",
+                color: "var(--title)",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: "0.65rem",
+                fontSize: "0.9rem",
+              }}
+            >
+              <span
+                style={{
+                  padding: "0.2rem 0.65rem",
+                  borderRadius: "999px",
+                  background: "rgba(255, 193, 7, 0.18)",
+                  color: "#f59e0b",
+                  fontWeight: 700,
+                  fontSize: "0.76rem",
+                }}
+              >
+                Sample questions, not AI-generated
+              </span>
+              <span style={{ color: "var(--text-muted)" }}>
+                AI model is currently unavailable, so this session will use curated sample questions and record objective practice metrics without AI correctness scores.
+              </span>
+            </div>
+          )}
 
           {/* 3-Step Wizard Tracker */}
           <div className="wizard-steps-container">

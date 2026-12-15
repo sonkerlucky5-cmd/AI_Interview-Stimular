@@ -13,11 +13,13 @@ function Analytics() {
   const [overview, setOverview] = useState(null);
   const [skillsData, setSkillsData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     const fetchAnalytics = async () => {
       try {
         setIsLoading(true);
+        setLoadError("");
         const [ovRes, skRes] = await Promise.allSettled([
           getAnalyticsOverviewRequest(),
           getSkillsAnalyticsRequest(),
@@ -29,8 +31,13 @@ function Analytics() {
         if (skRes.status === "fulfilled" && skRes.value.success) {
           setSkillsData(skRes.value.data);
         }
+        if (ovRes.status === "rejected" || skRes.status === "rejected") {
+          setLoadError("Some analytics panels failed to load. Please refresh to retry.");
+        }
       } catch (err) {
-        toast.error(getApiErrorMessage(err, "Failed to load analytics data."));
+        const msg = getApiErrorMessage(err, "Failed to load analytics data.");
+        setLoadError(msg);
+        toast.error(msg);
       } finally {
         setIsLoading(false);
       }
@@ -40,6 +47,7 @@ function Analytics() {
   }, []);
 
   const getScoreColor = (score) => {
+    if (score === null || score === undefined) return "var(--text-muted)";
     if (score >= 80) return "var(--teal)";
     if (score >= 60) return "var(--blue)";
     return "var(--danger)";
@@ -50,6 +58,12 @@ function Analytics() {
   const timeline = overview?.progressionTimeline || [];
   const topStrengths = skillsData?.topStrengths || [];
   const practiceGaps = skillsData?.practiceGaps || [];
+  const hasAiAverage =
+    metrics.averageOverallScore !== null &&
+    metrics.averageOverallScore !== undefined &&
+    Number(metrics.aiScoredSessionCount ?? 0) > 0;
+  const excludedAnswerCount = Number(metrics.excludedAnswerCount || 0);
+  const skillsExcludedCount = Number(skillsData?.excludedCount || 0);
 
   return (
     <div className="page page--dashboard">
@@ -73,6 +87,23 @@ function Analytics() {
             </div>
           </div>
 
+          {loadError && (
+            <div
+              role="alert"
+              style={{
+                padding: "0.9rem 1.25rem",
+                borderRadius: "10px",
+                background: "rgba(255, 77, 109, 0.12)",
+                border: "1px solid rgba(255, 77, 109, 0.35)",
+                color: "var(--danger)",
+                marginBottom: "1.5rem",
+                fontSize: "0.9rem",
+              }}
+            >
+              {loadError}
+            </div>
+          )}
+
           {isLoading ? (
             <div style={{ textAlign: "center", padding: "4rem" }}>
               <Loader />
@@ -82,17 +113,21 @@ function Analytics() {
               {/* Stat Cards Grid */}
               <div className="metrics-grid" style={{ marginBottom: "2rem" }}>
                 <article className="glass-card">
-                  <span className="metric-card__label">Average Rubric Score</span>
-                  <strong style={{ color: getScoreColor(metrics.averageOverallScore || 0) }}>
-                    {metrics.averageOverallScore || 0}%
+                  <span className="metric-card__label">Average AI Rubric Score</span>
+                  <strong style={{ color: hasAiAverage ? getScoreColor(metrics.averageOverallScore) : "var(--text-muted)" }}>
+                    {hasAiAverage ? `${metrics.averageOverallScore}%` : "—"}
                   </strong>
-                  <p>Aggregate score across all completed interviews.</p>
+                  <p>
+                    {hasAiAverage
+                      ? `Across ${metrics.aiScoredSessionCount} AI-evaluated session${metrics.aiScoredSessionCount === 1 ? "" : "s"}.`
+                      : "Only verified AI-evaluated answers are averaged."}
+                  </p>
                 </article>
 
                 <article className="glass-card">
                   <span className="metric-card__label">Completed Interviews</span>
                   <strong>{metrics.completedCount || 0}</strong>
-                  <p>Full mock sessions evaluated and archived.</p>
+                  <p>Full mock sessions completed ({metrics.aiScoredSessionCount || 0} AI-scored).</p>
                 </article>
 
                 <article className="glass-card">
@@ -103,6 +138,24 @@ function Analytics() {
                   <p>{metrics.totalInterviews || 0} total sessions initiated.</p>
                 </article>
               </div>
+
+              {excludedAnswerCount > 0 && (
+                <div
+                  style={{
+                    background: "rgba(255, 193, 7, 0.08)",
+                    borderLeft: "3px solid #f59e0b",
+                    padding: "0.95rem 1.25rem",
+                    borderRadius: "8px",
+                    marginBottom: "1.25rem",
+                    fontSize: "0.9rem",
+                    color: "var(--text)",
+                  }}
+                >
+                  ℹ️ <strong>Excluded Answers ({excludedAnswerCount}):</strong> {excludedAnswerCount}{" "}
+                  answer{excludedAnswerCount === 1 ? " has" : "s have"} no verified AI evaluation (either unavailable or legacy, unverified) and{" "}
+                  {excludedAnswerCount === 1 ? "is" : "are"} excluded from all score averages.
+                </div>
+              )}
 
               {/* Small Sample Notice */}
               {metrics.isSmallSample && (
@@ -130,11 +183,11 @@ function Analytics() {
 
                 <div style={{ display: "grid", gap: "1.25rem" }}>
                   {[
-                    { label: "Relevance & Direct Answers", score: dimAvg.relevance || 0, desc: "Addresses the exact question asked without wandering" },
-                    { label: "Technical Accuracy & Concepts", score: dimAvg.technical_correctness || 0, desc: "Accurate terminology, mechanisms, and syntax" },
-                    { label: "Completeness & Architectural Depth", score: dimAvg.completeness || 0, desc: "Covers core components and subtle edge cases" },
-                    { label: "Reasoning Structure & Clarity", score: dimAvg.reasoning_structure || 0, desc: "Logical narrative flow and articulate explanations" },
-                    { label: "Practical Trade-offs & Production Realities", score: dimAvg.practical_tradeoffs || 0, desc: "Evaluates memory, latency, and maintainability trade-offs" },
+                    { label: "Relevance & Direct Answers", score: hasAiAverage ? dimAvg.relevance : null, desc: "Addresses the exact question asked without wandering" },
+                    { label: "Technical Accuracy & Concepts", score: hasAiAverage ? dimAvg.technical_correctness : null, desc: "Accurate terminology, mechanisms, and syntax" },
+                    { label: "Completeness & Architectural Depth", score: hasAiAverage ? dimAvg.completeness : null, desc: "Covers core components and subtle edge cases" },
+                    { label: "Reasoning Structure & Clarity", score: hasAiAverage ? dimAvg.reasoning_structure : null, desc: "Logical narrative flow and articulate explanations" },
+                    { label: "Practical Trade-offs & Production Realities", score: hasAiAverage ? dimAvg.practical_tradeoffs : null, desc: "Evaluates memory, latency, and maintainability trade-offs" },
                   ].map((dim) => (
                     <div key={dim.label}>
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "0.3rem" }}>
@@ -145,7 +198,7 @@ function Analytics() {
                           </span>
                         </div>
                         <span style={{ fontWeight: 700, fontSize: "1.1rem", color: getScoreColor(dim.score) }}>
-                          {dim.score}%
+                          {dim.score !== null && dim.score !== undefined ? `${dim.score}%` : "—"}
                         </span>
                       </div>
                       <div
@@ -159,7 +212,7 @@ function Analytics() {
                         <div
                           style={{
                             height: "100%",
-                            width: `${Math.max(2, dim.score)}%`,
+                            width: `${dim.score !== null && dim.score !== undefined ? Math.max(2, dim.score) : 0}%`,
                             background: getScoreColor(dim.score),
                             borderRadius: "4px",
                             transition: "width 0.5s ease",
@@ -169,6 +222,12 @@ function Analytics() {
                     </div>
                   ))}
                 </div>
+                {skillsExcludedCount > 0 && (
+                  <p style={{ margin: "1.15rem 0 0", fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                    Note: {skillsExcludedCount} answer{skillsExcludedCount === 1 ? "" : "s"} without verified AI scoring{" "}
+                    {skillsExcludedCount === 1 ? "was" : "were"} excluded from category strengths and gaps.
+                  </p>
+                )}
               </div>
 
               {/* Competencies: Top Strengths vs Practice Gaps */}

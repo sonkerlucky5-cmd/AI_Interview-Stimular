@@ -24,7 +24,8 @@ export default function Dashboard() {
   const { theme } = useTheme();
   const isLight = theme === "light";
   const [interviewCount, setInterviewCount] = useState(0);
-  const [completedCount, setCompletedCount] = useState(0);
+  const [aiScoredSessionCount, setAiScoredSessionCount] = useState(0);
+  const [excludedAnswerCount, setExcludedAnswerCount] = useState(0);
   const [averageScore, setAverageScore] = useState(null);
   const [dimensionAverages, setDimensionAverages] = useState({});
   const [resumeCount, setResumeCount] = useState(0);
@@ -65,9 +66,12 @@ export default function Dashboard() {
         if (aRes.status === "fulfilled" && aRes.value?.success) {
           const metrics = aRes.value.data?.metrics || {};
           setInterviewCount(metrics.totalInterviews || 0);
-          setCompletedCount(metrics.completedCount || 0);
+          setAiScoredSessionCount(metrics.aiScoredSessionCount || 0);
+          setExcludedAnswerCount(metrics.excludedAnswerCount || 0);
           setAverageScore(
-            metrics.completedCount > 0 ? metrics.averageOverallScore : null
+            metrics.aiScoredSessionCount > 0 && metrics.averageOverallScore !== null
+              ? metrics.averageOverallScore
+              : null
           );
           if (aRes.value.data?.dimensionAverages) {
             setDimensionAverages(aRes.value.data.dimensionAverages);
@@ -254,7 +258,7 @@ export default function Dashboard() {
               }
             />
 
-            {/* StatCard 2: Average Score (Q2: Option A) */}
+            {/* StatCard 2: Average Score (strictly verified AI averages only) */}
             <StatCard
               label="Average Score"
               value={isLoading ? "…" : averageScore === null ? "—" : `${averageScore}%`}
@@ -263,9 +267,11 @@ export default function Dashboard() {
               change={
                 isLoading
                   ? "…"
-                  : completedCount > 0
-                  ? `Across ${completedCount} evaluated sessions`
-                  : "Complete an interview to see score"
+                  : aiScoredSessionCount > 0
+                  ? `Across ${aiScoredSessionCount} AI-scored session${aiScoredSessionCount === 1 ? "" : "s"}${excludedAnswerCount > 0 ? ` (${excludedAnswerCount} excluded)` : ""}`
+                  : excludedAnswerCount > 0
+                  ? `${excludedAnswerCount} unevaluated/legacy excluded`
+                  : "Complete an AI-scored session"
               }
             />
 
@@ -470,8 +476,11 @@ export default function Dashboard() {
                 <SkillRadarChart dimensions={dimensionAverages} size={290} />
               </div>
 
-              <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.85rem", fontSize: "0.82rem", color: "var(--text-muted)", borderTop: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.06))", paddingTop: "0.85rem" }}>
-                <span>Scored sessions: <strong>{completedCount}</strong></span>
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.85rem", fontSize: "0.82rem", color: "var(--text-muted)", borderTop: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.06))", paddingTop: "0.85rem" }}>
+                <span>
+                  AI-scored sessions: <strong>{aiScoredSessionCount}</strong>
+                  {excludedAnswerCount > 0 ? ` (${excludedAnswerCount} answers excluded)` : ""}
+                </span>
                 <Link to="/analytics" style={{ color: "var(--accent-mint)", fontWeight: 600 }}>
                   Detailed Breakdown →
                 </Link>

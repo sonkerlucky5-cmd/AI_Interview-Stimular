@@ -256,6 +256,10 @@ test("Per-user route rate limiters isolate users and attach to expensive AI/uplo
   assert.ok(countMiddlewares(interviewRouter, "/:id/answers") >= 2);
   assert.ok(countMiddlewares(interviewRouter, "/:id/next-question") >= 2);
   assert.ok(countMiddlewares(interviewRouter, "/:id/complete") >= 2);
+  assert.ok(countMiddlewares(interviewRouter, "/:id/retry-evaluations") >= 2);
+  const statusIdx = interviewRouter.stack.findIndex((item) => item.route && item.route.path === "/status");
+  const paramIdx = interviewRouter.stack.findIndex((item) => item.route && item.route.path === "/:id");
+  assert.ok(statusIdx !== -1 && paramIdx !== -1 && statusIdx < paramIdx, "GET /status must precede GET /:id");
   assert.ok(countMiddlewares(learningPlanRouter, "/") >= 2);
   assert.ok(countMiddlewares(learningPlanRouter, "/:id/regenerate") >= 2);
   assert.ok(countMiddlewares(resumeRouter, "/") >= 3);
@@ -283,6 +287,25 @@ test("Per-user route rate limiters isolate users and attach to expensive AI/uplo
 
     currentUserId = "user-rate-2";
     assert.strictEqual((await fetch(`${baseUrl}/ai-action`, { method: "POST" })).status, 200);
+  });
+
+  // Verify real retryEvaluationsLimiter mounted on interviewRouter enforces max 5/15m per user
+  const retryLayer = interviewRouter.stack.find(
+    (item) => item.route && item.route.path === "/:id/retry-evaluations" && item.route.methods.post
+  );
+  assert.ok(retryLayer && retryLayer.route.stack.length >= 2);
+  const retryRateLimiterMw = retryLayer.route.stack[0].handle;
+  const retryApp = express();
+  retryApp.use((req, _res, next) => {
+    req.user = { id: "user-retry-rl-1" };
+    next();
+  });
+  retryApp.post("/retry", retryRateLimiterMw, (_req, res) => res.status(200).json({ ok: true }));
+  await withServer(retryApp, async (baseUrl) => {
+    for (let i = 0; i < 5; i += 1) {
+      assert.strictEqual((await fetch(`${baseUrl}/retry`, { method: "POST" })).status, 200);
+    }
+    assert.strictEqual((await fetch(`${baseUrl}/retry`, { method: "POST" })).status, 429);
   });
 });
 

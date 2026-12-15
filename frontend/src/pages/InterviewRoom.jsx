@@ -60,17 +60,28 @@ function InterviewRoom() {
 
   // Voice speech mode state
   const [isRecording, setIsRecording] = useState(false);
-  const [hasVoiceSupport, setHasVoiceSupport] = useState(true);
+  const [hasVoiceSupport, setHasVoiceSupport] = useState(
+    () => typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
+  );
   const [voiceNotice, setVoiceNotice] = useState("");
   const recognitionRef = useRef(null);
   const timerRef = useRef(null);
+  const questionStartedAtRef = useRef(0);
+
+  const safeStopRecognition = () => {
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      return false;
+    }
+    return true;
+  };
 
   // Initialize browser WebSpeech if supported
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      setHasVoiceSupport(false);
-      return;
+      return undefined;
     }
 
     try {
@@ -107,15 +118,11 @@ function InterviewRoom() {
 
       recognitionRef.current = recognition;
     } catch {
-      setHasVoiceSupport(false);
+      queueMicrotask(() => setHasVoiceSupport(false));
     }
 
     return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {}
-      }
+      safeStopRecognition();
     };
   }, []);
 
@@ -126,9 +133,7 @@ function InterviewRoom() {
     }
 
     if (isRecording) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {}
+      safeStopRecognition();
       setIsRecording(false);
     } else {
       setVoiceNotice("");
@@ -202,6 +207,7 @@ function InterviewRoom() {
             question_text: unanswered.question_text,
             category: unanswered.category,
             difficulty: unanswered.difficulty,
+            metadata: unanswered.question_metadata || null,
           };
           setCurrentQuestion(loadedQuestion);
           setAnswerText(readSessionDraft(id, loadedQuestion.position));
@@ -235,13 +241,15 @@ function InterviewRoom() {
     }
 
     if (isRecording) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {}
+      safeStopRecognition();
       setIsRecording(false);
     }
 
     const activePosition = currentQuestion?.position;
+    const durationSeconds =
+      questionStartedAtRef.current > 0
+        ? Math.max(0, Math.round((Date.now() - questionStartedAtRef.current) / 1000))
+        : secondsElapsed;
 
     try {
       setIsSubmitting(true);
@@ -251,6 +259,7 @@ function InterviewRoom() {
         position: activePosition,
         answerText: answerText.trim(),
         transcript: answerText.trim(),
+        durationSeconds,
         idempotencyKey: `ans_${id}_q${activePosition}_${Date.now()}`,
       });
 
@@ -258,7 +267,11 @@ function InterviewRoom() {
         throw new Error("Failed to save answer.");
       }
 
-      toast.success(`Question ${activePosition} evaluated!`);
+      if (subRes.data?.evaluation?.evaluation_status === "unavailable") {
+        toast(`Question ${activePosition} saved. AI evaluation unavailable — practice metrics recorded.`);
+      } else {
+        toast.success(`Question ${activePosition} evaluated!`);
+      }
 
       // 2. Request next question BEFORE clearing answerText / draft so failures preserve user recovery
       const nextRes = await nextQuestionRequest(id);
@@ -305,6 +318,11 @@ function InterviewRoom() {
     writeSessionDraft(id, currentQuestion.position, answerText);
   }, [id, currentQuestion?.position, answerText]);
 
+  useEffect(() => {
+    if (!currentQuestion?.position) return;
+    questionStartedAtRef.current = Date.now();
+  }, [currentQuestion?.position]);
+
   const formatTimer = (totalSeconds) => {
     const mins = Math.floor(totalSeconds / 60);
     const secs = totalSeconds % 60;
@@ -312,6 +330,7 @@ function InterviewRoom() {
   };
 
   const wordCount = answerText.trim().split(/\s+/).filter(Boolean).length;
+  const isSampleQuestion = currentQuestion?.metadata?.source === "curated_catalogue";
   const progressPercent = session && currentQuestion
     ? Math.round(((currentQuestion.position - 1) / session.question_limit) * 100)
     : 0;
@@ -338,11 +357,11 @@ function InterviewRoom() {
                 width: "7px",
                 height: "7px",
                 borderRadius: "999px",
-                background: "var(--accent-mint)",
-                boxShadow: "0 0 10px var(--accent-mint)",
+                background: isSampleQuestion ? "#f59e0b" : "var(--accent-mint)",
+                boxShadow: isSampleQuestion ? "0 0 10px rgba(245, 158, 11, 0.7)" : "0 0 10px var(--accent-mint)",
               }}
             />
-            <span>Live AI Mock Interview</span>
+            <span>{isSampleQuestion ? "Mock Interview (Sample Mode)" : "Live AI Mock Interview"}</span>
           </div>
 
           <h1 style={{ margin: 0, fontSize: "1.25rem", color: "var(--title)", fontWeight: 800 }}>
@@ -418,7 +437,7 @@ function InterviewRoom() {
           {/* Question Stage Card */}
           <div className="question-card-stage">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}>
-              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
                 <span
                   style={{
                     background: "rgba(0, 245, 184, 0.12)",
@@ -432,6 +451,21 @@ function InterviewRoom() {
                 >
                   {currentQuestion?.category || "Core Engineering"}
                 </span>
+                {isSampleQuestion && (
+                  <span
+                    style={{
+                      background: "rgba(255, 193, 7, 0.14)",
+                      color: "#f59e0b",
+                      border: "1px solid rgba(255, 193, 7, 0.35)",
+                      padding: "0.25rem 0.75rem",
+                      borderRadius: "999px",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                    }}
+                  >
+                    Sample questions, not AI-generated
+                  </span>
+                )}
                 <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
                   Question #{currentQuestion?.position}
                 </span>

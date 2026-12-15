@@ -40,7 +40,17 @@ export const abandonInterviewRequest = async (id) => {
   return data;
 };
 
+export const getInterviewStatusRequest = async () => {
+  const { data } = await api.get("/interviews/status");
+  return data;
+};
+
 export const getInterviewEvaluationsRequest = async (id) => {
   const { data } = await api.get(`/interviews/${id}/evaluations`);
+  return data;
+};
+
+export const retryEvaluationsRequest = async (id, payload = {}) => {
+  const { data } = await api.post(`/interviews/${id}/retry-evaluations`, payload);
   return data;
 };
