@@ -1,0 +1,41 @@
+# DEVICE_COMPATIBILITY_REPORT — Multi-Viewport & Orientation Matrix (`320px` to `3840px`)
+
+> **Scope & Honesty Standard:** Documents the breakpoint architecture implemented in `frontend/src/css/responsive.css` (imported once at `frontend/src/main.jsx:6`) layered over `layout.css`, `components.css`, `pages.css`, `home.css`, and `HoloHero.css`. Every CSS rule is compiled inside Vite's verified production bundle (`150` modules, `0` ESLint errors/warnings). Because live Chrome DevTools MCP execution was blocked by missing `DevToolsActivePort` (see [RESPONSIVE_TEST_RESULTS.md](./RESPONSIVE_TEST_RESULTS.md)), pixel-level DOM checks are marked **`CSS-COVERED / LIVE-CHROME-PENDING`** rather than fabricated.
+
+---
+
+## 1. Viewport Width Coverage Matrix (`320px` – `3840px`)
+
+| Width (px) | Target Device Class | Active `responsive.css` & Base Breakpoints | Key Layout & Typography Behaviors | Screen vs Print & Theme | Verification State |
+|---|---|---|---|---|---|
+| **320px** | Legacy compact phone (iPhone SE 1st Gen, Galaxy Mini) | `@media (max-width: 359px)`, `<=375px`, `<=480px`, `<=640px`, `<=768px`, `<=992px`, `<=1080px` | Register role pills drop to `1fr`; `.home-stats` stacks to `1fr`; `minmax(230..320px, 1fr)` inline grids become single-column; HoloHero/Cyber cards clamp inside edges (`left/right: 0`); Auth/card padding tightens cleanly. | Dark & Light (`data-theme`) + `@media print` isolated | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **360px** | Common Android portrait (Galaxy S series) | `<=375px`, `<=480px`, `<=640px`, `<=768px` | Single-column dashboard/pricing/bento/methodology cards; `16px` mobile inputs prevent zoom; `44px` coarse touch controls; `.home-stats` single-column safe wrapping. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **375px** | iPhone 13 Mini / SE (2nd/3rd Gen) | `<=375px`, `<=480px`, `<=640px`, `<=768px` | Register 2-column role pills fit comfortably; Interview Room topbar wraps timer & `Exit Session`; `#answer-input` constrained to `max-height: 36dvh` above soft keyboard; Resume Preview `font-size: clamp(11px, 3vw, 12.5px)`. | Dark & Light intact; Resume preview remains white paper | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **390px** | iPhone 14 / 15 / 16 Portrait | `<=480px`, `<=640px`, `<=768px` | Full-width stacked mobile action CTAs (`#submit-answer-btn`, DSA `Submit code`, PDF/Roadmap actions); holographic stage cards sit flush without negative horizontal bleed; DSA `<pre>` diffs wrap cleanly (`overflow-wrap: anywhere`). | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **414px** | iPhone XR / 11 / Plus | `<=480px`, `<=640px`, `<=768px` | Two-column hero stat block cleanly balanced; Bottom Sheet Design drawer in Resume Builder respects `52dvh` + `env(safe-area-inset-bottom)`. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **430px** | iPhone Pro Max / Ultra Portrait | `<=480px`, `<=640px`, `<=768px` | Clean mobile drawer navbar (`<=992px`); horizontal scrollable `.sidebar__nav` pill bar with scroll mask; isolated DSA editor horizontal scroll inside `<textarea>`. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **480px** | Phablet / Compact Portrait Edge | `<=480px`, `<=640px`, `<=768px` | Transition threshold between full-width mobile buttons (`<=480px`) and 2-column grids (`481px–640px+`). | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **600px** | Small Tablet / Foldable Unfolded Portrait | `<=640px`, `<=768px`, `<=992px` | Inline `minmax(290..320px)` landing grids stay cleanly 1-col safely (`294px < 320px` hazard avoided!), tables scroll horizontally with `-webkit-overflow-scrolling: touch`. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **768px** | iPad Mini / Standard Tablet Portrait | `<=768px`, `<=992px`, `<=1080px` | `.metrics-grid` renders `2x2`; `.responsive-grid-2` uses 2 columns nicely; mobile `16px` input guard active; `@media (pointer: coarse)` preserves `44px` controls; Interview Room stacks cleanly (`<=1080px`). | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **820px** | iPad Air / Modern Tablet Portrait | `<=992px`, `<=1080px`, `<=1099px` | Drawer navbar (`<=992px`); horizontal sidebar nav (`<=1080px`); HoloHero stacks cleanly (`<=992px`) with fixed `.hero-3d-canvas-container { min-height: 100% }`; Resume Builder Design panel docks cleanly as bottom sheet (`<=1099px`). | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **1024px** | iPad Pro / Tablet Landscape | `<=1080px`, `<=1099px`, `<=1024px` (`home.css`) | Desktop full Navbar (`>992px`); compact `1.25rem` padding scale; `dashboard-layout` remains single stacked below `1080px` to preserve roomy main workspace (`1024 - 270 = 754px` cramped side-by-side otherwise). | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **1280px** | Standard Laptop / MacBook Air 13" | Desktop `>1099px` | Full 2-column `dashboard-layout` (`270px` sticky sidebar + main); 2-column Resume Builder live editor + sticky paper preview; 4-column `metrics-grid`; side-by-side `.room-layout` (`1.45fr 0.85fr`). | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **1366px** | Standard Enterprise / Student Laptop | Desktop `>1099px` | Preserves `--max-width: 1280px` / `1320px` containers with comfortable ~23px breathing margins. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **1440px** | MacBook Pro 14"/16" Scaled Desktop | Desktop `>1099px` | Ideal spacing across Bento grid, Hero 3D orb + floating status cards, and DSA `900px` dialog. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **1536px** | Windows 1080p @ 125% DPI / 15" Laptop | Desktop `>1099px` | Clean container framing up to `1320px` with balanced outer architectural grid background. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **1920px** | Full HD External Monitor | `@media (min-width: 1920px)` | App containers expand fluidly to `min(1560px, 90vw)`; `.resume-builder__grid` widens to balanced `1fr 1fr`; DSA dialog expands to `min(1100px, 88vw)`. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **2560px** | QHD / 1440p Monitor / Ultrawide | `@media (min-width: 2560px)` | Root steps smoothly to `17px`; workspace expands to `min(1820px, 84vw)`; Sidebar widens to `300px`; body copy capped at `66ch` for ergonomic reading. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+| **3840px** | 4K UHD Display | `@media (min-width: 3400px)` | Root steps smoothly to `18px`; containers expand up to `min(2160px, 78vw)` preventing tiny strip centering on 4K displays while keeping text lines readable. | Dark & Light intact | `CSS-COVERED / LIVE-CHROME-PENDING` |
+
+---
+
+## 2. Orientation, Zoom, Container Query & Print Separation Coverage
+
+- **Portrait & Landscape Orientations:**
+  - Dedicated landscape rule `@media screen and (orientation: landscape) and (max-height: 540px)` switches centered modals and auth layouts to `align-items: flex-start` + `overflow-y: auto`, preventing short phone landscape viewports (e.g. `640x360`, `844x390`) from clipping top titles/close buttons off-screen, and caps `#answer-input` to `30dvh`.
+- **Browser Zoom (`100%`, `125%`, `150%`, `200%`):**
+  - Zooming a `1280px` desktop viewport to `200%` maps to `640px` CSS pixels; zooming `1920px` to `150%` maps to `1280px` CSS pixels; zooming `1366px` to `200%` maps to `683px` CSS pixels (`<=768px` tablet rules cleanly engage without overflowing or cutting navigation because Drawer Nav opens `<=992px` and responsive breakpoints use CSS pixel media queries!).
+- **Container Queries (`@container`):**
+  - Applied `container-type: inline-size` to `.dashboard-main` and `.resume-builder__editor` (`@container (max-width: 540px)` and `@container (max-width: 340px)`) so nested metrics grids and session cards adapt cleanly based on *available pane width* rather than guessing global viewport width.
+- **Strict Print Isolation (`@media print`):**
+  - Every single override in `frontend/src/css/responsive.css` sits inside `@media screen { ... }`. `@media print` in `frontend/src/css/pages.css:1903-1989` remains untouched, preserving A4 dimensions, margins, page-break rules, and dark-on-white ATS rendering regardless of viewport or dark/light app theme.

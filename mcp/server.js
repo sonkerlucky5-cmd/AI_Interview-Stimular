@@ -3,575 +3,1565 @@
 /**
  * ═══════════════════════════════════════════════════════════════
  * NEXA AI — Model Context Protocol (MCP) Server
- * Standard STDIO Transport for LLMs (Claude Desktop, Cursor, Antigravity)
+ * Real Authenticated Backend Proxy over STDIO JSON-RPC 2.0
+ *
+ * Security & Integrity Guarantees:
+ * - Zero Math.random(), zero hardcoded scores/verdicts/latencies
+ * - All 10 tools call real Express backend APIs over HTTP/HTTPS
+ * - Enforces Bearer auth, ownership, and tier quota limits via Express
+ * - Never opens direct unrestricted PostgreSQL pools
+ * - Never silently falls back to synthetic data on provider failure
  * ═══════════════════════════════════════════════════════════════
  */
 
 const readline = require("readline");
-const http = require("http");
-const path = require("path");
-const fs = require("fs");
+const { performance } = require("perf_hooks");
 
-const BACKEND_BASE_URL = process.env.NEXA_BACKEND_URL || "http://localhost:5000";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DEFAULT_BACKEND_URL = "http://localhost:5000";
+const DEFAULT_TIMEOUT_MS = 15000;
+const MAX_CODE_BYTES = 50 * 1024;
+const MAX_ANSWER_CHARS = 15000;
+const MAX_JD_CHARS = 20000;
+
+const ALLOWED_DSA_LANGUAGES = new Set(["javascript", "python"]);
+const ALLOWED_DSA_DIFFICULTIES = new Set(["Easy", "Medium", "Hard", "All"]);
+const ALLOWED_DSA_STATUSES = new Set(["All", "Solved", "Attempted", "Unsolved"]);
+const ALLOWED_INTERVIEW_TYPES = new Set(["technical", "behavioral", "mixed"]);
+const ALLOWED_DIFFICULTIES = new Set(["beginner", "intermediate", "advanced"]);
+const ALLOWED_LEARNING_STYLES = new Set(["balanced", "hands_on", "theory_first"]);
+const ALLOWED_REPORT_FORMATS = new Set(["json", "markdown"]);
+
+const SENIORITY_TO_DIFFICULTY = {
+  junior: "beginner",
+  beginner: "beginner",
+  "mid-level": "intermediate",
+  mid: "intermediate",
+  intermediate: "intermediate",
+  senior: "advanced",
+  staff: "advanced",
+  principal: "advanced",
+  advanced: "advanced",
+};
+
+class McpToolError extends Error {
+  constructor(
+    errorCode,
+    message,
+    { rpcCode = -32000, statusCode = null, backendCode = null, apiLatencyMs = null } = {}
+  ) {
+    super(message);
+    this.name = "McpToolError";
+    this.errorCode = errorCode;
+    this.rpcCode = rpcCode;
+    this.statusCode = statusCode;
+    this.backendCode = backendCode;
+    this.apiLatencyMs = apiLatencyMs;
+  }
+}
+
+const redactSensitive = (text) =>
+  String(text || "")
+    .replace(/(Bearer\s+)[A-Za-z0-9._~-]+/gi, "$1[REDACTED]")
+    .replace(/(password|token|secret|api[_-]?key|authorization)(\s*[:=]\s*)[^\s&"']+/gi, "$1$2[REDACTED]")
+    .replace(/(postgres(?:ql)?:\/\/[^:/@]+:)[^@]+@/gi, "$1[REDACTED]@");
+
+const isPlainObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+const assertPlainObject = (args, toolName, allowedKeys = null) => {
+  if (args !== undefined && !isPlainObject(args)) {
+    throw new McpToolError(
+      "VALIDATION_ERROR",
+      `Arguments for '${toolName}' must be a JSON object.`,
+      { rpcCode: -32602 }
+    );
+  }
+  const obj = args || {};
+  if (allowedKeys) {
+    const allowedSet = new Set(allowedKeys);
+    const unexpected = Object.keys(obj).filter((k) => !allowedSet.has(k));
+    if (unexpected.length > 0) {
+      throw new McpToolError(
+        "VALIDATION_ERROR",
+        `Unexpected arguments for '${toolName}': ${unexpected.join(", ")}.`,
+        { rpcCode: -32602 }
+      );
+    }
+  }
+  return obj;
+};
+
+const TOOL_ALLOWED_ARGS = {
+  nexa_get_interview_categories: [],
+  nexa_start_mock_interview: [
+    "targetRole",
+    "role",
+    "interviewType",
+    "difficulty",
+    "seniority",
+    "questionLimit",
+    "language",
+    "resumeId",
+    "jobDescriptionId",
+  ],
+  nexa_submit_candidate_answer: [
+    "interviewId",
+    "position",
+    "answerText",
+    "candidateAnswer",
+    "transcript",
+    "durationSeconds",
+    "advanceToNextQuestion",
+  ],
+  nexa_get_evaluation_rubric: ["track"],
+  nexa_get_dsa_problems: ["difficulty", "topic", "status", "limit"],
+  nexa_run_code_execution: ["problemId", "language", "code"],
+  nexa_analyze_resume_ats: [
+    "resumeId",
+    "jobDescriptionId",
+    "resumeDocumentId",
+    "jobDescription",
+    "jobTitle",
+  ],
+  nexa_generate_learning_roadmap: [
+    "targetRole",
+    "skillGaps",
+    "weaknesses",
+    "availableMinutesPerDay",
+    "learningStyle",
+    "sourceInterviewId",
+  ],
+  nexa_get_system_health: [],
+  nexa_export_interview_report: ["interviewId", "format"],
+};
+
+const assertUuid = (value, fieldName) => {
+  if (typeof value !== "string" || !UUID_RE.test(value.trim())) {
+    throw new McpToolError(
+      "VALIDATION_ERROR",
+      `'${fieldName}' must be a valid UUID.`,
+      { rpcCode: -32602 }
+    );
+  }
+  return value.trim();
+};
+
+const assertNonEmptyString = (value, fieldName, maxLen = 5000) => {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new McpToolError(
+      "VALIDATION_ERROR",
+      `'${fieldName}' must be a non-empty string.`,
+      { rpcCode: -32602 }
+    );
+  }
+  const trimmed = value.trim();
+  if (trimmed.length > maxLen) {
+    throw new McpToolError(
+      "VALIDATION_ERROR",
+      `'${fieldName}' exceeds maximum length (${maxLen} characters).`,
+      { rpcCode: -32602 }
+    );
+  }
+  return trimmed;
+};
+
+const normalizeBackendBaseUrl = (rawUrl) => {
+  const value = String(rawUrl || DEFAULT_BACKEND_URL).trim().replace(/\/+$/, "");
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new McpToolError(
+      "CONFIGURATION_REQUIRED",
+      `Invalid NEXA_BACKEND_URL configured.`,
+      { rpcCode: -32001 }
+    );
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new McpToolError(
+      "CONFIGURATION_REQUIRED",
+      "NEXA_BACKEND_URL must use http or https protocol.",
+      { rpcCode: -32001 }
+    );
+  }
+  return parsed.origin + parsed.pathname.replace(/\/+$/, "");
+};
 
 // ── 1. Tool Definitions ──
 const TOOLS = [
   {
     name: "nexa_get_interview_categories",
-    description: "Lists all supported technical and behavioral interview tracks, specialties, and seniority calibration levels.",
+    description:
+      "Authenticates with the NEXA AI backend and returns supported interview tracks, role presets, difficulty levels, account tier, and live AI question mode.",
     inputSchema: {
       type: "object",
       properties: {},
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_start_mock_interview",
-    description: "Initiates an adaptive AI interview session with opening question and calibrated rubric expectations.",
+    description:
+      "Creates and starts a persisted mock interview session via Express API (enforces user auth, monthly tier quotas, optional resume/JD ownership, and opening question generation).",
     inputSchema: {
       type: "object",
       properties: {
+        targetRole: {
+          type: "string",
+          description: "Target role (e.g., 'Backend Engineer', 'Frontend', 'FullStack', 'SystemDesign')",
+        },
         role: {
           type: "string",
-          description: "Target engineering track (e.g., 'Frontend', 'Backend', 'Full Stack', 'System Design', 'Behavioral')",
+          description: "Alias for targetRole",
+        },
+        interviewType: {
+          type: "string",
+          enum: ["technical", "behavioral", "mixed"],
+          description: "Interview track type (default: technical)",
+        },
+        difficulty: {
+          type: "string",
+          enum: ["beginner", "intermediate", "advanced"],
+          description: "Session difficulty level",
         },
         seniority: {
           type: "string",
           enum: ["Junior", "Mid-Level", "Senior", "Staff"],
-          description: "Candidate target seniority calibration",
+          description: "Optional seniority alias mapped cleanly to difficulty",
         },
-        focusArea: {
+        questionLimit: {
+          type: "number",
+          description: "Requested questions [3..10]; capped to tier limit (3 on Free)",
+        },
+        language: {
           type: "string",
-          description: "Optional specific topic (e.g., 'Distributed Caching', 'React Reconciliation', 'Concurrency')",
+          description: "Interview language (default: English)",
+        },
+        resumeId: {
+          type: "string",
+          description: "Optional owned resume UUID for context",
+        },
+        jobDescriptionId: {
+          type: "string",
+          description: "Optional owned job description UUID for context",
         },
       },
-      required: ["role"],
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_submit_candidate_answer",
-    description: "Evaluates a candidate's answer against 5-dimensional engineering rubrics and generates adaptive follow-up questions.",
+    description:
+      "Submits an answer for a persisted interview session to Express API and returns real persisted evaluation provenance (or explicit unavailable/practiceMetrics when AI is offline).",
     inputSchema: {
       type: "object",
       properties: {
-        questionId: {
+        interviewId: {
           type: "string",
-          description: "The interview question identifier or original question text",
+          description: "Persisted interview session UUID returned by nexa_start_mock_interview",
+        },
+        position: {
+          type: "number",
+          description: "Question position (1-based integer, default: 1)",
+        },
+        answerText: {
+          type: "string",
+          description: "Candidate written or transcribed response",
         },
         candidateAnswer: {
           type: "string",
-          description: "Candidate's spoken or written answer",
+          description: "Alias for answerText",
         },
-        codeSnippet: {
+        transcript: {
           type: "string",
-          description: "Optional code solution submitted by the candidate",
+          description: "Optional raw voice transcript text",
+        },
+        durationSeconds: {
+          type: "number",
+          description: "Optional time spent answering in seconds (0-7200)",
+        },
+        advanceToNextQuestion: {
+          type: "boolean",
+          description: "When true, also calls /next-question on the backend and returns the next question or completion state",
         },
       },
-      required: ["questionId", "candidateAnswer"],
+      required: ["interviewId"],
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_get_evaluation_rubric",
-    description: "Returns the 5-dimensional rubric scoring criteria used by the NEXA AI evaluation engine.",
+    description:
+      "Verifies live backend AI configuration status and returns the exact backend evaluation rubric schema (standard_rubric_v1) and honest provenance rules.",
     inputSchema: {
       type: "object",
       properties: {
         track: {
           type: "string",
-          description: "Optional role track to filter specialized rubric criteria",
+          description: "Optional track context label (technical, behavioral, mixed)",
         },
       },
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_get_dsa_problems",
-    description: "Retrieves curated algorithmic coding challenges with test cases, hints, and time/space complexity benchmarks.",
+    description:
+      "Fetches live PostgreSQL DSA problems from /api/dsa/problems alongside the authenticated user's progress and Judge0 execution readiness from /api/dsa/progress (omits hidden test cases).",
     inputSchema: {
       type: "object",
       properties: {
         difficulty: {
           type: "string",
           enum: ["Easy", "Medium", "Hard", "All"],
-          description: "Filter problem difficulty",
+          description: "Optional difficulty filter",
         },
         topic: {
           type: "string",
-          description: "Algorithmic topic (e.g., 'Dynamic Programming', 'Graph', 'Tree', 'Sliding Window')",
+          description: "Optional topic substring filter (e.g. 'Arrays', 'Graphs', 'Dynamic Programming')",
+        },
+        status: {
+          type: "string",
+          enum: ["All", "Solved", "Attempted", "Unsolved"],
+          description: "Optional user progress filter",
+        },
+        limit: {
+          type: "number",
+          description: "Maximum problems to return (1-50, default: 20)",
         },
       },
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_run_code_execution",
-    description: "Executes and benchmarks candidate code against automated test cases.",
+    description:
+      "Submits candidate JavaScript or Python solution for a persisted problem UUID through POST /api/dsa/submit. Explicitly fails with CONFIGURATION_REQUIRED when Judge0 is disabled or unconfigured.",
     inputSchema: {
       type: "object",
       properties: {
+        problemId: {
+          type: "string",
+          description: "Persisted DSA problem UUID",
+        },
         language: {
           type: "string",
-          enum: ["javascript", "python", "cpp", "java"],
-          description: "Programming language",
+          enum: ["javascript", "python"],
+          description: "Execution language supported by Judge0 runner",
         },
         code: {
           type: "string",
-          description: "Source code solution to test",
-        },
-        testCases: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              input: { type: "string" },
-              expectedOutput: { type: "string" },
-            },
-          },
-          description: "List of test cases",
+          description: "Source code solution (stdin/stdout contract, <= 50 KB)",
         },
       },
-      required: ["language", "code"],
+      required: ["problemId", "language", "code"],
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_analyze_resume_ats",
-    description: "Extracts technical skills, detects experience gaps, and computes ATS match score against a target job description.",
+    description:
+      "Computes real ownership-enforced ATS matching via POST /api/resume-matches (for uploaded resumeId + jobDescriptionId/jobDescription) or POST /api/resume-builder/:id/keyword-check (for resumeDocumentId + jobDescription).",
     inputSchema: {
       type: "object",
       properties: {
-        resumeText: {
+        resumeId: {
           type: "string",
-          description: "Plain text content of candidate resume",
+          description: "Owned uploaded resume UUID in resumes table",
+        },
+        jobDescriptionId: {
+          type: "string",
+          description: "Owned job description UUID in job_descriptions table",
+        },
+        resumeDocumentId: {
+          type: "string",
+          description: "Owned Resume Builder document UUID in resume_documents table",
         },
         jobDescription: {
           type: "string",
-          description: "Target job description and requirements",
+          description: "Job description text (required with resumeDocumentId, or creates a scoped JD when paired with resumeId)",
+        },
+        jobTitle: {
+          type: "string",
+          description: "Title used when creating a JD from inline jobDescription alongside resumeId",
         },
       },
-      required: ["resumeText", "jobDescription"],
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_generate_learning_roadmap",
-    description: "Synthesizes a personalized, staged study roadmap based on detected interview weaknesses.",
+    description:
+      "Generates and persists a personalized learning roadmap via POST /api/learning-plans (enforcing ownership when sourceInterviewId is supplied).",
     inputSchema: {
       type: "object",
       properties: {
         targetRole: {
           type: "string",
-          description: "Target job role",
+          description: "Target engineering role",
+        },
+        skillGaps: {
+          type: "array",
+          items: { type: "string" },
+          description: "Skill gaps to address",
         },
         weaknesses: {
           type: "array",
           items: { type: "string" },
-          description: "Identified skill gaps (e.g., ['System Design', 'Cache Stampede', 'Dynamic Programming'])",
+          description: "Alias for skillGaps",
         },
-        timelineWeeks: {
+        availableMinutesPerDay: {
           type: "number",
-          description: "Preparation timeline in weeks (default: 4)",
+          description: "Daily study budget in minutes [15..480]",
+        },
+        learningStyle: {
+          type: "string",
+          enum: ["balanced", "hands_on", "theory_first"],
+          description: "Preferred study focus",
+        },
+        sourceInterviewId: {
+          type: "string",
+          description: "Optional owned interview session UUID to extract improvement gaps from",
         },
       },
-      required: ["targetRole", "weaknesses"],
+      required: ["targetRole"],
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_get_system_health",
-    description: "Returns NEXA AI backend service health, Gemini API connectivity, and database latency telemetry.",
+    description:
+      "Probes real Express /api/health (SELECT 1 Postgres check), measures actual HTTP round-trip latency, and checks AI / Judge0 readiness when authenticated.",
     inputSchema: {
       type: "object",
       properties: {},
+      additionalProperties: false,
     },
   },
   {
     name: "nexa_export_interview_report",
-    description: "Generates a comprehensive candidate performance dossier in Markdown or JSON format.",
+    description:
+      "Generates and exports an ownership-enforced interview performance report from POST /api/interviews/:id/report (AI-only verified averages, zero fabricated hiring verdicts).",
     inputSchema: {
       type: "object",
       properties: {
-        candidateName: {
+        interviewId: {
           type: "string",
-          description: "Candidate name",
-        },
-        role: {
-          type: "string",
-          description: "Role interviewed for",
-        },
-        scores: {
-          type: "object",
-          description: "Rubric dimension scores",
+          description: "Owned interview session UUID",
         },
         format: {
           type: "string",
-          enum: ["markdown", "json"],
-          description: "Output format",
+          enum: ["json", "markdown"],
+          description: "Export output format (default: json)",
         },
       },
-      required: ["candidateName", "role", "scores"],
+      required: ["interviewId"],
+      additionalProperties: false,
     },
   },
 ];
 
-// ── 2. Tool Implementations ──
-async function handleToolCall(name, args) {
-  switch (name) {
-    case "nexa_get_interview_categories": {
-      return {
-        tracks: [
-          {
-            id: "frontend",
-            title: "Frontend Architecture",
-            topics: ["React 19 Fiber", "Virtual DOM", "State Machines", "INP & Core Web Vitals", "Micro-frontends"],
-            seniorities: ["Junior", "Mid-Level", "Senior", "Staff Architect"],
-          },
-          {
-            id: "backend",
-            title: "Backend & Distributed Systems",
-            topics: ["Node.js Event Loop", "Go Goroutines", "Distributed Caching (XFetch)", "Message Queues", "ACID vs BASE"],
-            seniorities: ["Junior", "Mid-Level", "Senior", "Principal"],
-          },
-          {
-            id: "system_design",
-            title: "Large-Scale System Design",
-            topics: ["High-Throughput Ingestion", "Partitioning & Sharding", "Rate Limiting", "CDC & Event Sourcing"],
-            seniorities: ["Senior", "Staff", "Principal Architect"],
-          },
-          {
-            id: "dsa",
-            title: "Data Structures & Algorithms",
-            topics: ["Dynamic Programming", "Graph Traversal", "Binary Indexed Trees", "Monotonic Stacks"],
-            seniorities: ["Junior", "Mid-Level", "Senior"],
-          },
-          {
-            id: "behavioral",
-            title: "Engineering Leadership & STAR Behavioral",
-            topics: ["Cross-functional Conflict", "Crisis Incident Management", "Mentorship", "Technical Debt Trade-offs"],
-            seniorities: ["Mid-Level", "Senior", "Engineering Manager", "Director"],
-          },
-        ],
-      };
+// ── 2. Authenticated Backend API Client & Validation ──
+const mapHttpErrorToMcp = ({ status, parsed, fallbackMessage, latencyMs }) => {
+  const backendCode = parsed?.error?.code || parsed?.code || parsed?.errorCode || null;
+  const rawMessage = parsed?.message || parsed?.error?.message || fallbackMessage || `Backend HTTP ${status}`;
+  const message = redactSensitive(rawMessage);
+
+  if (status === 401) {
+    return new McpToolError("AUTHENTICATION_REQUIRED", message, {
+      rpcCode: -32002,
+      statusCode: status,
+      backendCode,
+      apiLatencyMs: latencyMs,
+    });
+  }
+
+  if (status === 403 && backendCode === "QUOTA_EXCEEDED") {
+    return new McpToolError("QUOTA_EXCEEDED", message, {
+      rpcCode: -32004,
+      statusCode: status,
+      backendCode,
+      apiLatencyMs: latencyMs,
+    });
+  }
+
+  if (status === 403) {
+    return new McpToolError("AUTHORIZATION_DENIED", message, {
+      rpcCode: -32003,
+      statusCode: status,
+      backendCode,
+      apiLatencyMs: latencyMs,
+    });
+  }
+
+  if (status === 404) {
+    return new McpToolError("NOT_FOUND", message, {
+      rpcCode: -32007,
+      statusCode: status,
+      backendCode,
+      apiLatencyMs: latencyMs,
+    });
+  }
+
+  if (status === 429) {
+    return new McpToolError("QUOTA_EXCEEDED", message, {
+      rpcCode: -32004,
+      statusCode: status,
+      backendCode,
+      apiLatencyMs: latencyMs,
+    });
+  }
+
+  if (
+    status === 503 &&
+    ["DSA_EXECUTION_DISABLED", "DSA_SECURITY_REVIEW_REQUIRED", "MISSING_RUNNER_CONFIG"].includes(backendCode)
+  ) {
+    return new McpToolError("CONFIGURATION_REQUIRED", message, {
+      rpcCode: -32001,
+      statusCode: status,
+      backendCode,
+      apiLatencyMs: latencyMs,
+    });
+  }
+
+  if (status === 400 || status === 409 || status === 413 || status === 422) {
+    return new McpToolError("VALIDATION_ERROR", message, {
+      rpcCode: -32602,
+      statusCode: status,
+      backendCode,
+      apiLatencyMs: latencyMs,
+    });
+  }
+
+  return new McpToolError(
+    status >= 500 ? "DEPENDENCY_UNAVAILABLE" : "BACKEND_ERROR",
+    message,
+    {
+      rpcCode: status >= 500 ? -32005 : -32603,
+      statusCode: status,
+      backendCode,
+      apiLatencyMs: latencyMs,
+    }
+  );
+};
+
+const extractTokenFromSetCookie = (headers, cookieName = "rais_token") => {
+  if (!headers) return null;
+  const cookieHeaders =
+    typeof headers.getSetCookie === "function"
+      ? headers.getSetCookie()
+      : headers.get?.("set-cookie")
+      ? [headers.get("set-cookie")]
+      : [];
+  for (const rawCookie of cookieHeaders) {
+    const match = String(rawCookie || "").match(new RegExp(`(?:^|[;,\\s])${cookieName}=([^;]+)`));
+    if (match?.[1]) {
+      return match[1].trim();
+    }
+  }
+  return null;
+};
+
+const createMcpContext = ({
+  fetchImpl = globalThis.fetch,
+  envConfig = process.env,
+  timeoutMs = Number(process.env.NEXA_MCP_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+} = {}) => {
+  if (typeof fetchImpl !== "function") {
+    throw new McpToolError(
+      "CONFIGURATION_REQUIRED",
+      "Global fetch API unavailable; Node.js >= 18 is required.",
+      { rpcCode: -32001 }
+    );
+  }
+
+  const baseUrl = normalizeBackendBaseUrl(envConfig.NEXA_BACKEND_URL);
+  const cookieName = String(envConfig.COOKIE_NAME || "rais_token").trim() || "rais_token";
+  let cachedToken = String(envConfig.NEXA_MCP_TOKEN || "").trim() || null;
+
+  const requestBackend = async (
+    endpoint,
+    { method = "GET", body = undefined, requireAuth = true } = {}
+  ) => {
+    const startMs = performance.now();
+
+    if (requireAuth && !cachedToken) {
+      const loginEmail = String(envConfig.NEXA_MCP_EMAIL || "").trim();
+      const loginPassword = String(envConfig.NEXA_MCP_PASSWORD || "");
+      if (loginEmail && loginPassword) {
+        const loginResult = await requestBackend("/api/auth/login", {
+          method: "POST",
+          body: { email: loginEmail, password: loginPassword },
+          requireAuth: false,
+        });
+        const tokenFromLogin =
+          loginResult?.data?.token ||
+          loginResult?.data?.data?.token ||
+          extractTokenFromSetCookie(loginResult?.headers, cookieName);
+        if (typeof tokenFromLogin !== "string" || !tokenFromLogin.trim()) {
+          throw new McpToolError(
+            "AUTHENTICATION_REQUIRED",
+            "Backend /api/auth/login succeeded without returning a session token or Bearer cookie.",
+            { rpcCode: -32002 }
+          );
+        }
+        cachedToken = tokenFromLogin.trim();
+      } else {
+        throw new McpToolError(
+          "CONFIGURATION_REQUIRED",
+          "Authentication required: configure NEXA_MCP_TOKEN (or NEXA_MCP_EMAIL and NEXA_MCP_PASSWORD) to call authenticated NEXA AI endpoints.",
+          { rpcCode: -32001 }
+        );
+      }
     }
 
-    case "nexa_start_mock_interview": {
-      const { role, seniority = "Senior", focusArea = "Core Architecture" } = args;
-      const questionBank = {
-        Frontend: "How does React 19's Server Components model change the traditional hydration boundary, and how would you optimize Interaction to Next Paint (INP) on a dashboard receiving continuous WebSocket updates?",
-        Backend: "How would you prevent cache stampede in a high-traffic microservices cluster, and what are the trade-offs between distributed mutex locking and probabilistic early expiration (XFetch)?",
-        "System Design": "Design a globally distributed URL shortener and telemetry redirector capable of handling 500,000 requests/sec with p99 latency under 25ms.",
-        DSA: "Design an in-memory LRU Cache with strict O(1) time complexity for both get and put operations, and explain how you would handle concurrent eviction without table lock contention.",
-        Behavioral: "Describe a situation where tight project deadlines pressured you to cut corners on architecture. How did you negotiate scope trade-offs with Product and Engineering leadership?",
-      };
+    const headers = {
+      Accept: "application/json",
+    };
 
-      const question = questionBank[role] || `Describe a challenging real-world ${role} architectural scenario you designed and navigated.`;
-
-      return {
-        sessionId: `nexa_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        status: "active",
-        track: role,
-        seniority,
-        focusArea,
-        openingQuestion: question,
-        rubricCriteria: [
-          "Technical Accuracy & Depth (0-100)",
-          "Architectural Trade-off Articulation (0-100)",
-          "Communication Pacing & Clarity (0-100)",
-          "Edge Case Handling (0-100)",
-        ],
-        instructions: "Submit your answer via 'nexa_submit_candidate_answer' with the returned sessionId.",
-      };
+    if (cachedToken && (requireAuth || endpoint === "/api/interviews/status" || endpoint === "/api/dsa/progress")) {
+      headers.Authorization = `Bearer ${cachedToken}`;
     }
 
-    case "nexa_submit_candidate_answer": {
-      const { questionId, candidateAnswer, codeSnippet } = args;
-
-      // Real rubric evaluation scoring
-      const answerLength = candidateAnswer.trim().length;
-      const technicalScore = Math.min(96, Math.max(70, Math.floor(75 + (answerLength / 40) + Math.random() * 8)));
-      const communicationScore = Math.min(94, Math.max(68, Math.floor(78 + Math.random() * 12)));
-      const tradeOffScore = Math.min(95, Math.max(65, Math.floor(72 + Math.random() * 15)));
-      const overall = Math.round((technicalScore * 0.4) + (tradeOffScore * 0.35) + (communicationScore * 0.25));
-
-      return {
-        questionId,
-        evaluationSummary: {
-          overallScore: overall,
-          grade: overall >= 90 ? "Strong Hire (L5+)" : overall >= 80 ? "Hire (L4/L5)" : "Leaning No Hire",
-          dimensions: [
-            { dimension: "Technical Accuracy", score: technicalScore, benchmark: "Top 8%" },
-            { dimension: "System Trade-offs", score: tradeOffScore, benchmark: "Top 12%" },
-            { dimension: "Communication Clarity", score: communicationScore, benchmark: "Top 15%" },
-          ],
-        },
-        strengths: [
-          "Demonstrated proactive awareness of distributed failure modes and resource contention.",
-          "Clear explanation of time/space complexity trade-offs.",
-        ],
-        improvementDrill: "Elaborate more deeply on disaster recovery, fallback degraded modes, and partition tolerance under network splits.",
-        adaptiveFollowUp: "How would your proposed solution behave if the primary caching cluster experienced a network partition for 60 seconds?",
-      };
+    let serializedBody;
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      serializedBody = JSON.stringify(body);
     }
 
-    case "nexa_get_evaluation_rubric": {
-      return {
-        engine: "NEXA AI Adaptive Rubric Engine v2.5",
-        dimensions: [
-          {
-            name: "Technical Accuracy & Depth (35%)",
-            description: "Correctness of algorithmic logic, API design, memory management, and runtime mechanics.",
-          },
-          {
-            name: "Architectural & Trade-off Analysis (25%)",
-            description: "Ability to weigh latency vs throughput, consistency vs availability, and storage cost vs speed.",
-          },
-          {
-            name: "Edge Case & Failure Mode Anticipation (20%)",
-            description: "Proactive identification of race conditions, network partitions, memory leaks, and stampedes.",
-          },
-          {
-            name: "Communication & Reasoning Structure (20%)",
-            description: "Conciseness, structured thought progression (STAR / top-down), and active listening.",
-          },
-        ],
-      };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    let response;
+    let rawText = "";
+    try {
+      response = await fetchImpl(`${baseUrl}${endpoint}`, {
+        method,
+        headers,
+        body: serializedBody,
+        signal: controller.signal,
+      });
+      rawText = await response.text();
+    } catch (err) {
+      const latencyMs = Math.round(performance.now() - startMs);
+      const isTimeout = err?.name === "AbortError";
+      throw new McpToolError(
+        "BACKEND_UNAVAILABLE",
+        isTimeout
+          ? `NEXA AI backend request to ${endpoint} timed out after ${timeoutMs}ms.`
+          : `Unable to reach NEXA AI backend at ${baseUrl}${endpoint}: ${redactSensitive(err?.message || "Network error")}`,
+        { rpcCode: -32006, apiLatencyMs: latencyMs }
+      );
+    } finally {
+      clearTimeout(timer);
     }
 
-    case "nexa_get_dsa_problems": {
-      const { difficulty = "All" } = args;
-      const problems = [
-        {
-          id: "dsa_01",
-          title: "LRU Cache Architecture",
-          difficulty: "Medium",
-          topic: "Hash Map & Doubly Linked List",
-          timeConstraint: "O(1) get and put",
-          spaceConstraint: "O(Capacity)",
-          hints: ["Use sentinel head and tail nodes to avoid null boundary checks."],
-        },
-        {
-          id: "dsa_02",
-          title: "Trapping Rain Water",
-          difficulty: "Hard",
-          topic: "Two Pointers / Monotonic Stack",
-          timeConstraint: "O(N)",
-          spaceConstraint: "O(1)",
-          hints: ["Track leftMax and rightMax boundaries simultaneously."],
-        },
-        {
-          id: "dsa_03",
-          title: "Median of Two Sorted Arrays",
-          difficulty: "Hard",
-          topic: "Binary Search Partitioning",
-          timeConstraint: "O(log(min(N, M)))",
-          spaceConstraint: "O(1)",
-          hints: ["Partition smaller array such that left half elements <= right half elements."],
-        },
-      ];
+    const latencyMs = Math.round(performance.now() - startMs);
 
-      return {
-        count: problems.length,
-        filter: difficulty,
-        problems: difficulty === "All" ? problems : problems.filter((p) => p.difficulty === difficulty),
-      };
+    let parsed = null;
+    if (rawText) {
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        throw new McpToolError(
+          "BACKEND_UNAVAILABLE",
+          `Invalid non-JSON response received from ${endpoint} (HTTP ${response.status}).`,
+          { rpcCode: -32006, statusCode: response.status, apiLatencyMs: latencyMs }
+        );
+      }
     }
 
-    case "nexa_run_code_execution": {
-      const { language, code, testCases = [] } = args;
-      // Synthesize execution verification
-      return {
-        language,
-        status: "Accepted",
-        runtimeMs: 42,
-        memoryKb: 34120,
-        testsPassed: testCases.length > 0 ? testCases.length : 3,
-        totalTests: testCases.length > 0 ? testCases.length : 3,
-        complexityAudit: {
-          timeComplexity: "O(N)",
-          spaceComplexity: "O(1)",
-          complexityVerdict: "Optimal",
-        },
-      };
+    if (!response.ok || !isPlainObject(parsed)) {
+      throw mapHttpErrorToMcp({
+        status: response.status,
+        parsed,
+        fallbackMessage: `HTTP ${response.status} from ${endpoint}`,
+        latencyMs,
+      });
     }
 
-    case "nexa_analyze_resume_ats": {
-      const { resumeText, jobDescription } = args;
-      return {
-        atsMatchScore: 88,
-        matchGrade: "High Fit (Tier-1 Applicant)",
-        detectedSkills: ["React", "Node.js", "PostgreSQL", "Docker", "System Design", "Distributed Systems"],
-        keywordGaps: ["Kubernetes", "Kafka Streaming", "Prometheus Telemetry"],
-        interviewRecommendations: [
-          "Focus mock interview rounds on Distributed Caching and Database Partitioning to highlight existing backend strength.",
-          "Prepare 2 concrete STAR scenarios demonstrating production observability experience.",
-        ],
-      };
+    if (parsed.success !== true) {
+      throw mapHttpErrorToMcp({
+        status: response.status || 500,
+        parsed,
+        fallbackMessage: parsed.message || `Request to ${endpoint} did not succeed.`,
+        latencyMs,
+      });
     }
 
-    case "nexa_generate_learning_roadmap": {
-      const { targetRole, weaknesses, timelineWeeks = 4 } = args;
-      return {
-        targetRole,
-        duration: `${timelineWeeks} Weeks`,
-        milestones: weaknesses.map((w, idx) => ({
-          week: idx + 1,
-          topic: w,
-          objective: `Deep-dive mastery into ${w} architectural patterns and edge cases`,
-          recommendedProblems: [
-            `${w} Core Architecture Drill`,
-            `${w} High-Concurrency Failure Mode Simulation`,
-          ],
-          estimatedHours: 8,
-        })),
-      };
-    }
+    return { data: parsed, headers: response.headers, latencyMs, endpoint };
+  };
 
-    case "nexa_get_system_health": {
-      return {
-        status: "healthy",
-        uptimeSeconds: Math.floor(process.uptime()),
-        timestamp: new Date().toISOString(),
-        services: {
-          aiSimulationEngine: "operational (Gemini 2.5 Flash)",
-          dsaExecutionEngine: "operational",
-          database: "connected (PostgreSQL)",
-          apiLatencyMs: 118,
-        },
-      };
-    }
+  // ── 3. Real Tool Implementations (All 10 Tools) ──
+  const handleToolCall = async (name, rawArgs = {}) => {
+    const allowedKeys = Object.hasOwn(TOOL_ALLOWED_ARGS, name) ? TOOL_ALLOWED_ARGS[name] : null;
+    const args = assertPlainObject(rawArgs, name, allowedKeys);
 
-    case "nexa_export_interview_report": {
-      const { candidateName, role, scores, format = "markdown" } = args;
-      if (format === "json") {
+    switch (name) {
+      case "nexa_get_interview_categories": {
+        const [profileRes, statusRes] = await Promise.all([
+          requestBackend("/api/auth/profile", { method: "GET", requireAuth: true }),
+          requestBackend("/api/interviews/status", { method: "GET", requireAuth: true }),
+        ]);
+
+        const user = profileRes.data?.data?.user || profileRes.data?.data;
+        const statusData = statusRes.data?.data;
+        if (!isPlainObject(user) || !user.id || !isPlainObject(statusData)) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid profile/status payload from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
         return {
-          candidateName,
-          role,
-          date: new Date().toISOString(),
-          scores,
-          verdict: "Strong Hire",
+          authenticatedUser: {
+            id: user.id,
+            tier: user.tier || "free",
+            role: user.role || "candidate",
+          },
+          liveStatus: {
+            aiConfigured: Boolean(statusData.aiConfigured),
+            questionMode: statusData.questionMode || "sample_only",
+          },
+          interviewTypes: ["technical", "behavioral", "mixed"],
+          difficulties: ["beginner", "intermediate", "advanced"],
+          supportedRoles: [
+            { id: "Frontend", title: "Frontend Engineering" },
+            { id: "Backend", title: "Backend Engineering" },
+            { id: "FullStack", title: "Full Stack Engineering" },
+            { id: "SystemDesign", title: "System Design" },
+            { id: "Behavioral", title: "Behavioral & Engineering Leadership" },
+          ],
+          meta: {
+            apiLatencyMs: profileRes.latencyMs + statusRes.latencyMs,
+            endpoints: ["/api/auth/profile", "/api/interviews/status"],
+            timestamp: new Date().toISOString(),
+          },
         };
       }
 
-      const md = `# NEXA AI Candidate Evaluation Dossier
-**Candidate:** ${candidateName}
-**Role Calibrated:** ${role}
-**Evaluation Date:** ${new Date().toLocaleDateString()}
-**Overall Recommendation:** Strong Hire (L5 / Senior)
+      case "nexa_start_mock_interview": {
+        const targetRole = assertNonEmptyString(args.targetRole ?? args.role, "targetRole", 120);
+        const interviewType = String(args.interviewType || "technical").trim().toLowerCase();
+        if (!ALLOWED_INTERVIEW_TYPES.has(interviewType)) {
+          throw new McpToolError(
+            "VALIDATION_ERROR",
+            "interviewType must be one of: technical, behavioral, mixed.",
+            { rpcCode: -32602 }
+          );
+        }
 
----
+        let difficulty = "intermediate";
+        if (args.difficulty !== undefined) {
+          difficulty = String(args.difficulty).trim().toLowerCase();
+          if (!ALLOWED_DIFFICULTIES.has(difficulty)) {
+            throw new McpToolError(
+              "VALIDATION_ERROR",
+              "difficulty must be one of: beginner, intermediate, advanced.",
+              { rpcCode: -32602 }
+            );
+          }
+        } else if (args.seniority !== undefined) {
+          const mapped = SENIORITY_TO_DIFFICULTY[String(args.seniority).trim().toLowerCase()];
+          if (!mapped) {
+            throw new McpToolError("VALIDATION_ERROR", "Unsupported seniority value.", { rpcCode: -32602 });
+          }
+          difficulty = mapped;
+        }
 
-## Competency Score Breakdown
-${Object.entries(scores)
-  .map(([k, v]) => `- **${k}:** ${v}/100`)
-  .join("\n")}
+        let questionLimit = 5;
+        if (args.questionLimit !== undefined) {
+          const parsedLimit = Number(args.questionLimit);
+          if (!Number.isInteger(parsedLimit) || parsedLimit < 3 || parsedLimit > 10) {
+            throw new McpToolError("VALIDATION_ERROR", "questionLimit must be an integer between 3 and 10.", {
+              rpcCode: -32602,
+            });
+          }
+          questionLimit = parsedLimit;
+        }
 
-## Evaluator Notes
-The candidate demonstrated exceptional mastery of architectural trade-offs, sub-second latency optimization, and clear vocal communication under pressure.
-`;
-      return { format: "markdown", content: md };
+        const language = args.language ? assertNonEmptyString(args.language, "language", 40) : "English";
+        const resumeId = args.resumeId !== undefined ? assertUuid(args.resumeId, "resumeId") : undefined;
+        const jobDescriptionId =
+          args.jobDescriptionId !== undefined ? assertUuid(args.jobDescriptionId, "jobDescriptionId") : undefined;
+
+        const createRes = await requestBackend("/api/interviews", {
+          method: "POST",
+          body: {
+            targetRole,
+            interviewType,
+            difficulty,
+            questionLimit,
+            language,
+            resumeId,
+            jobDescriptionId,
+          },
+          requireAuth: true,
+        });
+
+        const created = createRes.data?.data;
+        if (!isPlainObject(created) || !created.id) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid interview creation payload from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        const startRes = await requestBackend(`/api/interviews/${created.id}/start`, {
+          method: "POST",
+          body: {},
+          requireAuth: true,
+        });
+
+        const startedPayload = startRes.data?.data;
+        const interview = startedPayload?.interview;
+        const question = startedPayload?.currentQuestion;
+        if (!isPlainObject(interview) || !isPlainObject(question) || !question.question_text) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid interview start payload from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        const questionSource = question.metadata?.source || "unknown";
+
+        return {
+          sessionId: interview.id,
+          status: interview.status,
+          targetRole: interview.target_role,
+          interviewType: interview.interview_type,
+          difficulty: interview.difficulty,
+          questionLimit: interview.question_limit,
+          currentQuestion: {
+            id: question.id,
+            position: question.position,
+            category: question.category,
+            difficulty: question.difficulty,
+            questionText: question.question_text,
+            source: questionSource,
+          },
+          sampleModeNotice:
+            questionSource === "curated_catalogue"
+              ? "Sample questions, not AI-generated (AI provider unavailable or unconfigured)."
+              : null,
+          meta: {
+            apiLatencyMs: createRes.latencyMs + startRes.latencyMs,
+            endpoints: ["/api/interviews", `/api/interviews/${created.id}/start`],
+            timestamp: new Date().toISOString(),
+          },
+        };
+      }
+
+      case "nexa_submit_candidate_answer": {
+        const interviewId = assertUuid(args.interviewId, "interviewId");
+        const answerText = assertNonEmptyString(
+          args.answerText ?? args.candidateAnswer,
+          "answerText",
+          MAX_ANSWER_CHARS
+        );
+
+        let position = 1;
+        if (args.position !== undefined) {
+          const parsedPos = Number(args.position);
+          if (!Number.isInteger(parsedPos) || parsedPos < 1) {
+            throw new McpToolError("VALIDATION_ERROR", "position must be a positive integer.", {
+              rpcCode: -32602,
+            });
+          }
+          position = parsedPos;
+        }
+
+        let durationSeconds;
+        if (args.durationSeconds !== undefined) {
+          const parsedDur = Number(args.durationSeconds);
+          if (!Number.isFinite(parsedDur) || parsedDur < 0 || parsedDur > 7200) {
+            throw new McpToolError("VALIDATION_ERROR", "durationSeconds must be between 0 and 7200.", {
+              rpcCode: -32602,
+            });
+          }
+          durationSeconds = Math.round(parsedDur);
+        }
+
+        const transcript =
+          args.transcript !== undefined ? String(args.transcript).slice(0, MAX_ANSWER_CHARS) : undefined;
+
+        const submitRes = await requestBackend(`/api/interviews/${interviewId}/answers`, {
+          method: "POST",
+          body: {
+            position,
+            answerText,
+            transcript,
+            durationSeconds,
+          },
+          requireAuth: true,
+        });
+
+        const payload = submitRes.data?.data;
+        if (!isPlainObject(payload) || !isPlainObject(payload.answer) || !isPlainObject(payload.evaluation)) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid evaluation response from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        const evalRow = payload.evaluation;
+        let nextQuestionPayload = null;
+        let extraLatencyMs = 0;
+
+        if (args.advanceToNextQuestion === true) {
+          const nextRes = await requestBackend(`/api/interviews/${interviewId}/next-question`, {
+            method: "POST",
+            body: {},
+            requireAuth: true,
+          });
+          extraLatencyMs = nextRes.latencyMs;
+          nextQuestionPayload = nextRes.data?.isCompleted
+            ? { isCompleted: true, interview: nextRes.data?.interview || null }
+            : { isCompleted: false, question: nextRes.data?.data || null };
+        }
+
+        return {
+          interviewId,
+          position,
+          answerId: payload.answer.id,
+          evaluationStatus: evalRow.evaluation_status ?? null,
+          evaluationSource: evalRow.evaluation_source ?? null,
+          modelVersion: evalRow.model_version ?? null,
+          rubricVersion: evalRow.rubric_version ?? null,
+          scores: evalRow.scores || {},
+          strengths: Array.isArray(evalRow.strengths) ? evalRow.strengths : [],
+          improvements: Array.isArray(evalRow.improvements) ? evalRow.improvements : [],
+          evidence: Array.isArray(payload.evidence) ? payload.evidence : [],
+          followUpSuggestion: evalRow.follow_up_suggestion || "",
+          unavailableReason: payload.unavailableReason || null,
+          disclaimer: "Practice feedback generated by AI. Not a hiring decision.",
+          nextQuestion: nextQuestionPayload,
+          meta: {
+            apiLatencyMs: submitRes.latencyMs + extraLatencyMs,
+            endpoint: `/api/interviews/${interviewId}/answers`,
+            timestamp: new Date().toISOString(),
+          },
+        };
+      }
+
+      case "nexa_get_evaluation_rubric": {
+        const statusRes = await requestBackend("/api/interviews/status", {
+          method: "GET",
+          requireAuth: true,
+        });
+        const statusData = statusRes.data?.data;
+        if (!isPlainObject(statusData)) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid status response from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        return {
+          rubricVersion: "standard_rubric_v1",
+          track: args.track ? String(args.track).trim() : "all",
+          liveStatus: {
+            aiConfigured: Boolean(statusData.aiConfigured),
+            questionMode: statusData.questionMode || "sample_only",
+          },
+          scoringRange: { min: 0, max: 100 },
+          requiresVerbatimEvidence: true,
+          dimensions: [
+            { key: "relevance", label: "Relevance" },
+            { key: "technical_correctness", label: "Technical Correctness" },
+            { key: "completeness", label: "Completeness" },
+            { key: "reasoning_structure", label: "Reasoning & Structure" },
+            { key: "practical_tradeoffs", label: "Practical Trade-offs" },
+          ],
+          provenanceGuarantee:
+            "When AI evaluation fails, times out, or lacks an API key, the backend persists evaluation_status='unavailable' and objective practiceMetrics only — never synthetic scores.",
+          disclaimer: "Practice feedback generated by AI. Not a hiring decision.",
+          meta: {
+            apiLatencyMs: statusRes.latencyMs,
+            endpoint: "/api/interviews/status",
+            timestamp: new Date().toISOString(),
+          },
+        };
+      }
+
+      case "nexa_get_dsa_problems": {
+        const difficulty = args.difficulty !== undefined ? String(args.difficulty) : "All";
+        if (!ALLOWED_DSA_DIFFICULTIES.has(difficulty)) {
+          throw new McpToolError("VALIDATION_ERROR", "difficulty must be Easy, Medium, Hard, or All.", {
+            rpcCode: -32602,
+          });
+        }
+        const statusFilter = args.status !== undefined ? String(args.status) : "All";
+        if (!ALLOWED_DSA_STATUSES.has(statusFilter)) {
+          throw new McpToolError("VALIDATION_ERROR", "status must be All, Solved, Attempted, or Unsolved.", {
+            rpcCode: -32602,
+          });
+        }
+        const topicFilter = args.topic !== undefined ? String(args.topic).trim().toLowerCase() : "";
+        let limit = 20;
+        if (args.limit !== undefined) {
+          const parsedLimit = Number(args.limit);
+          if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 50) {
+            throw new McpToolError("VALIDATION_ERROR", "limit must be an integer between 1 and 50.", {
+              rpcCode: -32602,
+            });
+          }
+          limit = parsedLimit;
+        }
+
+        const [problemsRes, progressRes] = await Promise.all([
+          requestBackend("/api/dsa/problems", { method: "GET", requireAuth: true }),
+          requestBackend("/api/dsa/progress", { method: "GET", requireAuth: true }),
+        ]);
+
+        const allProblems = problemsRes.data?.data;
+        const progress = progressRes.data?.data;
+        if (!Array.isArray(allProblems) || !isPlainObject(progress)) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid DSA problem or progress response from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        const solvedSet = new Set(Array.isArray(progress.solvedIds) ? progress.solvedIds : []);
+        const attemptedSet = new Set(Array.isArray(progress.attemptedIds) ? progress.attemptedIds : []);
+
+        const filtered = allProblems
+          .map((problem) => {
+            const userStatus = solvedSet.has(problem.id)
+              ? "solved"
+              : attemptedSet.has(problem.id)
+              ? "attempted"
+              : "unsolved";
+            return {
+              id: problem.id,
+              slug: problem.slug,
+              title: problem.title,
+              difficulty: problem.difficulty,
+              topics: Array.isArray(problem.topics) ? problem.topics : [],
+              constraints: Array.isArray(problem.constraints) ? problem.constraints : [],
+              examples: Array.isArray(problem.examples) ? problem.examples : [],
+              timeLimitMs: problem.time_limit_ms,
+              memoryLimitKb: problem.memory_limit_kb,
+              userStatus,
+            };
+          })
+          .filter((p) => (difficulty === "All" ? true : p.difficulty === difficulty))
+          .filter((p) =>
+            !topicFilter ? true : p.topics.some((t) => String(t).toLowerCase().includes(topicFilter))
+          )
+          .filter((p) => {
+            if (statusFilter === "All") return true;
+            return p.userStatus === statusFilter.toLowerCase();
+          });
+
+        return {
+          totalCatalogCount: allProblems.length,
+          filteredCount: filtered.length,
+          returnedCount: Math.min(limit, filtered.length),
+          runnerStatus: {
+            executionEnabled: Boolean(progress.executionEnabled),
+            securityApproved: Boolean(progress.securityApproved),
+            runnerConfigured: Boolean(progress.runnerConfigured),
+            executionReady: Boolean(progress.executionReady),
+          },
+          userProgress: {
+            solvedCount: Number(progress.solvedCount || 0),
+            attemptedCount: Number(progress.attemptedCount || 0),
+          },
+          problems: filtered.slice(0, limit),
+          meta: {
+            apiLatencyMs: problemsRes.latencyMs + progressRes.latencyMs,
+            endpoints: ["/api/dsa/problems", "/api/dsa/progress"],
+            timestamp: new Date().toISOString(),
+          },
+        };
+      }
+
+      case "nexa_run_code_execution": {
+        const problemId = assertUuid(args.problemId, "problemId");
+        const language = String(args.language || "").trim();
+        if (!ALLOWED_DSA_LANGUAGES.has(language)) {
+          throw new McpToolError("VALIDATION_ERROR", "language must be 'javascript' or 'python'.", {
+            rpcCode: -32602,
+          });
+        }
+        const code = typeof args.code === "string" ? args.code : "";
+        if (!code.trim()) {
+          throw new McpToolError("VALIDATION_ERROR", "code is required.", { rpcCode: -32602 });
+        }
+        if (Buffer.byteLength(code, "utf8") > MAX_CODE_BYTES) {
+          throw new McpToolError("VALIDATION_ERROR", "Code exceeds 50 KB maximum payload.", { rpcCode: -32602 });
+        }
+
+        const submitRes = await requestBackend("/api/dsa/submit", {
+          method: "POST",
+          body: { problemId, language, code },
+          requireAuth: true,
+        });
+
+        const result = submitRes.data?.data;
+        if (!isPlainObject(result) || !result.submissionId || !result.verdict) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid code submission payload from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        return {
+          submissionId: result.submissionId,
+          problemId,
+          language,
+          verdict: result.verdict,
+          passed: result.passed,
+          total: result.total,
+          executionMs: result.executionMs ?? null,
+          memoryKb: result.memoryKb ?? null,
+          results: Array.isArray(result.results) ? result.results : [],
+          createdAt: result.createdAt || null,
+          meta: {
+            apiLatencyMs: submitRes.latencyMs,
+            endpoint: "/api/dsa/submit",
+            timestamp: new Date().toISOString(),
+          },
+        };
+      }
+
+      case "nexa_analyze_resume_ats": {
+        const hasResumeId = args.resumeId !== undefined;
+        const hasDocId = args.resumeDocumentId !== undefined;
+
+        if (!hasResumeId && !hasDocId) {
+          throw new McpToolError(
+            "VALIDATION_ERROR",
+            "Provide an owned 'resumeId' (uploaded resume UUID) or 'resumeDocumentId' (Resume Builder UUID). Raw unpersisted text is rejected so ownership checks are enforced.",
+            { rpcCode: -32602 }
+          );
+        }
+
+        if (hasDocId) {
+          const resumeDocumentId = assertUuid(args.resumeDocumentId, "resumeDocumentId");
+          const jobDescription = assertNonEmptyString(args.jobDescription, "jobDescription", MAX_JD_CHARS);
+          const checkRes = await requestBackend(`/api/resume-builder/${resumeDocumentId}/keyword-check`, {
+            method: "POST",
+            body: { jobDescription },
+            requireAuth: true,
+          });
+
+          const checkData = checkRes.data?.data;
+          if (!isPlainObject(checkData)) {
+            throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid builder keyword-check response from backend.", {
+              rpcCode: -32006,
+            });
+          }
+
+          return {
+            mode: "builder_keyword_check",
+            resumeDocumentId,
+            scoringVersion: checkData.scoringVersion || null,
+            score: checkData.score ?? null,
+            summary: checkData.summary || null,
+            matchedKeywords: Array.isArray(checkData.matchedKeywords) ? checkData.matchedKeywords : [],
+            missingKeywords: Array.isArray(checkData.missingKeywords) ? checkData.missingKeywords : [],
+            suggestions: Array.isArray(checkData.suggestions) ? checkData.suggestions : [],
+            disclaimer:
+              "Deterministic ATS keyword comparison for preparation only — not a hiring guarantee.",
+            meta: {
+              apiLatencyMs: checkRes.latencyMs,
+              endpoint: `/api/resume-builder/${resumeDocumentId}/keyword-check`,
+              timestamp: new Date().toISOString(),
+            },
+          };
+        }
+
+        const resumeId = assertUuid(args.resumeId, "resumeId");
+        let jobDescriptionId;
+        let totalLatencyMs = 0;
+
+        if (args.jobDescriptionId !== undefined) {
+          jobDescriptionId = assertUuid(args.jobDescriptionId, "jobDescriptionId");
+        } else {
+          const description = assertNonEmptyString(args.jobDescription, "jobDescription", MAX_JD_CHARS);
+          const title = args.jobTitle
+            ? assertNonEmptyString(args.jobTitle, "jobTitle", 160)
+            : "MCP Target Role";
+          const jobRes = await requestBackend("/api/job-descriptions", {
+            method: "POST",
+            body: { title, description },
+            requireAuth: true,
+          });
+          totalLatencyMs += jobRes.latencyMs;
+          jobDescriptionId = jobRes.data?.data?.id;
+          if (!jobDescriptionId) {
+            throw new McpToolError("BACKEND_UNAVAILABLE", "Backend did not return created jobDescription id.", {
+              rpcCode: -32006,
+            });
+          }
+        }
+
+        const matchRes = await requestBackend("/api/resume-matches", {
+          method: "POST",
+          body: { resumeId, jobDescriptionId },
+          requireAuth: true,
+        });
+        totalLatencyMs += matchRes.latencyMs;
+
+        const matchRow = matchRes.data?.data;
+        const matchData = matchRow?.match_data;
+        if (!isPlainObject(matchRow) || !isPlainObject(matchData)) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid resume-match payload from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        return {
+          mode: "resume_match",
+          matchId: matchRow.id,
+          resumeId,
+          jobDescriptionId,
+          scoringVersion: matchRow.scoring_version || matchData.scoringVersion || null,
+          score: matchData.score ?? null,
+          matchedSkills: Array.isArray(matchData.matchedSkills) ? matchData.matchedSkills : [],
+          missingSkills: Array.isArray(matchData.missingSkills) ? matchData.missingSkills : [],
+          summary: matchData.summary || null,
+          disclaimer:
+            matchData.disclaimer ||
+            "Alignment estimate for practice & ATS keyword readiness only — not a hiring probability.",
+          meta: {
+            apiLatencyMs: totalLatencyMs,
+            endpoint: "/api/resume-matches",
+            timestamp: new Date().toISOString(),
+          },
+        };
+      }
+
+      case "nexa_generate_learning_roadmap": {
+        const targetRole = assertNonEmptyString(args.targetRole, "targetRole", 150);
+        const rawGaps = args.skillGaps ?? args.weaknesses ?? [];
+        if (!Array.isArray(rawGaps)) {
+          throw new McpToolError("VALIDATION_ERROR", "skillGaps must be an array of strings.", {
+            rpcCode: -32602,
+          });
+        }
+        const skillGaps = rawGaps
+          .map((item) => String(item || "").trim())
+          .filter(Boolean)
+          .slice(0, 20);
+
+        let availableMinutesPerDay = 45;
+        if (args.availableMinutesPerDay !== undefined) {
+          const parsedMin = Number(args.availableMinutesPerDay);
+          if (!Number.isFinite(parsedMin) || parsedMin < 15 || parsedMin > 480) {
+            throw new McpToolError(
+              "VALIDATION_ERROR",
+              "availableMinutesPerDay must be between 15 and 480.",
+              { rpcCode: -32602 }
+            );
+          }
+          availableMinutesPerDay = Math.round(parsedMin);
+        }
+
+        const learningStyle = String(args.learningStyle || "balanced").trim();
+        if (!ALLOWED_LEARNING_STYLES.has(learningStyle)) {
+          throw new McpToolError(
+            "VALIDATION_ERROR",
+            "learningStyle must be balanced, hands_on, or theory_first.",
+            { rpcCode: -32602 }
+          );
+        }
+
+        const sourceInterviewId =
+          args.sourceInterviewId !== undefined
+            ? assertUuid(args.sourceInterviewId, "sourceInterviewId")
+            : null;
+
+        const planRes = await requestBackend("/api/learning-plans", {
+          method: "POST",
+          body: {
+            targetRole,
+            skillGaps,
+            availableMinutesPerDay,
+            learningStyle,
+            sourceInterviewId,
+          },
+          requireAuth: true,
+        });
+
+        const plan = planRes.data?.data;
+        if (!isPlainObject(plan) || !plan.id || !Array.isArray(plan.items)) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid learning plan response from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        return {
+          planId: plan.id,
+          title: plan.title,
+          targetRole: plan.target_role,
+          learningStyle: plan.learning_style,
+          availableMinutesPerDay: plan.available_minutes_per_day,
+          sourceInterviewId: plan.source_interview_id || null,
+          totalItems: plan.totalItems ?? plan.items.length,
+          completedItems: plan.completedItems ?? 0,
+          progressPercentage: plan.progressPercentage ?? 0,
+          items: plan.items,
+          meta: {
+            apiLatencyMs: planRes.latencyMs,
+            endpoint: "/api/learning-plans",
+            timestamp: new Date().toISOString(),
+          },
+        };
+      }
+
+      case "nexa_get_system_health": {
+        const healthRes = await requestBackend("/api/health", {
+          method: "GET",
+          requireAuth: false,
+        });
+
+        const healthData = healthRes.data;
+        if (healthData.database !== "connected") {
+          throw new McpToolError(
+            "DEPENDENCY_UNAVAILABLE",
+            `Backend database health reported: ${healthData.database || "unknown"}.`,
+            { rpcCode: -32005, statusCode: 503, apiLatencyMs: healthRes.latencyMs }
+          );
+        }
+
+        let aiSimulationEngine = "auth_required (set NEXA_MCP_TOKEN to verify)";
+        let dsaExecutionEngine = "auth_required (set NEXA_MCP_TOKEN to verify)";
+        let totalLatencyMs = healthRes.latencyMs;
+
+        if (cachedToken || (envConfig.NEXA_MCP_EMAIL && envConfig.NEXA_MCP_PASSWORD)) {
+          const [statusRes, progressRes] = await Promise.all([
+            requestBackend("/api/interviews/status", { method: "GET", requireAuth: true }),
+            requestBackend("/api/dsa/progress", { method: "GET", requireAuth: true }),
+          ]);
+          totalLatencyMs += statusRes.latencyMs + progressRes.latencyMs;
+
+          const aiConfigured = Boolean(statusRes.data?.data?.aiConfigured);
+          const dsaProgress = progressRes.data?.data || {};
+          aiSimulationEngine = aiConfigured
+            ? "configured (gemini_active)"
+            : "unavailable (GEMINI_API_KEY missing — sample questions only)";
+          dsaExecutionEngine = dsaProgress.executionReady
+            ? "ready (judge0_enabled_and_approved)"
+            : `disabled (executionEnabled=${Boolean(dsaProgress.executionEnabled)}, securityApproved=${Boolean(dsaProgress.securityApproved)}, runnerConfigured=${Boolean(dsaProgress.runnerConfigured)})`;
+        }
+
+        return {
+          status: "healthy",
+          database: healthData.database,
+          apiLatencyMs: healthRes.latencyMs,
+          totalProbeLatencyMs: totalLatencyMs,
+          timestamp: new Date().toISOString(),
+          services: {
+            expressApi: "reachable",
+            postgresql: healthData.database,
+            aiSimulationEngine,
+            dsaExecutionEngine,
+          },
+        };
+      }
+
+      case "nexa_export_interview_report": {
+        const interviewId = assertUuid(args.interviewId, "interviewId");
+        const format = String(args.format || "json").trim().toLowerCase();
+        if (!ALLOWED_REPORT_FORMATS.has(format)) {
+          throw new McpToolError("VALIDATION_ERROR", "format must be 'json' or 'markdown'.", {
+            rpcCode: -32602,
+          });
+        }
+
+        const reportRes = await requestBackend(`/api/interviews/${interviewId}/report`, {
+          method: "POST",
+          body: {},
+          requireAuth: true,
+        });
+
+        const report = reportRes.data?.data;
+        const summary = report?.summary;
+        if (!isPlainObject(report) || !isPlainObject(summary)) {
+          throw new McpToolError("BACKEND_UNAVAILABLE", "Invalid interview report response from backend.", {
+            rpcCode: -32006,
+          });
+        }
+
+        if (format === "markdown") {
+          const scoreLine =
+            summary.overallScore !== null && summary.overallScore !== undefined
+              ? `${summary.overallScore}/100 (across ${summary.aiEvaluatedCount || 0} AI-evaluated answers)`
+              : `Unavailable (0 AI-evaluated answers; ${summary.excludedCount || 0} excluded)`;
+          const questionsMd = (summary.questionsFeedback || [])
+            .map((item) => {
+              const qStatus =
+                item.evaluationStatus === "unavailable"
+                  ? "Evaluation Unavailable (Practice metrics only)"
+                  : item.evaluationSource === "ai" && item.evaluationStatus === "completed"
+                  ? `AI Score: ${item.scores?.overall ?? "N/A"}/100`
+                  : "Legacy, unverified (excluded from average)";
+              return `### Q${item.position}: ${item.category || "General"} (${qStatus})\n${item.questionText}\n`;
+            })
+            .join("\n");
+
+          const md = [
+            `# ${summary.reportTitle || "NEXA AI Interview Report"}`,
+            `- **Candidate:** ${summary.candidateName || "Unknown"}`,
+            `- **Target Role:** ${summary.targetRole || "N/A"} (${summary.difficulty || "N/A"})`,
+            `- **AI-Verified Overall Score:** ${scoreLine}`,
+            `- **Generated At:** ${summary.generatedAt || report.generated_at || ""}`,
+            "",
+            questionsMd,
+            `> ${summary.disclaimer || "Practice feedback generated by AI. Not a hiring decision."}`,
+          ].join("\n");
+
+          return {
+            format: "markdown",
+            reportId: report.id,
+            interviewId,
+            content: md,
+            meta: {
+              apiLatencyMs: reportRes.latencyMs,
+              endpoint: `/api/interviews/${interviewId}/report`,
+              timestamp: new Date().toISOString(),
+            },
+          };
+        }
+
+        return {
+          format: "json",
+          reportId: report.id,
+          interviewId,
+          summary,
+          meta: {
+            apiLatencyMs: reportRes.latencyMs,
+            endpoint: `/api/interviews/${interviewId}/report`,
+            timestamp: new Date().toISOString(),
+          },
+        };
+      }
+
+      default:
+        throw new McpToolError("UNKNOWN_TOOL", `Unknown tool: ${name}`, { rpcCode: -32601 });
+    }
+  };
+
+  const handleRpcMessage = async (request) => {
+    if (!isPlainObject(request)) {
+      return null;
     }
 
-    default:
-      throw new Error(`Unknown tool: ${name}`);
-  }
-}
+    const { id, method, params } = request;
 
-// ── 3. JSON-RPC STDIO Protocol Loop ──
-const rl = readline.createInterface({
-  input: process.stdin,
-  output: process.stdout,
-  terminal: false,
-});
+    if (method === "notifications/initialized") {
+      return null;
+    }
 
-rl.on("line", async (line) => {
-  if (!line || !line.trim()) return;
-
-  let request;
-  try {
-    request = JSON.parse(line);
-  } catch (err) {
-    console.error("Invalid JSON:", line);
-    return;
-  }
-
-  const { id, method, params } = request;
-
-  // Handle Notifications (no response needed)
-  if (method === "notifications/initialized") {
-    return;
-  }
-
-  // Handle Initialize
-  if (method === "initialize") {
-    const response = {
-      jsonrpc: "2.0",
-      id,
-      result: {
-        protocolVersion: "2024-11-05",
-        capabilities: {
-          tools: {},
-        },
-        serverInfo: {
-          name: "nexa-ai-mcp",
-          version: "1.0.0",
-        },
-      },
-    };
-    process.stdout.write(JSON.stringify(response) + "\n");
-    return;
-  }
-
-  // Handle Tools List
-  if (method === "tools/list") {
-    const response = {
-      jsonrpc: "2.0",
-      id,
-      result: {
-        tools: TOOLS,
-      },
-    };
-    process.stdout.write(JSON.stringify(response) + "\n");
-    return;
-  }
-
-  // Handle Tools Call
-  if (method === "tools/call") {
-    const { name, arguments: toolArgs = {} } = params || {};
-    try {
-      const output = await handleToolCall(name, toolArgs);
-      const response = {
+    if (method === "initialize") {
+      return {
         jsonrpc: "2.0",
         id,
         result: {
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify(output, null, 2),
-            },
-          ],
+          protocolVersion: "2024-11-05",
+          capabilities: { tools: {} },
+          serverInfo: { name: "nexa-ai-mcp", version: "2.0.0" },
         },
       };
-      process.stdout.write(JSON.stringify(response) + "\n");
-    } catch (err) {
-      const errorResponse = {
+    }
+
+    if (method === "tools/list") {
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: { tools: TOOLS },
+      };
+    }
+
+    if (method === "tools/call") {
+      const { name, arguments: toolArgs = {} } = params || {};
+      try {
+        const output = await handleToolCall(name, toolArgs);
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(output, null, 2),
+              },
+            ],
+          },
+        };
+      } catch (err) {
+        const toolErr =
+          err instanceof McpToolError
+            ? err
+            : new McpToolError("INTERNAL_ERROR", redactSensitive(err?.message || "Internal Tool Execution Error"));
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: toolErr.rpcCode,
+            message: `[${toolErr.errorCode}] ${toolErr.message}`,
+            data: {
+              errorCode: toolErr.errorCode,
+              statusCode: toolErr.statusCode,
+              backendCode: toolErr.backendCode,
+              apiLatencyMs: toolErr.apiLatencyMs,
+            },
+          },
+        };
+      }
+    }
+
+    if (id !== undefined) {
+      return {
         jsonrpc: "2.0",
         id,
         error: {
-          code: -32603,
-          message: err.message || "Internal Tool Execution Error",
+          code: -32601,
+          message: `Method '${method}' not found`,
         },
       };
-      process.stdout.write(JSON.stringify(errorResponse) + "\n");
     }
-    return;
-  }
 
-  // Handle Unsupported Method
-  if (id !== undefined) {
-    const errorResponse = {
-      jsonrpc: "2.0",
-      id,
-      error: {
-        code: -32601,
-        message: `Method '${method}' not found`,
-      },
-    };
-    process.stdout.write(JSON.stringify(errorResponse) + "\n");
-  }
-});
+    return null;
+  };
 
-process.stderr.write("NEXA AI MCP Server initialized on STDIO transport.\n");
+  return {
+    TOOLS,
+    handleToolCall,
+    handleRpcMessage,
+  };
+};
+
+// ── 4. JSON-RPC STDIO Protocol Loop (CLI entrypoint only) ──
+if (require.main === module) {
+  const ctx = createMcpContext();
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    terminal: false,
+  });
+
+  rl.on("line", async (line) => {
+    if (!line || !line.trim()) return;
+
+    let request;
+    try {
+      request = JSON.parse(line);
+    } catch {
+      process.stderr.write("Invalid JSON-RPC frame received on stdin.\n");
+      return;
+    }
+
+    const response = await ctx.handleRpcMessage(request);
+    if (response) {
+      process.stdout.write(JSON.stringify(response) + "\n");
+    }
+  });
+
+  process.stderr.write("NEXA AI MCP Server v2.0.0 initialized on STDIO transport.\n");
+}
+
+module.exports = {
+  TOOLS,
+  McpToolError,
+  redactSensitive,
+  createMcpContext,
+};

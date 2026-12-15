@@ -1,99 +1,59 @@
 # NEXA AI — Model Context Protocol (MCP) Server
 
-Production-ready Model Context Protocol (MCP) server providing external LLMs (Claude Desktop, Cursor, Antigravity, and custom agentic frameworks) with real-time access to the **NEXA AI Simulation Engine**, evaluation rubrics, code execution audits, and learning roadmaps.
+STDIO JSON-RPC 2.0 MCP server providing LLM clients (Claude Desktop, Cursor, Antigravity) with **real, authenticated HTTP/HTTPS access** to the NEXA AI Express backend API. Zero mock/synthetic outputs are produced: user authentication, ownership, and tier quotas are enforced identically to web requests.
 
 ---
 
-## 1. Quickstart Configuration
+## 1. Environment Configuration
 
-### Claude Desktop
-Add to your `claude_desktop_config.json`:
+| Variable | Required | Purpose |
+|---|---|---|
+| `NEXA_BACKEND_URL` | No (default `http://localhost:5000`) | Base URL of the running NEXA AI Express API (`http://` or `https://`). |
+| `NEXA_MCP_TOKEN` | Yes (or Email + Password) | Candidate Bearer JWT sent in `Authorization: Bearer <token>` (never logged or returned). |
+| `NEXA_MCP_EMAIL` / `NEXA_MCP_PASSWORD` | Alternative to `NEXA_MCP_TOKEN` | Logs in lazily via `POST /api/auth/login`, extracts the JWT from `Set-Cookie`, and uses Bearer auth thereafter. |
+| `NEXA_MCP_TIMEOUT_MS` | No (default `15000`) | HTTP request timeout per Express API call in milliseconds. |
+
+---
+
+## 2. Cursor / Claude Desktop Configuration
 
 ```json
 {
   "mcpServers": {
     "nexa-ai": {
       "command": "node",
-      "args": [
-        "c:/Users/HP/OneDrive/Desktop/AI_Interview Simulator/mcp/server.js"
-      ]
-    }
-  }
-}
-```
-
-### Cursor or Antigravity
-Add to your MCP settings or `.cursor/mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "nexa-ai": {
-      "command": "node",
-      "args": ["mcp/server.js"]
-    }
-  }
-}
-```
-
----
-
-## 2. Available Tools (10 Production Tools)
-
-| Tool Name | Description |
-| :--- | :--- |
-| `nexa_get_interview_categories` | Lists all supported tracks (Frontend, Backend, System Architecture, DSA, Behavioral) and seniority levels. |
-| `nexa_start_mock_interview` | Initiates an adaptive AI interview session with calibrated questions and rubric expectations. |
-| `nexa_submit_candidate_answer` | Evaluates candidate answer against 5-dimensional rubrics with Gemini AI scoring. |
-| `nexa_get_evaluation_rubric` | Returns scoring criteria across Technical Depth, Architecture, Communication, and Edge Cases. |
-| `nexa_get_dsa_problems` | Retrieves curated algorithmic challenges with test cases, hints, and complexity benchmarks. |
-| `nexa_run_code_execution` | Validates and benchmarks candidate code against automated test suites. |
-| `nexa_analyze_resume_ats` | Extracts skills, detects gaps, and computes ATS match score against a job description. |
-| `nexa_generate_learning_roadmap` | Synthesizes a personalized, staged study roadmap based on identified candidate weaknesses. |
-| `nexa_get_system_health` | Returns real-time health telemetry across the simulation engine, Gemini API, and database. |
-| `nexa_export_interview_report` | Generates a candidate evaluation dossier in Markdown or JSON format. |
-
----
-
-## 3. Example Tool Call: `nexa_start_mock_interview`
-
-**Request:**
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "tools/call",
-  "params": {
-    "name": "nexa_start_mock_interview",
-    "arguments": {
-      "role": "Backend",
-      "seniority": "Senior",
-      "focusArea": "Distributed Caching"
-    }
-  }
-}
-```
-
-**Response:**
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "result": {
-    "content": [
-      {
-        "type": "text",
-        "text": "{\n  \"sessionId\": \"nexa_1792948200_a81f9\",\n  \"track\": \"Backend\",\n  \"openingQuestion\": \"How would you prevent cache stampede in a high-traffic microservices cluster, and what are the trade-offs between distributed mutex locking and probabilistic early expiration (XFetch)?\"\n}"
+      "args": ["mcp/server.js"],
+      "env": {
+        "NEXA_BACKEND_URL": "http://localhost:5000",
+        "NEXA_MCP_TOKEN": "<your-user-jwt>"
       }
-    ]
+    }
   }
 }
 ```
 
 ---
 
-## 4. Testing
-Run the verification test script:
+## 3. Available Tools (10 Backend-Backed Tools)
+
+| Tool Name | Express Backend Endpoint(s) | Auth & Integrity Guarantees |
+| :--- | :--- | :--- |
+| `nexa_get_interview_categories` | `GET /api/auth/profile`, `GET /api/interviews/status` | Verifies active session, tier, and real AI vs. sample mode. |
+| `nexa_start_mock_interview` | `POST /api/interviews`, `POST /api/interviews/:id/start` | Enforces monthly quota lock (`FOR UPDATE`), resume/JD ownership, and question limit clamping. |
+| `nexa_submit_candidate_answer` | `POST /api/interviews/:id/answers` (+ `/next-question`) | Persists answer + AI rubric or explicit `evaluationStatus: "unavailable"` with `practiceMetrics` only. |
+| `nexa_get_evaluation_rubric` | `GET /api/interviews/status` | Returns actual `standard_rubric_v1` schema and live `aiConfigured` flag. |
+| `nexa_get_dsa_problems` | `GET /api/dsa/problems`, `GET /api/dsa/progress` | Returns PostgreSQL problem catalogue (never `test_cases`) + user status + real Judge0 readiness. |
+| `nexa_run_code_execution` | `POST /api/dsa/submit` | Runs JS/Python submissions on configured Judge0 or fails explicitly (`CONFIGURATION_REQUIRED`). |
+| `nexa_analyze_resume_ats` | `POST /api/resume-matches`, `POST /api/job-descriptions`, `POST /api/resume-builder/:id/keyword-check` | Ownership-checked ATS matching using owned `resumeId` or `resumeDocumentId`. |
+| `nexa_generate_learning_roadmap` | `POST /api/learning-plans` | Persists roadmap and enforces `sourceInterviewId` ownership. |
+| `nexa_get_system_health` | `GET /api/health` (+ optional auth checks) | Measures real API latency + real PostgreSQL `SELECT 1` status; fails on `503`/unreachable. |
+| `nexa_export_interview_report` | `POST /api/interviews/:id/report` | Generates ownership-checked JSON/Markdown reports from AI-verified scores only (`null` if none). |
+
+---
+
+## 4. Verification
+
+Runs a self-contained STDIO child-process + local HTTP Express verification harness across all 10 tools and negative/failure modes (exiting non-zero on failure):
 
 ```bash
 node mcp/test-mcp.js
