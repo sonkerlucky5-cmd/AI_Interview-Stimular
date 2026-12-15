@@ -1,8 +1,15 @@
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
 const { fullSchemaSql } = require("./migrate");
 const { normalizeDatabaseUrl } = require("../config/db");
+
+const computeMigrationChecksum = (rawSql) =>
+  crypto
+    .createHash("sha256")
+    .update(String(rawSql || "").replace(/\r\n/g, "\n"), "utf8")
+    .digest("hex");
 
 const BASE_TABLE_NAMES = [
   "users",
@@ -43,19 +50,54 @@ const formatTargetInfo = (databaseUrl) => {
   };
 };
 
-const buildSslOption = (databaseUrl, nodeEnv) => {
-  if (process.env.PGSSLMODE === "disable") {
-    return false;
+const ALLOWED_TLS_SSLMODES = new Set(["require", "verify-ca", "verify-full"]);
+const ALLOWED_TLS_SSL_FLAGS = new Set(["true", "1", "require"]);
+
+const assertProductionTls = (databaseUrl, pgSslMode = "") => {
+  if (String(pgSslMode || "").trim().toLowerCase() === "disable") {
+    throw new Error("Refusing production migrations with PGSSLMODE=disable; TLS is required.");
   }
+
+  let parsed;
+  try {
+    parsed = new URL(normalizeDatabaseUrl(String(databaseUrl || "").trim()));
+  } catch {
+    throw new Error("DATABASE_URL is not a valid PostgreSQL connection URL.");
+  }
+
+  const sslmode = (parsed.searchParams.get("sslmode") || "").trim().toLowerCase();
+  const sslParam = (parsed.searchParams.get("ssl") || "").trim().toLowerCase();
+
+  if (
+    sslmode === "disable" ||
+    sslmode === "allow" ||
+    sslmode === "prefer" ||
+    sslParam === "false" ||
+    sslParam === "0" ||
+    (!ALLOWED_TLS_SSLMODES.has(sslmode) && !ALLOWED_TLS_SSL_FLAGS.has(sslParam))
+  ) {
+    throw new Error(
+      "Production migrations require a TLS database URL (e.g. sslmode=require, verify-ca, verify-full, or ssl=true)."
+    );
+  }
+};
+
+const buildSslOption = (databaseUrl, nodeEnv, pgSslMode = process.env.PGSSLMODE ?? "") => {
   if (nodeEnv === "production") {
+    assertProductionTls(databaseUrl, pgSslMode);
     return { rejectUnauthorized: true };
   }
-  const raw = String(databaseUrl || "");
-  if (
-    raw.includes("sslmode=require") ||
-    raw.includes("sslmode=verify-full") ||
-    raw.includes("ssl=true")
-  ) {
+  if (String(pgSslMode || "").trim().toLowerCase() === "disable") {
+    return false;
+  }
+  const parsed = new URL(normalizeDatabaseUrl(String(databaseUrl || "postgresql://localhost/db").trim()));
+  const sslmode = (parsed.searchParams.get("sslmode") || "").trim().toLowerCase();
+  const sslParam = (parsed.searchParams.get("ssl") || "").trim().toLowerCase();
+
+  if (sslmode === "verify-full" || sslmode === "verify-ca") {
+    return { rejectUnauthorized: true };
+  }
+  if (ALLOWED_TLS_SSLMODES.has(sslmode) || ALLOWED_TLS_SSL_FLAGS.has(sslParam)) {
     return { rejectUnauthorized: false };
   }
   return false;
@@ -229,17 +271,98 @@ const hasExplicitProductionConfirmation = ({ argv = [], env = process.env } = {}
   return hasFlag || hasEnv;
 };
 
+const resolveMigrationsDir = ({ migrationsDir, argv = [], env = process.env } = {}) => {
+  if (migrationsDir && String(migrationsDir).trim()) {
+    return path.resolve(String(migrationsDir).trim());
+  }
+
+  if (Array.isArray(argv)) {
+    for (let i = 0; i < argv.length; i += 1) {
+      const arg = String(argv[i] || "");
+      if (arg.startsWith("--migrations-dir=")) {
+        const val = arg.slice("--migrations-dir=".length).trim();
+        if (val) return path.resolve(val);
+      } else if (arg === "--migrations-dir" && i + 1 < argv.length) {
+        const val = String(argv[i + 1] || "").trim();
+        if (val) return path.resolve(val);
+      }
+    }
+  }
+
+  if (env && env.MIGRATIONS_DIR && String(env.MIGRATIONS_DIR).trim()) {
+    return path.resolve(String(env.MIGRATIONS_DIR).trim());
+  }
+
+  return path.resolve(__dirname, "../migrations");
+};
+
+const ADVISORY_LOCK_KEY_1 = 78451203;
+const ADVISORY_LOCK_KEY_2 = 1001;
+const DEFAULT_LOCK_TIMEOUT_MS = 15000;
+const DEFAULT_STATEMENT_TIMEOUT_MS = 60000;
+
+const parseBoundedTimeoutMs = (rawValue, fallbackMs) => {
+  const num = Number(rawValue);
+  if (!Number.isFinite(num) || num < 100) return fallbackMs;
+  return Math.min(600000, Math.round(num));
+};
+
+const emitStructuredLog = (
+  logger,
+  { event, filename = null, duration = 0, status = "info", message, ...rest },
+  isError = false
+) => {
+  const payload = {
+    timestamp: new Date().toISOString(),
+    event,
+    filename,
+    duration,
+    status,
+    ...(message ? { message } : {}),
+    ...rest,
+  };
+  const line = JSON.stringify(payload);
+  if (isError && typeof logger.error === "function") {
+    logger.error(line);
+  } else {
+    logger.log(line);
+  }
+  return payload;
+};
+
 const runMigrationsAll = async ({
   databaseUrl = process.env.DATABASE_URL,
   nodeEnv = process.env.NODE_ENV || "development",
   argv = process.argv.slice(2),
   confirmEnv = process.env,
-  migrationsDir = path.resolve(__dirname, "../migrations"),
+  migrationsDir,
+  dryRun = false,
+  lockTimeoutMs,
+  statementTimeoutMs,
   baseSchemaSql = fullSchemaSql,
   baseTables = BASE_TABLE_NAMES,
   createPoolFn,
   logger = console,
 } = {}) => {
+  const runStartMs = Date.now();
+  const isDryRun = Boolean(dryRun || (Array.isArray(argv) && argv.includes("--dry-run")));
+  const effectiveLockTimeoutMs = parseBoundedTimeoutMs(
+    lockTimeoutMs ?? confirmEnv?.MIGRATE_LOCK_TIMEOUT_MS ?? process.env.MIGRATE_LOCK_TIMEOUT_MS,
+    DEFAULT_LOCK_TIMEOUT_MS
+  );
+  const effectiveStatementTimeoutMs = parseBoundedTimeoutMs(
+    statementTimeoutMs ??
+      confirmEnv?.MIGRATE_STATEMENT_TIMEOUT_MS ??
+      process.env.MIGRATE_STATEMENT_TIMEOUT_MS,
+    DEFAULT_STATEMENT_TIMEOUT_MS
+  );
+
+  const effectiveMigrationsDir = resolveMigrationsDir({
+    migrationsDir,
+    argv,
+    env: confirmEnv,
+  });
+
   if (nodeEnv === "production" && !hasExplicitProductionConfirmation({ argv, env: confirmEnv })) {
     throw new Error(
       "Production safety guard: pass --yes or set CONFIRM_MIGRATE=true when NODE_ENV=production."
@@ -247,28 +370,59 @@ const runMigrationsAll = async ({
   }
 
   const target = formatTargetInfo(databaseUrl);
-  logger.log(`[db:migrate:all] Target host: ${target.host} | Database: ${target.database}`);
+  const pgSslMode = confirmEnv?.PGSSLMODE ?? process.env.PGSSLMODE ?? "";
+  const sslOption = buildSslOption(databaseUrl, nodeEnv, pgSslMode);
+  emitStructuredLog(logger, {
+    event: isDryRun ? "migration_dry_run_start" : "migration_run_start",
+    filename: null,
+    duration: 0,
+    status: "started",
+    host: target.host,
+    database: target.database,
+    migrationsDir: effectiveMigrationsDir,
+    dryRun: isDryRun,
+  });
 
   const pool = createPoolFn
-    ? createPoolFn(databaseUrl, nodeEnv)
+    ? createPoolFn(databaseUrl, nodeEnv, sslOption)
     : new Pool({
         connectionString: normalizeDatabaseUrl(databaseUrl),
-        ssl: buildSslOption(databaseUrl, nodeEnv),
+        ssl: sslOption,
         connectionTimeoutMillis: 10000,
       });
 
   const client = await pool.connect();
+  let advisoryLockAcquired = false;
+  let activeTransaction = false;
   let baseSchemaApplied = false;
   const applied = [];
   const skipped = [];
+  const pending = [];
+  const verifiedChecksums = [];
+  const unverifiedHistory = [];
 
   try {
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
-        filename VARCHAR(255) PRIMARY KEY,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-    `);
+    await client.query(
+      "SELECT set_config('lock_timeout', $1, false), set_config('statement_timeout', $2, false);",
+      [`${effectiveLockTimeoutMs}ms`, `${effectiveStatementTimeoutMs}ms`]
+    );
+
+    if (!isDryRun) {
+      const lockStartMs = Date.now();
+      await client.query("SELECT pg_advisory_lock($1, $2);", [
+        ADVISORY_LOCK_KEY_1,
+        ADVISORY_LOCK_KEY_2,
+      ]);
+      advisoryLockAcquired = true;
+      emitStructuredLog(logger, {
+        event: "advisory_lock_acquired",
+        filename: null,
+        duration: Date.now() - lockStartMs,
+        status: "locked",
+        host: target.host,
+        database: target.database,
+      });
+    }
 
     const baseCheck = await client.query(
       `
@@ -282,83 +436,370 @@ const runMigrationsAll = async ({
     const existingTables = new Set((baseCheck.rows || []).map((row) => row.table_name));
     const missingBaseTables = baseTables.filter((name) => !existingTables.has(name));
 
-    if (missingBaseTables.length > 0) {
-      assertSafeMigrationSql(baseSchemaSql, "base_schema (migrate.js)");
-      logger.log(
-        `[db:migrate:all] Missing base tables (${missingBaseTables.join(", ")}); applying base schema...`
+    // Partial base schema guard: refuse if some base tables exist while others are missing
+    if (existingTables.size > 0 && missingBaseTables.length > 0) {
+      throw new Error(
+        `Partial base schema detected (${existingTables.size}/${baseTables.length} base tables present; missing: ${missingBaseTables.join(", ")}). Refusing to guess; repair or restore missing base tables manually.`
       );
-      await client.query("BEGIN");
-      try {
-        await client.query(baseSchemaSql);
-        await client.query("COMMIT");
-        baseSchemaApplied = true;
-      } catch (err) {
-        try {
-          await client.query("ROLLBACK");
-        } catch {
-          // Preserve primary error
-        }
-        throw err;
+    }
+
+    let recordedMap = new Map();
+    if (isDryRun) {
+      const tableCheck = await client.query(
+        "SELECT to_regclass('public.schema_migrations') AS table_name;"
+      );
+      if (tableCheck.rows?.[0]?.table_name) {
+        const colCheck = await client.query(
+          `
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'schema_migrations'
+              AND column_name = 'checksum';
+          `
+        );
+        const hasChecksumCol = (colCheck.rows || []).length > 0;
+        const recordedRes = await client.query(
+          hasChecksumCol
+            ? "SELECT filename, checksum FROM schema_migrations ORDER BY filename ASC;"
+            : "SELECT filename FROM schema_migrations ORDER BY filename ASC;"
+        );
+        recordedMap = new Map(
+          (recordedRes.rows || []).map((row) => [row.filename, row.checksum ?? null])
+        );
       }
     } else {
-      logger.log("[db:migrate:all] Base schema tables already present; skipping base schema.");
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+          filename VARCHAR(255) PRIMARY KEY,
+          applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          checksum VARCHAR(128) DEFAULT NULL
+        );
+        ALTER TABLE schema_migrations
+          ADD COLUMN IF NOT EXISTS checksum VARCHAR(128) DEFAULT NULL;
+        CREATE INDEX IF NOT EXISTS idx_schema_migrations_applied_at
+          ON schema_migrations (applied_at DESC);
+      `);
+      const recordedRes = await client.query(
+        "SELECT filename, checksum FROM schema_migrations ORDER BY filename ASC;"
+      );
+      recordedMap = new Map(
+        (recordedRes.rows || []).map((row) => [row.filename, row.checksum ?? null])
+      );
     }
 
     const migrationFiles = fs
-      .readdirSync(migrationsDir)
+      .readdirSync(effectiveMigrationsDir)
       .filter((name) => name.toLowerCase().endsWith(".sql"))
       .sort((a, b) => a.localeCompare(b, "en"));
 
-    const recordedRes = await client.query(
-      "SELECT filename FROM schema_migrations ORDER BY filename ASC;"
-    );
-    const recordedSet = new Set((recordedRes.rows || []).map((row) => row.filename));
+    const adoptingExistingDb =
+      existingTables.size === baseTables.length && recordedMap.size === 0;
+
+    if (isDryRun) {
+      if (missingBaseTables.length > 0) {
+        emitStructuredLog(logger, {
+          event: "base_schema_pending",
+          filename: "migrate.js",
+          duration: 0,
+          status: "pending",
+          missingTables: missingBaseTables.length,
+        });
+      } else {
+        emitStructuredLog(logger, {
+          event: "base_schema_present",
+          filename: "migrate.js",
+          duration: 0,
+          status: "skipped",
+        });
+      }
+
+      for (const filename of migrationFiles) {
+        const t0 = Date.now();
+        const rawSql = fs.readFileSync(path.join(effectiveMigrationsDir, filename), "utf8");
+        const fileChecksum = computeMigrationChecksum(rawSql);
+
+        if (recordedMap.has(filename)) {
+          const storedChecksum = recordedMap.get(filename);
+          if (!storedChecksum) {
+            unverifiedHistory.push(filename);
+            skipped.push(filename);
+            emitStructuredLog(logger, {
+              event: "migration_dry_run_status",
+              filename,
+              duration: Date.now() - t0,
+              status: "history_without_checksum",
+              message: "history recorded without checksum (not verified)",
+            });
+          } else if (storedChecksum !== fileChecksum) {
+            emitStructuredLog(
+              logger,
+              {
+                event: "migration_dry_run_status",
+                filename,
+                duration: Date.now() - t0,
+                status: "checksum_mismatch",
+                message: `Checksum mismatch for ${filename}`,
+              },
+              true
+            );
+            throw new Error(
+              `Checksum mismatch for already applied migration ${filename} (recorded=${storedChecksum}, current=${fileChecksum}). Refusing to proceed.`
+            );
+          } else {
+            verifiedChecksums.push(filename);
+            skipped.push(filename);
+            emitStructuredLog(logger, {
+              event: "migration_dry_run_status",
+              filename,
+              duration: Date.now() - t0,
+              status: "verified",
+              checksum: storedChecksum.slice(0, 12),
+            });
+          }
+          continue;
+        }
+
+        assertSafeMigrationSql(rawSql, filename);
+        pending.push({
+          filename,
+          checksum: adoptingExistingDb ? null : fileChecksum,
+          checksumStatus: adoptingExistingDb ? "will_adopt_without_checksum" : "pending",
+        });
+        emitStructuredLog(logger, {
+          event: "migration_dry_run_status",
+          filename,
+          duration: Date.now() - t0,
+          status: adoptingExistingDb ? "pending_adoption_unverified" : "pending",
+          checksum: adoptingExistingDb ? null : fileChecksum.slice(0, 12),
+        });
+      }
+
+      emitStructuredLog(logger, {
+        event: "migration_dry_run_complete",
+        filename: null,
+        duration: Date.now() - runStartMs,
+        status: "dry_run",
+        baseSchemaPending: missingBaseTables.length > 0,
+        pendingCount: pending.length,
+        skippedCount: skipped.length,
+        checksumVerifiedCount: verifiedChecksums.length,
+        historyWithoutChecksumCount: unverifiedHistory.length,
+      });
+
+      return {
+        target,
+        dryRun: true,
+        baseSchemaPending: missingBaseTables.length > 0,
+        baseSchemaApplied: false,
+        applied: [],
+        pending,
+        skipped,
+        verifiedChecksums,
+        unverifiedHistory,
+      };
+    }
+
+    if (missingBaseTables.length > 0) {
+      const baseStart = Date.now();
+      assertSafeMigrationSql(baseSchemaSql, "base_schema (migrate.js)");
+      await client.query("BEGIN");
+      activeTransaction = true;
+      try {
+        await client.query(baseSchemaSql);
+        await client.query("COMMIT");
+        activeTransaction = false;
+        baseSchemaApplied = true;
+        emitStructuredLog(logger, {
+          event: "base_schema_applied",
+          filename: "migrate.js",
+          duration: Date.now() - baseStart,
+          status: "applied",
+        });
+      } catch (err) {
+        if (activeTransaction) {
+          try {
+            await client.query("ROLLBACK");
+          } catch {
+            // Preserve primary error
+          }
+          activeTransaction = false;
+        }
+        emitStructuredLog(
+          logger,
+          {
+            event: "base_schema_failed",
+            filename: "migrate.js",
+            duration: Date.now() - baseStart,
+            status: "failed",
+            message: err.message,
+          },
+          true
+        );
+        throw err;
+      }
+    } else {
+      emitStructuredLog(logger, {
+        event: "base_schema_present",
+        filename: "migrate.js",
+        duration: 0,
+        status: "skipped",
+      });
+    }
 
     for (const filename of migrationFiles) {
-      if (recordedSet.has(filename)) {
-        logger.log(`[db:migrate:all] Skipping already recorded migration: ${filename}`);
+      const fileStartMs = Date.now();
+      const filePath = path.join(effectiveMigrationsDir, filename);
+      const rawSql = fs.readFileSync(filePath, "utf8");
+      const fileChecksum = computeMigrationChecksum(rawSql);
+
+      if (recordedMap.has(filename)) {
+        const storedChecksum = recordedMap.get(filename);
+        if (!storedChecksum) {
+          unverifiedHistory.push(filename);
+          skipped.push(filename);
+          emitStructuredLog(logger, {
+            event: "migration_skipped",
+            filename,
+            duration: Date.now() - fileStartMs,
+            status: "unverified_history",
+            message: "history recorded without checksum (not verified)",
+          });
+          continue;
+        }
+        if (storedChecksum !== fileChecksum) {
+          emitStructuredLog(
+            logger,
+            {
+              event: "migration_checksum_mismatch",
+              filename,
+              duration: Date.now() - fileStartMs,
+              status: "failed",
+              message: `Checksum mismatch for ${filename}`,
+            },
+            true
+          );
+          throw new Error(
+            `Checksum mismatch for already applied migration ${filename} (recorded=${storedChecksum}, current=${fileChecksum}). Refusing to proceed.`
+          );
+        }
+        verifiedChecksums.push(filename);
         skipped.push(filename);
+        emitStructuredLog(logger, {
+          event: "migration_skipped",
+          filename,
+          duration: Date.now() - fileStartMs,
+          status: "verified",
+          checksum: storedChecksum.slice(0, 12),
+        });
         continue;
       }
 
-      const filePath = path.join(migrationsDir, filename);
-      const rawSql = fs.readFileSync(filePath, "utf8");
       assertSafeMigrationSql(rawSql, filename);
       const executableSql = stripOuterTransactionWrappers(rawSql);
+      const recordedChecksum = adoptingExistingDb ? null : fileChecksum;
 
       await client.query("BEGIN");
+      activeTransaction = true;
       try {
         if (executableSql) {
           await client.query(executableSql);
         }
         await client.query(
-          "INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT (filename) DO NOTHING;",
-          [filename]
+          "INSERT INTO schema_migrations (filename, checksum) VALUES ($1, $2) ON CONFLICT (filename) DO NOTHING;",
+          [filename, recordedChecksum]
         );
         await client.query("COMMIT");
-        logger.log(`[db:migrate:all] Applied migration: ${filename}`);
+        activeTransaction = false;
         applied.push(filename);
-      } catch (err) {
-        try {
-          await client.query("ROLLBACK");
-        } catch {
-          // Preserve primary migration failure
+
+        if (adoptingExistingDb) {
+          unverifiedHistory.push(filename);
+          emitStructuredLog(logger, {
+            event: "migration_adopted",
+            filename,
+            duration: Date.now() - fileStartMs,
+            status: "adopted_without_checksum",
+            message: "history recorded without checksum (not verified)",
+          });
+        } else {
+          emitStructuredLog(logger, {
+            event: "migration_applied",
+            filename,
+            duration: Date.now() - fileStartMs,
+            status: "applied",
+            checksum: fileChecksum.slice(0, 12),
+          });
         }
+      } catch (err) {
+        if (activeTransaction) {
+          try {
+            await client.query("ROLLBACK");
+          } catch {
+            // Preserve primary migration failure
+          }
+          activeTransaction = false;
+        }
+        emitStructuredLog(
+          logger,
+          {
+            event: "migration_failed",
+            filename,
+            duration: Date.now() - fileStartMs,
+            status: "rolled_back",
+            message: err.message,
+          },
+          true
+        );
         throw err;
       }
     }
 
-    logger.log(
-      `[db:migrate:all] Done. baseSchemaApplied=${baseSchemaApplied}, applied=${applied.length}, skipped=${skipped.length}`
-    );
+    emitStructuredLog(logger, {
+      event: "migration_run_complete",
+      filename: null,
+      duration: Date.now() - runStartMs,
+      status: "completed",
+      host: target.host,
+      database: target.database,
+      baseSchemaApplied,
+      appliedCount: applied.length,
+      skippedCount: skipped.length,
+      checksumVerifiedCount: verifiedChecksums.length,
+      historyWithoutChecksumCount: unverifiedHistory.length,
+    });
 
     return {
       target,
+      dryRun: false,
       baseSchemaApplied,
       applied,
+      pending: [],
       skipped,
+      verifiedChecksums,
+      unverifiedHistory,
     };
+  } catch (err) {
+    if (activeTransaction) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Ignore secondary rollback error
+      }
+      activeTransaction = false;
+    }
+    throw err;
   } finally {
+    if (advisoryLockAcquired) {
+      try {
+        await client.query("SELECT pg_advisory_unlock($1, $2);", [
+          ADVISORY_LOCK_KEY_1,
+          ADVISORY_LOCK_KEY_2,
+        ]);
+      } catch {
+        // Ignore unlock errors on broken sockets before release
+      }
+    }
     if (typeof client.release === "function") {
       client.release();
     }
@@ -380,9 +821,16 @@ if (require.main === module) {
 
 module.exports = {
   BASE_TABLE_NAMES,
+  ADVISORY_LOCK_KEY_1,
+  ADVISORY_LOCK_KEY_2,
+  computeMigrationChecksum,
   formatTargetInfo,
+  assertProductionTls,
+  buildSslOption,
   assertSafeMigrationSql,
   stripOuterTransactionWrappers,
   hasExplicitProductionConfirmation,
+  resolveMigrationsDir,
+  emitStructuredLog,
   runMigrationsAll,
 };

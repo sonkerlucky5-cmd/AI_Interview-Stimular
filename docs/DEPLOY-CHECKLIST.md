@@ -41,11 +41,15 @@
 All base schema and SQL migration files (`001` through `005`) are **idempotent** (`IF NOT EXISTS`, `ON CONFLICT (slug) DO NOTHING`, `DO $$ IF NOT EXISTS ... END $$;`) and must run in this exact order on a brand-new empty PostgreSQL database:
 
 1. **Automated Schema & Migrations (`run-migrations.js` — recommended):**
-   - Run:
+   - Preview pending migrations and checksum status first without writing to Postgres (`--dry-run`):
      ```bash
-     NODE_ENV=production DATABASE_URL="<prod-postgres-url>" npm --prefix backend run db:migrate:all -- --yes
+     NODE_ENV=production CONFIRM_MIGRATE=true DATABASE_URL="<prod-postgres-url-with-sslmode=require>" node backend/scripts/run-migrations.js --dry-run
      ```
-   - *(Or set `CONFIRM_MIGRATE=true` instead of `--yes`.)* This creates `schema_migrations`, applies the base schema from [migrate.js](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/scripts/migrate.js) when base tables are missing, and executes `001` through `005` in order inside transactions:
+   - Apply migrations:
+     ```bash
+     NODE_ENV=production DATABASE_URL="<prod-postgres-url-with-sslmode=require>" node backend/scripts/run-migrations.js --yes
+     ```
+   - *(In bash/Linux, `npm --prefix backend run db:migrate:all -- --yes` works identically; on Windows PowerShell `5.1`, use `node backend/scripts/run-migrations.js --dry-run` / `--yes` directly because PowerShell strips standalone `--`. You may also set `CONFIRM_MIGRATE=true` instead of `--yes`.)* The runner acquires a session `pg_advisory_lock` on the dedicated migration client, sets `lock_timeout`/`statement_timeout`, refuses partial base schemas cleanly, creates/updates `schema_migrations`, applies [migrate.js](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/scripts/migrate.js) when all base tables are missing, adopts existing hand-migrated rows with `checksum = NULL` (`"history recorded without checksum (not verified)"`), and executes `001` through `005` in order inside transactions:
      1. Base Schema ([migrate.js](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/scripts/migrate.js)) — `users`, `resumes`, `job_descriptions`, `resume_matches`, `interviews`, `interview_questions`, `interview_answers`, `answer_evaluations`, `coding_questions`, `coding_submissions`, `coding_test_results`, `learning_plans`, `learning_plan_items`, `interview_reports`, `ai_usage_events`.
      2. [001_dsa_runner.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/001_dsa_runner.sql) — DSA runner columns + initial 3 problems.
      3. [002_resume_builder.sql](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/migrations/002_resume_builder.sql) — `resume_documents` table.
@@ -98,7 +102,11 @@ All base schema and SQL migration files (`001` through `005`) are **idempotent**
 ## 5. Security Pre-Flight Confirmations
 
 - **`JWT_SECRET`:** Generate a cryptographically random secret (`>= 32` chars; never reuse `.env.example` placeholder).
-- **Database SSL:** Verify `node backend/scripts/test-pg.js` succeeds against your production Postgres TLS config (`rejectUnauthorized` vs CA / VPC setting).
+- **Database SSL (UNVERIFIED locally & in CI):** Local PostgreSQL and the GitHub Actions CI service container run without SSL, so real TLS handshake and server certificate validation are **UNVERIFIED**. Before running production migrations or seeding against a hosted TLS database (for example Neon), run this read-only TLS check (`rejectUnauthorized: true`) from your shell:
+  ```bash
+  node --input-type=commonjs -e "const { Client } = require('./backend/node_modules/pg'); const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: true } }); c.connect().then(() => c.query('SELECT 1 AS ok')).then((r) => { console.log('TLS verified:', r.rows[0]); return c.end(); }).catch((e) => { console.error('TLS check failed:', e.message); process.exit(1); });"
+  ```
+  *(Set `DATABASE_URL` in your shell to the TLS connection string, e.g. `?sslmode=require` or `sslmode=verify-full`, before executing.)*
 - **Helmet & CSP:** Helmet non-CSP headers are enforced; `Content-Security-Policy-Report-Only` monitors Google Fonts, Vite assets, Three.js WebGL (`blob:`/`data:`), and the inline `onclick` print button in `reportController.js` before enforcing CSP.
 - **Google Fonts & 3D Hero:** Confirm `Inter`, `Space Grotesk`, and `ThreeSphereCanvas` render cleanly in the production build with zero console/CSP errors.
 

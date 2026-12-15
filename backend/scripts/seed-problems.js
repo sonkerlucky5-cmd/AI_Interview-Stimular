@@ -1,3 +1,4 @@
+const { Pool } = require("pg");
 const { pool, withTransaction, normalizeDatabaseUrl } = require("../config/db");
 const { env } = require("../config/env");
 const { loadProblemBatches } = require("./verify-problems");
@@ -49,12 +50,49 @@ const assertProductionTls = (databaseUrl, pgSslMode = "") => {
   return { host, database };
 };
 
+const buildSeedSslOption = (databaseUrl, nodeEnv, pgSslMode = process.env.PGSSLMODE ?? "") => {
+  if (nodeEnv === "production") {
+    assertProductionTls(databaseUrl, pgSslMode);
+    return { rejectUnauthorized: true };
+  }
+  if (String(pgSslMode || "").trim().toLowerCase() === "disable") {
+    return false;
+  }
+  const { parsedUrl } = formatSeedTarget(databaseUrl);
+  const sslmode = (parsedUrl.searchParams.get("sslmode") || "").trim().toLowerCase();
+  const sslParam = (parsedUrl.searchParams.get("ssl") || "").trim().toLowerCase();
+  if (sslmode === "verify-full" || sslmode === "verify-ca") {
+    return { rejectUnauthorized: true };
+  }
+  if (ALLOWED_TLS_SSLMODES.has(sslmode) || ALLOWED_TLS_SSL_FLAGS.has(sslParam)) {
+    return { rejectUnauthorized: false };
+  }
+  return false;
+};
+
+const runWithCustomPool = async (customPool, callback) => {
+  const client = await customPool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await callback(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+    await customPool.end();
+  }
+};
+
 const seedProblems = async ({
   nodeEnv = process.env.NODE_ENV ?? env.NODE_ENV ?? "development",
   allowProductionSeed = process.env.ALLOW_PRODUCTION_SEED,
   databaseUrl = process.env.DATABASE_URL ?? env.DATABASE_URL ?? "",
   pgSslMode = process.env.PGSSLMODE ?? "",
-  withTransactionFn = withTransaction,
+  withTransactionFn,
+  createPoolFn,
   loadBatchesFn = loadProblemBatches,
   logger = console,
 } = {}) => {
@@ -70,6 +108,7 @@ const seedProblems = async ({
   const target = isProduction
     ? assertProductionTls(databaseUrl, pgSslMode)
     : formatSeedTarget(databaseUrl);
+  const sslOption = buildSeedSslOption(databaseUrl, nodeEnv, pgSslMode);
 
   logger.log(`[seed:problems] Target host: ${target.host} | Database: ${target.database}`);
 
@@ -79,7 +118,23 @@ const seedProblems = async ({
   let inserted = 0;
   let skipped = 0;
 
-  await withTransactionFn(async (client) => {
+  const executeTx = withTransactionFn
+    ? withTransactionFn
+    : createPoolFn
+      ? (cb) => runWithCustomPool(createPoolFn(databaseUrl, sslOption), cb)
+      : databaseUrl && databaseUrl !== env.DATABASE_URL
+        ? (cb) =>
+            runWithCustomPool(
+              new Pool({
+                connectionString: normalizeDatabaseUrl(databaseUrl),
+                ssl: sslOption,
+                connectionTimeoutMillis: 10000,
+              }),
+              cb
+            )
+        : withTransaction;
+
+  await executeTx(async (client) => {
     for (const problem of problems) {
       const result = await client.query(
         `INSERT INTO coding_questions
@@ -115,7 +170,7 @@ const seedProblems = async ({
   });
 
   logger.log(`DSA seed complete: inserted=${inserted}, skipped=${skipped}, total=${problems.length}`);
-  return { inserted, skipped, total: problems.length, target };
+  return { inserted, skipped, total: problems.length, target, sslOption };
 };
 
 if (require.main === module) {
@@ -133,4 +188,5 @@ module.exports = {
   seedProblems,
   formatSeedTarget,
   assertProductionTls,
+  buildSeedSslOption,
 };

@@ -7,7 +7,7 @@ const {
   EXISTING_SLUGS,
   loadProblemBatches,
 } = require("../scripts/verify-problems");
-const { seedProblems } = require("../scripts/seed-problems");
+const { seedProblems, buildSeedSslOption } = require("../scripts/seed-problems");
 
 const EXPECTED_NEW_SLUGS = [
   // Batch 1: Arrays / Hashing (excluding existing two-sum, maximum-subarray)
@@ -154,6 +154,22 @@ test("Seeder requires TLS on DATABASE_URL when ALLOW_PRODUCTION_SEED=true", asyn
   );
 
   assert.equal(txCalled, false);
+});
+
+test("Seeder builds strict SSL options for production TLS URLs and disables SSL for plain local dev", () => {
+  assert.deepEqual(
+    buildSeedSslOption("postgresql://user:pw@db.example.com:5432/db?sslmode=require", "production", ""),
+    { rejectUnauthorized: true }
+  );
+  assert.deepEqual(
+    buildSeedSslOption("postgresql://user:pw@db.example.com:5432/db?sslmode=verify-full", "development", ""),
+    { rejectUnauthorized: true }
+  );
+  assert.equal(buildSeedSslOption("postgresql://user:pw@localhost:5432/db", "development", ""), false);
+  assert.throws(
+    () => buildSeedSslOption("postgresql://user:pw@db.example.com:5432/db", "production", ""),
+    /requires a TLS database URL/
+  );
 });
 
 test("Seeder allows production with ALLOW_PRODUCTION_SEED=true and TLS, printing only host and DB name", async () => {

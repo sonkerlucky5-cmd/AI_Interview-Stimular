@@ -1,5 +1,19 @@
 # 10 — Change Log
 
+## [Deployment Gap Check: Migration Runner Hardening & PostgreSQL Integration Suite] — 2026-12-15
+
+### Approved Scope
+- Implement missing Task 1 runner hardening features and Task 2 real PostgreSQL integration checks against uniquely named throwaway `nexa_test_*` databases. Approved files only: `backend/scripts/run-migrations.js`, `backend/scripts/seed-problems.js`, `backend/tests/migrations-runner.test.js`, `backend/tests/migrations-integration.test.js`, `.github/workflows/ci.yml`, and `docs/*`. No new npm packages, no git commit/push, and no production DB changes.
+
+### Added / Changed
+- **`backend/scripts/run-migrations.js`:** Added session `lock_timeout` (`15000ms` default) and `statement_timeout` (`60000ms` default) via `set_config`; acquired session `pg_advisory_lock(78451203, 1001)` on the same dedicated migration `client` and unlocked it in `finally`; added read-only `--dry-run` mode (`pending`, `verified`, `history_without_checksum` with zero DDL/DML/lock writes); added partial base-schema detection (`Partial base schema detected`); added safe adoption of existing hand-migrated databases (`checksum = NULL`, `"history recorded without checksum (not verified)"`); and switched runner logs to credential-free structured JSON lines (`timestamp`, `event`, `filename`, `duration`, `status`).
+- **`backend/scripts/seed-problems.js`:** Added isolated custom-pool transaction execution when an explicit non-`.env` `databaseUrl` or `createPoolFn` is supplied so real throwaway DB seeding runs cleanly without touching `env.DATABASE_URL` or closing shared pools prematurely.
+- **`backend/tests/migrations-runner.test.js`:** Updated mock client (`set_config`, `pg_advisory_lock`/`pg_advisory_unlock`, `to_regclass`, `information_schema.columns`) and added mocked unit tests (`6/6`) covering advisory lock/unlock in `finally`, timeouts, `--dry-run` read-only guarantee, partial-schema rejection, and JSON structured logs without credentials.
+- **`backend/tests/migrations-integration.test.js`:** Expanded real PostgreSQL throwaway-DB suite (`20/20`) verifying `--dry-run` read-only behavior, partial base-schema rejection, concurrent dual-process advisory-lock coordination (`schema_migrations` has 5 unique rows), copied-fixture checksum mismatch detection, safe adoption of hand-applied DBs (`checksum = NULL` + unverified history message), real Postgres constraints (`idx_users_email_unique` `23505`, `interview_answers` FK `23503`, `answer_evaluations` CHECK `23514`), honest concurrency check of current read-then-insert interview quota flow (`5/6` inserted vs free limit `2`, documenting the `SELECT ... FROM users WHERE id = $1 FOR UPDATE` minimal fix), and double `seedProblems` idempotency (`50` active rows, `0` duplicates, edited titles preserved).
+- **`docs/DEPLOY-CHECKLIST.md`, `docs/PROJECT-STATUS.md`, `docs/10-CHANGE-LOG.md`:** Documented `--dry-run` preview command, advisory-lock/timeout behavior, observed non-atomic quota concurrency gap, and `UNVERIFIED` production TLS certificate validation status.
+
+---
+
 ## [Deployment Safety: Idempotent Migration Runner & GitHub Actions CI] — 2026-12-15
 
 ### Approved Scope

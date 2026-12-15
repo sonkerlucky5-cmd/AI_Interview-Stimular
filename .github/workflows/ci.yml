@@ -9,6 +9,21 @@ jobs:
     name: Backend Tests, Frontend Lint & Build
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,6 +47,9 @@ jobs:
 
       - name: Run all backend test suites
         working-directory: backend
+        env:
+          CI: "true"
+          TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: |
           for test_file in tests/*.test.js; do
             echo "=== Running ${test_file} ==="
