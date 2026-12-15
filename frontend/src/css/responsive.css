@@ -1,0 +1,592 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   NEXA AI — COMPLETE RESPONSIVE ARCHITECTURE LAYER (320px to 3840px)
+   - Additive overrides only; preserves Obsidian Dark / Ice-White theme tokens,
+     typography system, animations, and @media print ATS A4 sheets.
+   - Wrapped strictly inside @media screen so Resume Builder @media print stays untouched.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+@media screen {
+  /* ── 1. STICKY-SAFE OVERFLOW CONTAINMENT & MIN-SIZE GUARDS ── */
+  @supports (overflow-x: clip) {
+    html,
+    body {
+      overflow-x: clip;
+    }
+
+    .app-shell,
+    .page,
+    .page--home,
+    .dashboard-main {
+      overflow-x: clip;
+    }
+  }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .app-main,
+  .page,
+  .dashboard-layout > *,
+  .dashboard-main > *,
+  .room-layout > *,
+  .resume-builder__grid > *,
+  .auth-shell > * {
+    min-width: 0;
+  }
+
+  img,
+  svg,
+  video,
+  canvas {
+    max-width: 100%;
+  }
+
+  pre,
+  code {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  /* Ensure verification banner below navbar adapts cleanly on small phones */
+  .app-shell > div[role="region"],
+  .app-shell > div:not(.navbar):not(.app-main):not(.scroll-progress-bar) {
+    max-width: 100%;
+    padding-left: max(0.85rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.85rem, env(safe-area-inset-right, 0px));
+    text-align: center;
+  }
+
+  /* ── 2. CONTAINER QUERIES FOR NESTED WORKSPACE PANES ── */
+  .dashboard-main,
+  .resume-builder__editor {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 540px) {
+    .metrics-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .session-item {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+
+  @container (max-width: 340px) {
+    .metrics-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* ── 3. MODALS, BACKDROPS & DROPDOWNS (VIEWPORT + SAFE AREA GUARDS) ── */
+  .nexa-modal-backdrop,
+  .page [role="presentation"][style*="position: fixed"] {
+    padding: max(0.65rem, env(safe-area-inset-top, 0px))
+      max(0.65rem, env(safe-area-inset-right, 0px))
+      max(0.65rem, env(safe-area-inset-bottom, 0px))
+      max(0.65rem, env(safe-area-inset-left, 0px)) !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .nexa-modal,
+  [role="dialog"],
+  .page [role="presentation"] > div {
+    max-height: calc(100dvh - 1.3rem);
+    max-width: min(100%, 900px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .navbar__dropdown-menu {
+    max-height: min(65dvh, 420px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* ── 4. RESPONSIVE TABLES & CHARTS ── */
+  .responsive-table-wrapper,
+  .page [style*="overflow-x: auto"] {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  svg[aria-label="Skill Performance Radar Chart"] {
+    max-width: min(320px, 100%);
+    height: auto;
+  }
+
+  /* ── 5. INTERVIEW ROOM & VOICE INTERFACE SAFEGUARDS ── */
+  .room-topbar > div {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  /* ── 6. RESUME BUILDER PREVIEW READABILITY (SCREEN ONLY) ── */
+  .resume-builder__doc-bar > div,
+  .resume-builder__mode-bar {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .resume-preview-sheet {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  /* ── 7. TABLET & SMALL DESKTOP (<= 1080px / 1024px / 820px) ── */
+  @media (max-width: 1080px) {
+    .navbar__inner {
+      padding: 0.75rem max(1rem, env(safe-area-inset-left, 0px));
+    }
+
+    .sidebar__nav-wrapper::after {
+      pointer-events: none;
+    }
+
+    .sidebar__nav {
+      padding-right: 2.25rem;
+    }
+  }
+
+  @media (max-width: 992px) {
+    .navbar__panel {
+      left: max(0.75rem, env(safe-area-inset-left, 0px));
+      right: max(0.75rem, env(safe-area-inset-right, 0px));
+      max-height: calc(100dvh - 82px);
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+    }
+
+    /* Fix ThreeSphereCanvas inline minHeight: 460px overflowing mobile 3D stage */
+    .hero-3d-canvas-container {
+      min-height: 100% !important;
+      height: 100% !important;
+    }
+
+    .hero-3d-stage {
+      min-height: 360px;
+    }
+  }
+
+  @media (max-width: 1099px) {
+    .resume-builder__preview-wrap--design-open {
+      padding-bottom: calc(54dvh + env(safe-area-inset-bottom, 0px));
+    }
+
+    .resume-builder__design-sheet {
+      max-height: 52dvh;
+      padding-left: max(1rem, env(safe-area-inset-left, 0px));
+      padding-right: max(1rem, env(safe-area-inset-right, 0px));
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  /* ── 8. TABLET & LARGE MOBILE (<= 768px) ── */
+  @media (max-width: 768px) {
+    .page {
+      padding: 1.15rem max(0.85rem, env(safe-area-inset-right, 0px))
+        max(3.5rem, env(safe-area-inset-bottom, 0px))
+        max(0.85rem, env(safe-area-inset-left, 0px));
+    }
+
+    .page--auth {
+      min-height: calc(100dvh - 76px);
+      padding: 1.5rem 0.85rem;
+    }
+
+    /* Prevent mobile soft keyboard from burying Submit CTA in AI Interview Room */
+    .room-topbar {
+      padding: 1rem 1.1rem;
+      gap: 0.85rem;
+    }
+
+    .room-topbar > div:last-child {
+      width: 100%;
+      justify-content: space-between;
+      gap: 0.75rem !important;
+    }
+
+    .question-card-stage {
+      padding: 1.25rem 1.15rem;
+      margin-bottom: 1rem;
+    }
+
+    #answer-input {
+      min-height: 120px;
+      max-height: 36dvh;
+      scroll-margin-bottom: 110px;
+    }
+
+    /* DSA modal & code editor internal horizontal containment + safe keyboard height */
+    section[aria-labelledby="dsa-title"] {
+      width: 100% !important;
+      max-height: calc(100dvh - 1.25rem) !important;
+      padding: 1.1rem 1rem !important;
+      border-radius: 16px !important;
+    }
+
+    section[aria-labelledby="dsa-title"] textarea[aria-label="Source code"] {
+      min-height: 190px !important;
+      max-height: 42dvh;
+      overflow: auto;
+      font-size: 16px !important;
+    }
+
+    /* Admin & History table compactness on phones */
+    .page table th,
+    .page table td {
+      padding: 0.75rem 0.85rem !important;
+    }
+  }
+
+  /* ── 9. SMALL TABLETS & PHONES (<= 640px, covers 600px/480px/430px/414px/390px/375px/360px/320px) ── */
+  @media (max-width: 640px) {
+    /* Landing section inline grids with large minmax(290px..320px, 1fr) tracks */
+    #features,
+    #how-it-works,
+    #pricing,
+    #rubric-methodology,
+    #faq {
+      padding-left: 1rem !important;
+      padding-right: 1rem !important;
+    }
+
+    #features > div > div[style*="minmax"],
+    #how-it-works div[style*="minmax"],
+    #pricing div[style*="minmax"],
+    #rubric-methodology .glass-panel,
+    .page [style*="minmax(290px"],
+    .page [style*="minmax(280px"] {
+      grid-template-columns: minmax(0, 1fr) !important;
+      gap: 1.25rem !important;
+    }
+
+    #rubric-methodology .glass-panel,
+    #features .glass-panel,
+    #pricing .glass-panel {
+      padding: 1.4rem 1.15rem !important;
+      border-radius: 20px !important;
+    }
+
+    /* Relax inline flex children minWidth: 200px..260px on small phones */
+    input[aria-label="Search users by name or email"] {
+      min-width: 0 !important;
+      flex: 1 1 160px;
+      width: 100%;
+    }
+
+    .page [style*="min-width: 260px"],
+    .page .dashboard-main div[style*="260px"] {
+      min-width: 0 !important;
+    }
+
+    /* Wrap & stack flex action headers cleanly */
+    .room-layout form > div:first-child > div,
+    .room-layout form > div:last-child {
+      flex-wrap: wrap;
+      width: 100%;
+    }
+
+    #submit-answer-btn,
+    section[aria-labelledby="dsa-title"] button.btn--primary {
+      width: 100%;
+      justify-content: center;
+    }
+
+    /* Prevent decorative hero ambient glows and particles from widening viewport */
+    .cyber-hero__glow--cyan,
+    .cyber-hero__glow--purple,
+    .hero-ambient-glow {
+      max-width: 100vw;
+      overflow: hidden;
+    }
+
+    .home-cta::before {
+      display: none;
+    }
+
+    .hero-3d-stage {
+      min-height: 290px;
+      height: auto;
+      padding-block: 1rem;
+    }
+
+    .hero-floating-card--tl,
+    .hero-floating-card--tr,
+    .hero-floating-card--bl,
+    .hero-floating-card--br {
+      max-width: calc(50% - 0.35rem);
+      padding: 0.45rem 0.65rem;
+    }
+
+    /* DSA filter controls full ergonomic touch behavior */
+    [aria-label="Filter by topic"],
+    [aria-label="Filter by status"] {
+      flex: 1 1 140px;
+    }
+
+    /* Resume builder preview readability at 320px-640px */
+    .resume-preview-sheet {
+      padding: 1rem 0.9rem;
+      font-size: clamp(11px, 3vw, 12.5px);
+    }
+
+    .resume-preview-sheet__row {
+      flex-wrap: wrap;
+      gap: 0.25rem 0.75rem;
+    }
+
+    .resume-builder__bullet-row .form-input {
+      flex: 1 1 100%;
+    }
+
+    /* Profile & auth responsive cards */
+    .auth-card,
+    .page--auth .glass-panel {
+      padding: 1.4rem 1.1rem !important;
+      border-radius: 18px !important;
+    }
+
+    footer {
+      padding: 3rem 1rem calc(2rem + env(safe-area-inset-bottom, 0px)) !important;
+    }
+  }
+
+  /* ── 10. NARROW MOBILE & 320px–480px FIXES ── */
+  @media (max-width: 480px) {
+    /* Eliminate negative edge offsets clipping cards on 320px-430px screens */
+    .cyber-stage {
+      max-width: 100%;
+      width: 100%;
+      height: 330px;
+    }
+
+    .cyber-screen {
+      width: min(250px, 76vw);
+    }
+
+    .cyber-float-card--progress {
+      top: -8px;
+      left: 0;
+      width: clamp(118px, 38vw, 146px);
+    }
+
+    .cyber-float-card--feedback {
+      top: -6px;
+      right: 0;
+      width: clamp(116px, 38vw, 142px);
+    }
+
+    .cyber-float-card--score {
+      bottom: 6px;
+      right: 0;
+      width: clamp(114px, 36vw, 134px);
+    }
+
+    .cyber-mascot-wrap {
+      left: 0;
+      width: 50px;
+    }
+
+    /* Stack Register social buttons cleanly */
+    .page--auth button[style*="min-width: 180px"],
+    .page--auth a[style*="min-width: 180px"] {
+      min-width: 0 !important;
+      width: 100%;
+    }
+
+    /* Stack Session & History header rows cleanly */
+    .session-item {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .dashboard-hero__widgets {
+      gap: 0.85rem;
+    }
+
+    /* Results & Roadmap action button wrapping */
+    #btn-retry-evaluations,
+    #btn-export-pdf,
+    #btn-generate-roadmap {
+      flex: 1 1 100%;
+      justify-content: center;
+    }
+
+    /* HeroDemoModal tight mobile padding */
+    div[style*="z-index: 2000"] .glass-card--static > div:first-child {
+      padding: 1rem !important;
+    }
+  }
+
+  /* ── 11. ULTRA-COMPACT 320px–375px VIEWPORTS ── */
+  @media (max-width: 375px) {
+    .home-stats {
+      grid-template-columns: 1fr;
+      padding: 1rem;
+    }
+
+    .page [style*="minmax(240px"],
+    .page [style*="minmax(230px"] {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    .navbar__inner {
+      gap: 0.5rem;
+      padding-inline: 0.75rem;
+    }
+
+    .dashboard-hero h1 {
+      font-size: clamp(1.25rem, 6vw, 1.45rem);
+    }
+  }
+
+  @media (max-width: 359px) {
+    /* 320px exact ergonomics */
+    .page--auth div[style*="repeat(2, 1fr)"] {
+      grid-template-columns: 1fr !important;
+    }
+
+    .cyber-floating-badge,
+    .hero-floating-card--bl,
+    .hero-floating-card--br {
+      font-size: 0.72rem;
+    }
+  }
+
+  /* ── 12. LANDSCAPE PHONES (LIMITED VIEWPORT HEIGHT) ── */
+  @media (orientation: landscape) and (max-height: 540px) {
+    .page--auth {
+      align-items: flex-start;
+      padding-block: 1.25rem;
+    }
+
+    .nexa-modal-backdrop,
+    .page [role="presentation"][style*="position: fixed"] {
+      align-items: flex-start !important;
+    }
+
+    .nexa-modal,
+    [role="dialog"],
+    section[aria-labelledby="dsa-title"] {
+      max-height: calc(100dvh - 1.2rem) !important;
+    }
+
+    #answer-input {
+      max-height: 30dvh;
+    }
+  }
+
+  /* ── 13. TOUCH ERGONOMICS ON COARSE POINTERS AT ANY WIDTH (INCL. TABLETS >= 768px) ── */
+  @media (pointer: coarse) {
+    .navbar__link,
+    .navbar__dropdown-trigger,
+    .navbar__dropdown-item,
+    .sidebar__link,
+    .pill-btn-primary,
+    .pill-btn-ghost,
+    .btn,
+    .button,
+    .resume-builder__doc-pill,
+    .resume-builder__mode-tab,
+    select.form-input {
+      min-height: 44px;
+      touch-action: manipulation;
+    }
+  }
+
+  /* ── 14. LARGE DESKTOP, QHD (2560px) & 4K ULTRAWIDE (3840px) SCALING ── */
+  @media (min-width: 1920px) {
+    .navbar__inner,
+    .page:not(.page--home):not(.page--auth),
+    .page--dashboard,
+    .hero-saas__inner,
+    .cyber-hero__container,
+    .cyber-social-dock,
+    #features,
+    #how-it-works,
+    #pricing,
+    #rubric-methodology,
+    footer > div {
+      max-width: min(1560px, 90vw) !important;
+    }
+
+    .resume-builder__grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 2rem;
+    }
+
+    section[aria-labelledby="dsa-title"] {
+      width: min(1100px, 88vw) !important;
+    }
+  }
+
+  @media (min-width: 2560px) {
+    html {
+      font-size: 17px;
+    }
+
+    .navbar__inner,
+    .page:not(.page--home):not(.page--auth),
+    .page--dashboard,
+    .hero-saas__inner,
+    .cyber-hero__container,
+    .cyber-social-dock,
+    #features,
+    #how-it-works,
+    #pricing,
+    #rubric-methodology,
+    footer > div {
+      max-width: min(1820px, 84vw) !important;
+    }
+
+    .dashboard-layout {
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 2rem;
+    }
+
+    .home-section__sub,
+    .hero-description,
+    .auth-shell__info p {
+      max-width: 66ch;
+    }
+  }
+
+  @media (min-width: 3400px) {
+    html {
+      font-size: 18px;
+    }
+
+    .navbar__inner,
+    .page:not(.page--home):not(.page--auth),
+    .page--dashboard,
+    .hero-saas__inner,
+    .cyber-hero__container,
+    .cyber-social-dock,
+    #features,
+    #how-it-works,
+    #pricing,
+    #rubric-methodology,
+    footer > div {
+      max-width: min(2160px, 78vw) !important;
+    }
+  }
+
+  /* ── 15. REDUCED MOTION SAFEGUARD EXTENSION ── */
+  @media (prefers-reduced-motion: reduce) {
+    .cyber-hero__gradient-text,
+    .home-section::before,
+    .home-step__number::after,
+    .home-cta::before,
+    .hero-floating-card,
+    .dashboard-mascot-halo {
+      animation: none !important;
+    }
+  }
+}
