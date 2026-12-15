@@ -5,7 +5,7 @@ import InterviewSimulationPreview from "../components/InterviewSimulationPreview
 import Reveal from "../components/Reveal";
 import Footer from "../components/Footer";
 import { features, howItWorksSteps, pricingPlans, faqItems } from "../data/mockData";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 
 export default function Home() {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);

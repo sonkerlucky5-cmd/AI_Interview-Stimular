@@ -1,15 +1,18 @@
 const { pool } = require("../config/db");
 
 class Resume {
-  static async create({
-    userId,
-    fileName,
-    storageKey,
-    mimeType,
-    sizeBytes,
-    parsedText = "",
-    extractedData = {},
-  }) {
+  static async create(
+    {
+      userId,
+      fileName,
+      storageKey,
+      mimeType,
+      sizeBytes,
+      parsedText = "",
+      extractedData = {},
+    },
+    db = pool
+  ) {
     const query = `
       INSERT INTO resumes (
         user_id, file_name, storage_key, mime_type, size_bytes, parsed_text, extracted_data
@@ -25,7 +28,7 @@ class Resume {
       parsedText,
       JSON.stringify(extractedData),
     ];
-    const { rows } = await pool.query(query, values);
+    const { rows } = await db.query(query, values);
     return rows[0];
   }
 
@@ -42,13 +45,13 @@ class Resume {
     return rows;
   }
 
-  static async findByIdAndUser(id, userId) {
+  static async findByIdAndUser(id, userId, db = pool) {
     const query = `
       SELECT *
       FROM resumes
       WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL;
     `;
-    const { rows } = await pool.query(query, [id, userId]);
+    const { rows } = await db.query(query, [id, userId]);
     return rows[0] || null;
   }
 
@@ -63,7 +66,7 @@ class Resume {
     return rows[0] || null;
   }
 
-  static async countMonthlyUploadsByUser(userId) {
+  static async countMonthlyUploadsByUser(userId, db = pool) {
     const query = `
       SELECT COUNT(*)::int AS count
       FROM resumes
@@ -71,7 +74,7 @@ class Resume {
         AND (storage_key IS NULL OR storage_key NOT LIKE 'builder:%')
         AND created_at >= date_trunc('month', CURRENT_TIMESTAMP);
     `;
-    const { rows } = await pool.query(query, [userId]);
+    const { rows } = await db.query(query, [userId]);
     return rows[0]?.count || 0;
   }
 

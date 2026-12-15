@@ -6,8 +6,8 @@ import NexaLogo from "./NexaLogo";
 import ThemeToggle from "./ThemeToggle";
 
 function Navbar() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [menuOpenPath, setMenuOpenPath] = useState(null);
+  const [dropdownOpenPath, setDropdownOpenPath] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { isAuthenticated, logout, user } = useAuth();
   const location = useLocation();
@@ -15,16 +15,13 @@ function Navbar() {
   const navRef = useRef(null);
   const dropdownRef = useRef(null);
 
-  const closeMenu = () => {
-    setIsMenuOpen(false);
-    setIsDropdownOpen(false);
-  };
+  const isMenuOpen = menuOpenPath === location.pathname;
+  const isDropdownOpen = dropdownOpenPath === location.pathname;
 
-  // Close menu and dropdown on route change
-  useEffect(() => {
-    setIsMenuOpen(false);
-    setIsDropdownOpen(false);
-  }, [location.pathname]);
+  const closeMenu = () => {
+    setMenuOpenPath(null);
+    setDropdownOpenPath(null);
+  };
 
   // Close menu and dropdown on click outside or Escape key
   useEffect(() => {
@@ -32,23 +29,23 @@ function Navbar() {
 
     const handleClickOutside = (e) => {
       if (navRef.current && !navRef.current.contains(e.target)) {
-        setIsMenuOpen(false);
+        setMenuOpenPath(null);
       }
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsDropdownOpen(false);
+        setDropdownOpenPath(null);
       }
     };
 
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
-        setIsMenuOpen(false);
-        setIsDropdownOpen(false);
+        setMenuOpenPath(null);
+        setDropdownOpenPath(null);
       }
     };
 
     const handleResize = () => {
       if (window.innerWidth > 992) {
-        setIsMenuOpen(false);
+        setMenuOpenPath(null);
       }
     };
 
@@ -81,7 +78,7 @@ function Navbar() {
   const handleAnchorClick = (e, selector) => {
     e.preventDefault();
     closeMenu();
-    setIsDropdownOpen(false);
+    setDropdownOpenPath(null);
     if (location.pathname !== "/") {
       navigate("/");
       setTimeout(() => {
@@ -114,7 +111,7 @@ function Navbar() {
           className={`navbar__toggle ${isMenuOpen ? "is-open" : ""}`}
           aria-label="Toggle navigation"
           aria-expanded={isMenuOpen}
-          onClick={() => setIsMenuOpen((v) => !v)}
+          onClick={() => setMenuOpenPath((prev) => (prev === location.pathname ? null : location.pathname))}
           id="nav-toggle"
         >
           <span />
@@ -150,7 +147,7 @@ function Navbar() {
                   <button
                     type="button"
                     className={`navbar__dropdown-trigger ${isDropdownOpen ? "is-open" : ""}`}
-                    onClick={() => setIsDropdownOpen((v) => !v)}
+                    onClick={() => setDropdownOpenPath((prev) => (prev === location.pathname ? null : location.pathname))}
                     aria-expanded={isDropdownOpen}
                     aria-haspopup="true"
                     id="nav-dropdown-trigger"
@@ -254,7 +251,7 @@ function Navbar() {
                   <button
                     type="button"
                     className={`navbar__dropdown-trigger ${isDropdownOpen ? "is-open" : ""}`}
-                    onClick={() => setIsDropdownOpen((v) => !v)}
+                    onClick={() => setDropdownOpenPath((prev) => (prev === location.pathname ? null : location.pathname))}
                     aria-expanded={isDropdownOpen}
                     aria-haspopup="true"
                     id="nav-dropdown-trigger"

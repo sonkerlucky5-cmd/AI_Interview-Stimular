@@ -40,7 +40,28 @@ function JobDescriptions() {
   };
 
   useEffect(() => {
-    fetchJobs();
+    let cancelled = false;
+    const loadInitialJobs = async () => {
+      try {
+        const res = await getJobsRequest();
+        if (!cancelled && res.success) {
+          setJobs(res.data || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          toast.error(getApiErrorMessage(err, "Failed to load job descriptions."));
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadInitialJobs();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const resetForm = () => {

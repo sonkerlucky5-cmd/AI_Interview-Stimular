@@ -6,6 +6,7 @@ const {
   assertResumeBuilderQuota,
   assertResumeImproveQuota,
   assertResumeImportQuota,
+  createUserQuotaLockRunner,
 } = require("../services/quotaService");
 const {
   DEFAULT_TEMPLATE,
@@ -27,7 +28,25 @@ const createResumeBuilderHandlers = ({
   improveFn = improveResumeText,
   importFn = importResumeFromParsedText,
   quota = { assertResumeBuilderQuota, assertResumeImproveQuota, assertResumeImportQuota },
+  withTransactionFn = null,
 } = {}) => {
+  const runWithUserLock = createUserQuotaLockRunner({
+    withTransactionFn,
+    useRealDbDefault: docModel === ResumeDocument,
+  });
+
+  const checkBuilderCreateAndImportQuotas = async (userId, tier, client) => {
+    const currentCount = await docModel.countByUser(userId, client);
+    quota.assertResumeBuilderQuota(tier, currentCount);
+
+    const monthlyImports =
+      typeof docModel.countMonthlyImportEvents === "function"
+        ? await docModel.countMonthlyImportEvents(userId, client)
+        : 0;
+    if (typeof quota.assertResumeImportQuota === "function") {
+      quota.assertResumeImportQuota(tier, monthlyImports);
+    }
+  };
   const listDocumentsHandler = catchAsync(async (req, res) => {
     const docs = await docModel.findByUser(req.user.id);
     res.status(200).json({
@@ -48,21 +67,16 @@ const createResumeBuilderHandlers = ({
   });
 
   const createDocumentHandler = catchAsync(async (req, res) => {
-    const currentCount = await docModel.countByUser(req.user.id);
-    quota.assertResumeBuilderQuota(req.user.tier, currentCount);
-
-    const monthlyImports =
-      typeof docModel.countMonthlyImportEvents === "function"
-        ? await docModel.countMonthlyImportEvents(req.user.id)
-        : 0;
-    if (typeof quota.assertResumeImportQuota === "function") {
-      quota.assertResumeImportQuota(req.user.tier, monthlyImports);
-    }
-
     const payload = validateAndSanitizeDocumentPayload(req.body || {});
-    const created = await docModel.create({
-      userId: req.user.id,
-      ...payload,
+    const created = await runWithUserLock(req.user.id, async (client) => {
+      await checkBuilderCreateAndImportQuotas(req.user.id, req.user.tier, client);
+      return docModel.create(
+        {
+          userId: req.user.id,
+          ...payload,
+        },
+        client
+      );
     });
 
     res.status(201).json({
@@ -172,16 +186,8 @@ const createResumeBuilderHandlers = ({
       throw new ApiError(404, "Uploaded resume not found.", "RESUME_NOT_FOUND");
     }
 
-    const currentCount = await docModel.countByUser(req.user.id);
-    quota.assertResumeBuilderQuota(req.user.tier, currentCount);
-
-    const monthlyImports =
-      typeof docModel.countMonthlyImportEvents === "function"
-        ? await docModel.countMonthlyImportEvents(req.user.id)
-        : 0;
-    if (typeof quota.assertResumeImportQuota === "function") {
-      quota.assertResumeImportQuota(req.user.tier, monthlyImports);
-    }
+    // Fast unlocked pre-check avoids calling Gemini when user is already over quota
+    await checkBuilderCreateAndImportQuotas(req.user.id, req.user.tier);
 
     const uploadedResume = await resumeModel.findByIdAndUser(req.params.resumeId, req.user.id);
     if (!uploadedResume) {
@@ -197,6 +203,7 @@ const createResumeBuilderHandlers = ({
       ? uploadedResume.extracted_data.skills
       : extractSkills(parsedText).skills;
 
+    // Gemini / deterministic parsing runs outside any DB transaction or lock
     const imported = await importFn({
       parsedText,
       fallbackSkills: existingSkills,
@@ -208,25 +215,38 @@ const createResumeBuilderHandlers = ({
       .trim();
     const title = (baseName || "Imported Resume").slice(0, 160);
 
-    const created = await docModel.create({
-      userId: req.user.id,
-      title,
-      template: DEFAULT_TEMPLATE,
-      data: imported.data,
-    });
+    // Serialized locked transaction: count + quota check + doc insert + usage event insert only
+    const created = await runWithUserLock(req.user.id, async (client) => {
+      await checkBuilderCreateAndImportQuotas(req.user.id, req.user.tier, client);
 
-    if (typeof docModel.recordUsageEvent === "function") {
-      await docModel.recordUsageEvent({
-        userId: req.user.id,
-        feature: "resume_import",
-        provider: imported.provider,
-        model: imported.model,
-        inputTokens: imported.inputTokens,
-        outputTokens: imported.outputTokens,
-        status: "success",
-        requestId: req.id || null,
-      });
-    }
+      const doc = await docModel.create(
+        {
+          userId: req.user.id,
+          title,
+          template: DEFAULT_TEMPLATE,
+          data: imported.data,
+        },
+        client
+      );
+
+      if (typeof docModel.recordUsageEvent === "function") {
+        await docModel.recordUsageEvent(
+          {
+            userId: req.user.id,
+            feature: "resume_import",
+            provider: imported.provider,
+            model: imported.model,
+            inputTokens: imported.inputTokens,
+            outputTokens: imported.outputTokens,
+            status: "success",
+            requestId: req.id || null,
+          },
+          client
+        );
+      }
+
+      return doc;
+    });
 
     res.status(201).json({
       success: true,

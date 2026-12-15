@@ -830,6 +830,123 @@ test("improveResumeText and importResumeFromParsedText fall back when Gemini tim
   assert.equal(imported.data.personal.name, "Jordan Patel");
 });
 
+test("createDocumentHandler and importFromUploadedResumeHandler acquire user FOR UPDATE lock inside TX and keep Gemini outside TX", async () => {
+  const resumeId = "99999999-9999-4999-8999-999999999999";
+  let txOpen = false;
+  const events = [];
+
+  const mockWithTx = async (cb) => {
+    txOpen = true;
+    events.push("BEGIN");
+    const mockClient = {
+      query: async (sql, params) => {
+        events.push(`SQL:${String(sql).trim()}:${params[0]}`);
+        return { rows: [{ id: params[0] }] };
+      },
+    };
+    try {
+      const res = await cb(mockClient);
+      events.push("COMMIT");
+      return res;
+    } catch (err) {
+      events.push("ROLLBACK");
+      throw err;
+    } finally {
+      txOpen = false;
+    }
+  };
+
+  const handlers = createResumeBuilderHandlers({
+    withTransactionFn: mockWithTx,
+    docModel: {
+      countByUser: async (_id, client) => {
+        events.push(`COUNT_DOCS:inTx=${txOpen}:client=${Boolean(client && client.query)}`);
+        return 0;
+      },
+      countMonthlyImportEvents: async (_id, client) => {
+        events.push(`COUNT_IMPORTS:inTx=${txOpen}:client=${Boolean(client && client.query)}`);
+        return 0;
+      },
+      create: async (record, client) => {
+        assert.equal(txOpen, true);
+        assert.equal(typeof client?.query, "function");
+        events.push(`INSERT_DOC:inTx=${txOpen}`);
+        return { id: "doc-tx-1", ...record };
+      },
+      recordUsageEvent: async (evt, client) => {
+        assert.equal(txOpen, true);
+        assert.equal(typeof client?.query, "function");
+        events.push(`INSERT_EVENT:${evt.feature}:inTx=${txOpen}`);
+        return { id: "evt-tx-1" };
+      },
+    },
+    resumeModel: {
+      findByIdAndUser: async () => {
+        assert.equal(txOpen, false, "Resume lookup must occur outside transaction");
+        events.push("FIND_RESUME:inTx=false");
+        return {
+          id: resumeId,
+          user_id: "user-tx",
+          file_name: "Sample.pdf",
+          parsed_text: "Jordan Patel\nSUMMARY\nBuilt Node.js APIs\nSKILLS\nNode.js, PostgreSQL",
+          extracted_data: { skills: ["Node.js", "PostgreSQL"] },
+        };
+      },
+    },
+    importFn: async () => {
+      assert.equal(txOpen, false, "Gemini import call must never run while transaction lock is held");
+      events.push("GEMINI_IMPORT:inTx=false");
+      return {
+        data: { personal: { name: "Jordan Patel", links: [] }, summary: "", experience: [], projects: [], education: [], skills: [], certifications: [] },
+        source: "deterministic_fallback",
+        provider: "fallback",
+        model: "deterministic",
+        inputTokens: 0,
+        outputTokens: 0,
+      };
+    },
+  });
+
+  const app = buildTestApp(handlers, () => ({ id: "user-tx", tier: TIERS.FREE }));
+  await withServer(app, async (baseUrl) => {
+    const createRes = await fetch(`${baseUrl}/api/resume-builder`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Locked Create" }),
+    });
+    assert.equal(createRes.status, 201);
+
+    assert.deepEqual(events, [
+      "BEGIN",
+      "SQL:SELECT id FROM users WHERE id = $1 FOR UPDATE;:user-tx",
+      "COUNT_DOCS:inTx=true:client=true",
+      "COUNT_IMPORTS:inTx=true:client=true",
+      "INSERT_DOC:inTx=true",
+      "COMMIT",
+    ]);
+
+    events.length = 0;
+    const importRes = await fetch(`${baseUrl}/api/resume-builder/import-from-resume/${resumeId}`, {
+      method: "POST",
+    });
+    assert.equal(importRes.status, 201);
+
+    assert.deepEqual(events, [
+      "COUNT_DOCS:inTx=false:client=false",
+      "COUNT_IMPORTS:inTx=false:client=false",
+      "FIND_RESUME:inTx=false",
+      "GEMINI_IMPORT:inTx=false",
+      "BEGIN",
+      "SQL:SELECT id FROM users WHERE id = $1 FOR UPDATE;:user-tx",
+      "COUNT_DOCS:inTx=true:client=true",
+      "COUNT_IMPORTS:inTx=true:client=true",
+      "INSERT_DOC:inTx=true",
+      "INSERT_EVENT:resume_import:inTx=true",
+      "COMMIT",
+    ]);
+  });
+});
+
 (async () => {
   let passed = 0;
   let failed = 0;

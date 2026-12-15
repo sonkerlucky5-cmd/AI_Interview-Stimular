@@ -1,4 +1,9 @@
+const { withTransaction } = require("../config/db");
 const ApiError = require("../utils/ApiError");
+
+const NOOP_QUOTA_CLIENT = {
+  query: async () => ({ rows: [] }),
+};
 
 const TIERS = {
   FREE: "free",
@@ -191,6 +196,36 @@ function assertMonthlyTokenQuota(userTier = TIERS.FREE, currentMonthlyTokens = 0
   return true;
 }
 
+/**
+ * Serializes quota-checked mutations per user by locking the user row inside
+ * ONE PostgreSQL transaction before counting and inserting.
+ * @param {string} userId
+ * @param {(client: object) => Promise<any>} callback
+ * @param {{ transactionFn?: Function }} [options]
+ */
+async function withUserQuotaLock(userId, callback, { transactionFn = withTransaction } = {}) {
+  return transactionFn(async (client) => {
+    await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE;", [userId]);
+    return callback(client);
+  });
+}
+
+/**
+ * Returns a quota-lock runner that enforces a real DB transaction when wired
+ * to real PostgreSQL models (or an explicit transactionFn), while staying DB-free
+ * for isolated controller unit tests with mocked models.
+ */
+function createUserQuotaLockRunner({ withTransactionFn = null, useRealDbDefault = true } = {}) {
+  if (withTransactionFn) {
+    return (userId, callback) =>
+      withUserQuotaLock(userId, callback, { transactionFn: withTransactionFn });
+  }
+  if (useRealDbDefault) {
+    return (userId, callback) => withUserQuotaLock(userId, callback);
+  }
+  return (_userId, callback) => callback(NOOP_QUOTA_CLIENT);
+}
+
 module.exports = {
   TIERS,
   TIER_LIMITS,
@@ -202,4 +237,6 @@ module.exports = {
   assertResumeImproveQuota,
   assertResumeImportQuota,
   assertMonthlyTokenQuota,
+  withUserQuotaLock,
+  createUserQuotaLockRunner,
 };

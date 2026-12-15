@@ -1,5 +1,31 @@
 # 10 — Change Log
 
+## [Phase 11.4–11.5: Frontend ESLint Zero-Warning Cleanup & Strict GitHub Actions CI] — 2026-12-15
+
+### Approved Scope
+- Resolve all remaining frontend ESLint errors (`10`) and warnings (`1`) across 8 files cleanly without `eslint-disable` comments or rule changes, preserve animations/styling/UI behavior, and harden `.github/workflows/ci.yml` with pinned Node `22`, strict lint gate, MCP check, throwaway DB migration + dry-run verification, `permissions: contents: read`, `concurrency` cancellation, and `timeout-minutes`. No new packages, no commit/push, no production DB access.
+
+### Added / Changed
+- **Theme Context Split (`frontend/src/context/themeContext.js`, `ThemeContext.jsx`, `hooks/useTheme.js`, + 13 consumer imports):** Separated `ThemeContext` object and `useTheme` hook out of `ThemeContext.jsx` so `ThemeContext.jsx` exports only the `ThemeProvider` component (`react-refresh/only-export-components`), updating component/page imports to `../hooks/useTheme`.
+- **Route & Animation State Derivation (`Navbar.jsx`, `ThreeSphereCanvas.jsx`, `useTypewriter.js`):** Replaced route-change `setState` effect in `Navbar.jsx` with path-keyed derived open state (`menuOpenPath === location.pathname`); initialized WebGL detection lazily in `ThreeSphereCanvas.jsx` with microtask fallback only if renderer creation throws; moved `prefers-reduced-motion` detection in `useTypewriter.js` into lazy state + `matchMedia` change listener so `useEffect` never calls `setState` synchronously.
+- **Page Load Effects & Cleanup (`JobDescriptions.jsx`, `ResumeManager.jsx`, `LearningRoadmap.jsx`, `Register.jsx`):** Defined async mount loaders inside `useEffect` (updating state only after `await` with unmount cancellation) while keeping refresh helpers intact; removed unused `Link` import and dead `setTargetDate` state in `LearningRoadmap.jsx` and initialized `showCreateModal` lazily from `?role=`; removed the overwritten duplicate `minHeight: "calc(100vh - 80px)"` property in `Register.jsx`.
+- **Strict GitHub Actions CI (`.github/workflows/ci.yml`):** Removed `continue-on-error` from ESLint (now `npx eslint src --max-warnings=0`), pinned Node `"22"` (matching local `v22.17.1`) with `npm ci` + lockfile caching, added `permissions: contents: read`, `concurrency` cancellation (`cancel-in-progress: true`), `timeout-minutes: 15`, throwaway CI DB `db:migrate:all` fresh install + `--dry-run` verification step, `node mcp/test-mcp.js`, and strict `set -euo pipefail` across all 17 backend test suites using the health-checked `postgres:16` service container (no `.env` or external secrets required).
+
+---
+
+## [Atomic Per-User Quota Locking Under Concurrency] — 2026-12-15
+
+### Approved Scope
+- Fix the quota TOCTOU race condition across interview creation, resume upload, builder document creation, and resume import without adding migrations or packages, and prove stability with repeated 10-way concurrency tests and cross-user lock isolation against a real PostgreSQL throwaway DB. Approved files only: `quotaService.js`, `Interview.js`, `Resume.js`, `ResumeDocument.js`, `interviewController.js`, `resumeController.js`, `resumeBuilderController.js`, related tests, and `docs/*`. No commit/push and no production DB access.
+
+### Added / Changed
+- **`backend/services/quotaService.js`:** Added `withUserQuotaLock` and `createUserQuotaLockRunner`, acquiring a transaction-scoped row lock (`SELECT id FROM users WHERE id = $1 FOR UPDATE;`) on the user row via `withTransaction` before counting and inserting when backed by real database models or an injected transaction runner.
+- **`backend/models/Interview.js`, `backend/models/Resume.js`, `backend/models/ResumeDocument.js`:** Added optional trailing `db = pool` parameter to `create`, `countMonthlyByUser`, `countMonthlyUploadsByUser`, `findByIdAndUser`, `countByUser`, `countMonthlyImportEvents`, and `recordUsageEvent` so count + quota check + insert share one transaction client.
+- **`backend/controllers/interviewController.js`, `backend/controllers/resumeController.js`, `backend/controllers/resumeBuilderController.js`:** Wrapped count + quota assertion + insert (plus `ai_usage_events` recording for `resume_import`) inside `runWithUserLock`, while keeping slow operations (file signature checks, PDF/DOCX text extraction, Gemini `importFn`, optional resume/JD lookups, payload validation) strictly outside transactions and preserving existing error payloads, HTTP status codes, and temp-file cleanup on quota failure.
+- **Tests (`quota-concurrency.test.js`, `migrations-integration.test.js`, `phase9-release-hardening.test.js`, `resume-builder.test.js`):** Added unit lock-order/no-slow-work-in-tx verification and real PostgreSQL throwaway-DB concurrency tests across `3` repeated rounds x `10` concurrent requests per endpoint (`2/10` interviews, `3/10` uploads with `7` temp files cleaned on disk, `2/10` builder docs, `2/10` doc-capped imports and `1/10` monthly import-capped bypass attempts) plus `3` rounds confirming User B is never blocked while User A holds `FOR UPDATE`.
+
+---
+
 ## [Deployment Gap Check: Migration Runner Hardening & PostgreSQL Integration Suite] — 2026-12-15
 
 ### Approved Scope

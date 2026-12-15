@@ -84,7 +84,6 @@ export default function Register() {
     <div
       className="page page--auth"
       style={{
-        minHeight: "calc(100vh - 80px)",
         minHeight: "calc(100dvh - 80px)",
         display: "flex",
         alignItems: "center",

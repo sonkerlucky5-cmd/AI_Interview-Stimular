@@ -4,7 +4,7 @@ import Sidebar from "../components/Sidebar";
 import StatCard from "../components/StatCard";
 import SkillRadarChart from "../components/SkillRadarChart";
 import useAuth from "../hooks/useAuth";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 import { getResumesRequest } from "../services/resumeService";
 import { getJobsRequest } from "../services/jobService";
 import { getAnalyticsOverviewRequest } from "../services/analyticsService";

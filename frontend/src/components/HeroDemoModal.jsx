@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import aiAvatar from "../assets/ai_interviewer_avatar.webp";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 
 function HeroDemoModal({ isOpen, onClose }) {
   const [step, setStep] = useState(0);

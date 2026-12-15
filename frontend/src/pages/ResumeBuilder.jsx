@@ -11,7 +11,7 @@ import {
   normalizeClientDesign,
 } from "../components/resumeDesignPresets";
 import useAuth from "../hooks/useAuth";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 import { getResumesRequest } from "../services/resumeService";
 import {
   listBuilderResumesRequest,

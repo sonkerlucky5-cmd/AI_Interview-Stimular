@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 
 const DIMENSION_CONFIG = [
   { key: "technical_correctness", label: "Technical Correctness", short: "Technical" },

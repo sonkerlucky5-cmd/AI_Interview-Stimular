@@ -6,10 +6,11 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { Client, Pool } = require("pg");
+const Interview = require("../models/Interview");
+const { createInterviewHandlers } = require("../controllers/interviewController");
 const { normalizeDatabaseUrl } = require("../config/db");
 const { fullSchemaSql } = require("../scripts/migrate");
 const { seedProblems } = require("../scripts/seed-problems");
-const { assertInterviewQuota } = require("../services/quotaService");
 const {
   BASE_TABLE_NAMES,
   resolveMigrationsDir,
@@ -125,11 +126,10 @@ const spawnMigrationProcess = (databaseUrl) =>
     });
   });
 
-console.log("--------------------------------------------------");
-console.log("Running Deployment PostgreSQL Integration Tests...");
-console.log("--------------------------------------------------");
-
 const run = async () => {
+  console.log("--------------------------------------------------");
+  console.log("Running Deployment PostgreSQL Integration Tests...");
+  console.log("--------------------------------------------------");
   let passedCount = 0;
   const pass = (msg) => {
     passedCount += 1;
@@ -635,7 +635,7 @@ const run = async () => {
     }
     pass("Task 2(d): Real Postgres enforced case-insensitive users.email unique, interview_answers FK, and answer_evaluations CHECK constraints");
 
-    // Task 2(e): Concurrent quota enforcement check (honest test of current read-then-insert pattern)
+    // Task 2(e): Serialized user-row lock keeps concurrent quota enforcement strictly atomic
     const quotaPool = new Pool({ connectionString: throwawayUrl, ssl: false, max: 10 });
     let quotaUserId;
     try {
@@ -645,40 +645,71 @@ const run = async () => {
       );
       quotaUserId = qUserRes.rows[0].id;
 
-      // Warm pool connections so concurrent requests truly contend simultaneously
       const warmupClients = await Promise.all(Array.from({ length: 6 }, () => quotaPool.connect()));
       warmupClients.forEach((c) => c.release());
 
-      const attemptCreateWithCurrentPattern = async () => {
-        const countRes = await quotaPool.query(
-          "SELECT COUNT(*)::int AS count FROM interviews WHERE user_id = $1 AND created_at >= date_trunc('month', CURRENT_TIMESTAMP)",
-          [quotaUserId]
-        );
-        const monthlyCount = countRes.rows[0]?.count || 0;
-        assertInterviewQuota("free", monthlyCount);
-        await quotaPool.query(
-          "INSERT INTO interviews (user_id, interview_type, target_role, language, difficulty, question_limit, status) VALUES ($1, 'technical', 'Backend', 'English', 'intermediate', 3, 'pending')",
-          [quotaUserId]
-        );
+      const withThrowawayTx = async (callback) => {
+        const client = await quotaPool.connect();
+        try {
+          await client.query("BEGIN");
+          const result = await callback(client);
+          await client.query("COMMIT");
+          return result;
+        } catch (err) {
+          await client.query("ROLLBACK");
+          throw err;
+        } finally {
+          client.release();
+        }
       };
 
-      const concurrentAttempts = await Promise.allSettled(
-        Array.from({ length: 6 }, () => attemptCreateWithCurrentPattern())
-      );
-      const succeeded = concurrentAttempts.filter((r) => r.status === "fulfilled").length;
+      const handlers = createInterviewHandlers({
+        withTransactionFn: withThrowawayTx,
+        interviewModel: {
+          countMonthlyByUser: (uid, db = quotaPool) => Interview.countMonthlyByUser(uid, db),
+          create: (payload, db = quotaPool) => Interview.create(payload, db),
+        },
+      });
+
+      const invokeCreate = () =>
+        new Promise((resolve) => {
+          let settled = false;
+          const req = {
+            user: { id: quotaUserId, tier: "free" },
+            body: { targetRole: "Backend Engineer", questionLimit: 3 },
+          };
+          const res = {
+            statusCode: 200,
+            status(code) {
+              this.statusCode = code;
+              return this;
+            },
+            json(payload) {
+              if (!settled) {
+                settled = true;
+                resolve({ status: this.statusCode, body: payload });
+              }
+            },
+          };
+          handlers.createInterviewHandler(req, res, (err) => {
+            if (!settled) {
+              settled = true;
+              resolve({ status: err.statusCode || 500, code: err.code || "ERR" });
+            }
+          });
+        });
+
+      const concurrentAttempts = await Promise.all(Array.from({ length: 6 }, () => invokeCreate()));
+      const succeeded = concurrentAttempts.filter((r) => r.status === 201).length;
+      const quotaBlocked = concurrentAttempts.filter((r) => r.status === 403 && r.code === "QUOTA_EXCEEDED").length;
       const persistedRes = await quotaPool.query(
         "SELECT COUNT(*)::int AS cnt FROM interviews WHERE user_id = $1",
         [quotaUserId]
       );
-      const actualPersisted = persistedRes.rows[0].cnt;
-      assert.equal(actualPersisted, succeeded);
-      assert.ok(actualPersisted >= 2, "At least the free tier allowance must succeed");
-      console.log(
-        actualPersisted > 2
-          ? `[INFO] Task 2(e): Non-atomic TOCTOU race condition CONFIRMED under 6 concurrent calls (free limit=2, persisted=${actualPersisted})`
-          : `[INFO] Task 2(e): 6 concurrent calls persisted=${actualPersisted} (read-then-insert remains non-atomic without SELECT ... FOR UPDATE)`
-      );
-      pass(`Task 2(e): Concurrent quota check executed on real Postgres (free limit=2, actual persisted=${actualPersisted}/6)`);
+      assert.equal(succeeded, 2, `Expected exactly 2 interviews created, got ${succeeded}`);
+      assert.equal(quotaBlocked, 4, `Expected 4 quota rejections, got ${quotaBlocked}`);
+      assert.equal(persistedRes.rows[0].cnt, 2, "Free-tier quota must strictly persist 2 rows under concurrency");
+      pass("Task 2(e): Serialized FOR UPDATE quota lock strictly enforced 2/6 interview creates on real Postgres");
     } finally {
       await quotaPool.end();
     }

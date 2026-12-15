@@ -4,7 +4,7 @@ const Resume = require("../models/Resume");
 const { removeUploadedResumeFiles } = require("./authController");
 const { validateFileSignature, uploadDir } = require("../middleware/uploadMiddleware");
 const { extractTextFromFile, extractSkillsAndEntities } = require("../services/resumeService");
-const { assertResumeUploadQuota } = require("../services/quotaService");
+const { assertResumeUploadQuota, createUserQuotaLockRunner } = require("../services/quotaService");
 const ApiError = require("../utils/ApiError");
 
 const createResumeHandlers = ({
@@ -13,19 +13,25 @@ const createResumeHandlers = ({
   extractTextFn = extractTextFromFile,
   extractSkillsFn = extractSkillsAndEntities,
   quota = { assertResumeUploadQuota },
+  withTransactionFn = null,
   unlinkFileFn = (filePath) => fs.promises.unlink(filePath).catch(() => {}),
   removeFilesFn = removeUploadedResumeFiles,
   baseUploadDir = uploadDir,
 } = {}) => {
+const runWithUserLock = createUserQuotaLockRunner({
+  withTransactionFn,
+  useRealDbDefault: resumeModel === Resume,
+});
 const uploadResumeHandler = async (req, res, next) => {
   try {
     if (!req.file) {
       throw new ApiError(400, "Please upload a resume file (PDF or DOCX).", "NO_FILE_UPLOADED");
     }
 
+    // Unlocked pre-check rejects clearly over-quota uploads before disk I/O / parsing
     try {
-      const monthlyUploads = await resumeModel.countMonthlyUploadsByUser(req.user.id);
-      quota.assertResumeUploadQuota(req.user.tier, monthlyUploads);
+      const precheckUploads = await resumeModel.countMonthlyUploadsByUser(req.user.id);
+      quota.assertResumeUploadQuota(req.user.tier, precheckUploads);
     } catch (quotaErr) {
       await unlinkFileFn(req.file.path);
       throw quotaErr;
@@ -33,16 +39,15 @@ const uploadResumeHandler = async (req, res, next) => {
 
     const ext = path.extname(req.file.originalname).toLowerCase();
 
-    // 1. Validate magic bytes / signature
+    // 1. Validate magic bytes / signature (outside DB transaction)
     try {
       await validateSigFn(req.file.path, ext);
     } catch (sigErr) {
-      // Clean up invalid file
       await unlinkFileFn(req.file.path);
       throw sigErr;
     }
 
-    // 2. Extract plain text
+    // 2. Extract plain text (outside DB transaction)
     let parsedText = "";
     try {
       parsedText = await extractTextFn(req.file.path, req.file.mimetype);
@@ -51,19 +56,33 @@ const uploadResumeHandler = async (req, res, next) => {
       throw parseErr;
     }
 
-    // 3. Extract skills & structured metrics
+    // 3. Extract skills & structured metrics (outside DB transaction)
     const extractedData = extractSkillsFn(parsedText);
 
-    // 4. Save to Database
-    const resume = await resumeModel.create({
-      userId: req.user.id,
-      fileName: req.file.originalname,
-      storageKey: req.file.filename,
-      mimeType: req.file.mimetype,
-      sizeBytes: req.file.size,
-      parsedText,
-      extractedData,
-    });
+    // 4. Re-count, enforce quota, and insert atomically under user row lock
+    let resume;
+    try {
+      resume = await runWithUserLock(req.user.id, async (client) => {
+        const monthlyUploads = await resumeModel.countMonthlyUploadsByUser(req.user.id, client);
+        quota.assertResumeUploadQuota(req.user.tier, monthlyUploads);
+
+        return resumeModel.create(
+          {
+            userId: req.user.id,
+            fileName: req.file.originalname,
+            storageKey: req.file.filename,
+            mimeType: req.file.mimetype,
+            sizeBytes: req.file.size,
+            parsedText,
+            extractedData,
+          },
+          client
+        );
+      });
+    } catch (dbOrQuotaErr) {
+      await unlinkFileFn(req.file.path);
+      throw dbOrQuotaErr;
+    }
 
     res.status(201).json({
       success: true,

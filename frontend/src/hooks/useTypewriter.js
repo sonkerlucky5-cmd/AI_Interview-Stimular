@@ -1,5 +1,10 @@
 import { useState, useEffect } from "react";
 
+const getReducedMotionPreference = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export default function useTypewriter({
   words = ["Practice Smarter.", "Interview Stronger.", "Build Career Confidence.", "Get Interview Ready."],
   typingSpeed = 95,
@@ -9,11 +14,18 @@ export default function useTypewriter({
   const [wordIndex, setWordIndex] = useState(0);
   const [currentText, setCurrentText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(getReducedMotionPreference);
 
   useEffect(() => {
-    // Check prefers-reduced-motion
-    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setCurrentText(words[0]);
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const handleChange = (e) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener("change", handleChange);
+    return () => mq.removeEventListener("change", handleChange);
+  }, []);
+
+  useEffect(() => {
+    if (prefersReducedMotion) {
       return;
     }
 
@@ -41,7 +53,7 @@ export default function useTypewriter({
     }
 
     return () => clearTimeout(timer);
-  }, [currentText, isDeleting, wordIndex, words, typingSpeed, deletingSpeed, pauseDelay]);
+  }, [prefersReducedMotion, currentText, isDeleting, wordIndex, words, typingSpeed, deletingSpeed, pauseDelay]);
 
-  return currentText;
+  return prefersReducedMotion ? (words[0] ?? "") : currentText;
 }

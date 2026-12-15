@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import Sidebar from "../components/Sidebar";
 import Loader from "../components/Loader";
@@ -14,7 +14,7 @@ import {
   deleteLearningPlanRequest,
 } from "../services/learningPlanService";
 import { getApiErrorMessage } from "../services/api";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 
 function LearningRoadmap() {
   const { theme } = useTheme();
@@ -28,14 +28,17 @@ function LearningRoadmap() {
   const [statusFilter, setStatusFilter] = useState("all");
 
   // Generator Modal state
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(() => Boolean(searchParams.get("role")));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [targetRole, setTargetRole] = useState(searchParams.get("role") || "");
   const [skillGapsInput, setSkillGapsInput] = useState(searchParams.get("gaps") || "");
   const [minutesPerDay, setMinutesPerDay] = useState(45);
   const [learningStyle, setLearningStyle] = useState("balanced");
-  const [targetDate, setTargetDate] = useState("");
+  const targetDate = null;
   const sourceInterviewId = searchParams.get("sourceInterviewId") || null;
+  const hasInitialQueryParamsRef = useRef(
+    Boolean(searchParams.get("role") || searchParams.get("gaps"))
+  );
 
   // Add Custom Task Modal state
   const [showAddTaskModal, setShowAddTaskModal] = useState(false);
@@ -86,10 +89,53 @@ function LearningRoadmap() {
   };
 
   useEffect(() => {
-    fetchPlans();
-    if (searchParams.get("role")) {
-      setShowCreateModal(true);
-    }
+    let cancelled = false;
+    const loadInitialPlans = async () => {
+      try {
+        const res = await getLearningPlansRequest();
+        if (cancelled) return;
+        if (res.success && res.data) {
+          setPlans(res.data);
+          if (res.data.length > 0) {
+            const toSelect = res.data[0].id;
+            setSelectedPlanId(toSelect);
+            setIsPlanLoading(true);
+            try {
+              const detailRes = await getLearningPlanRequest(toSelect);
+              if (!cancelled && detailRes.success && detailRes.data) {
+                setActivePlan(detailRes.data);
+              }
+            } catch (err) {
+              if (!cancelled) {
+                toast.error(getApiErrorMessage(err, "Failed to load roadmap details."));
+              }
+            } finally {
+              if (!cancelled) {
+                setIsPlanLoading(false);
+              }
+            }
+          } else {
+            setActivePlan(null);
+            if (hasInitialQueryParamsRef.current) {
+              setShowCreateModal(true);
+            }
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          toast.error(getApiErrorMessage(err, "Failed to load learning roadmaps."));
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadInitialPlans();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSelectPlan = async (e) => {

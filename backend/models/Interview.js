@@ -1,16 +1,19 @@
 const { pool } = require("../config/db");
 
 class Interview {
-  static async create({
-    userId,
-    resumeId = null,
-    jobDescriptionId = null,
-    interviewType = "technical",
-    targetRole,
-    language = "English",
-    difficulty = "intermediate",
-    questionLimit = 5,
-  }) {
+  static async create(
+    {
+      userId,
+      resumeId = null,
+      jobDescriptionId = null,
+      interviewType = "technical",
+      targetRole,
+      language = "English",
+      difficulty = "intermediate",
+      questionLimit = 5,
+    },
+    db = pool
+  ) {
     const query = `
       INSERT INTO interviews (
         user_id, resume_id, job_description_id, interview_type,
@@ -28,7 +31,7 @@ class Interview {
       difficulty,
       questionLimit,
     ];
-    const { rows } = await pool.query(query, values);
+    const { rows } = await db.query(query, values);
     return rows[0];
   }
 
@@ -189,14 +192,14 @@ class Interview {
     };
   }
 
-  static async countMonthlyByUser(userId) {
+  static async countMonthlyByUser(userId, db = pool) {
     const query = `
       SELECT COUNT(*)::int AS count
       FROM interviews
       WHERE user_id = $1
         AND created_at >= date_trunc('month', CURRENT_TIMESTAMP);
     `;
-    const { rows } = await pool.query(query, [userId]);
+    const { rows } = await db.query(query, [userId]);
     return rows[0]?.count || 0;
   }
 }

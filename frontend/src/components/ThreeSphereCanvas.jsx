@@ -9,26 +9,24 @@ import * as THREE from "three";
  * - Smooth mouse parallax with inertia damping
  * - Real-time dark / light theme adaptation
  */
+const detectWebGLSupport = () => {
+  try {
+    if (typeof document === "undefined") return true;
+    const testCanvas = document.createElement("canvas");
+    return Boolean(testCanvas.getContext("webgl") || testCanvas.getContext("experimental-webgl"));
+  } catch {
+    return false;
+  }
+};
+
 export default function ThreeSphereCanvas() {
   const mountRef = useRef(null);
-  const [hasWebGL, setHasWebGL] = useState(true);
+  const [hasWebGL, setHasWebGL] = useState(detectWebGLSupport);
 
   useEffect(() => {
+    if (!hasWebGL) return;
     const container = mountRef.current;
     if (!container) return;
-
-    // Check WebGL availability
-    try {
-      const testCanvas = document.createElement("canvas");
-      const gl = testCanvas.getContext("webgl") || testCanvas.getContext("experimental-webgl");
-      if (!gl) {
-        setHasWebGL(false);
-        return;
-      }
-    } catch {
-      setHasWebGL(false);
-      return;
-    }
 
     const width = container.clientWidth || 520;
     const height = container.clientHeight || 520;
@@ -52,7 +50,7 @@ export default function ThreeSphereCanvas() {
       renderer.toneMappingExposure = 1.35;
       container.appendChild(renderer.domElement);
     } catch {
-      setHasWebGL(false);
+      queueMicrotask(() => setHasWebGL(false));
       return;
     }
 
@@ -383,7 +381,7 @@ export default function ThreeSphereCanvas() {
       particleGeom.dispose();
       particleMat.dispose();
     };
-  }, []);
+  }, [hasWebGL]);
 
   return (
     <div

@@ -4,10 +4,18 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
-    name: Backend Tests, Frontend Lint & Build
+    name: Backend Tests, Migration Verification, MCP & Frontend Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       postgres:
@@ -28,10 +36,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js LTS
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "lts/*"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: |
             backend/package-lock.json
@@ -49,17 +57,54 @@ jobs:
         working-directory: backend
         env:
           CI: "true"
+          NODE_ENV: test
           TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: |
+          set -euo pipefail
           for test_file in tests/*.test.js; do
             echo "=== Running ${test_file} ==="
             node "${test_file}"
           done
 
-      - name: Lint frontend src (report-only due to 10 pre-existing errors, 1 warning)
+      - name: Verify migration runner on throwaway CI database (fresh install + dry-run)
+        env:
+          NODE_ENV: test
+          CI_MIG_DB: nexa_ci_mig_${{ github.run_id }}_${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          CI_DB_URL="postgresql://postgres:postgres@localhost:5432/${CI_MIG_DB}"
+          node -e '
+            const { Client } = require("./backend/node_modules/pg");
+            (async () => {
+              const c = new Client({ connectionString: "postgresql://postgres:postgres@localhost:5432/postgres", ssl: false });
+              await c.connect();
+              await c.query(`DROP DATABASE IF EXISTS "${process.env.CI_MIG_DB}"`);
+              await c.query(`CREATE DATABASE "${process.env.CI_MIG_DB}"`);
+              await c.end();
+            })().catch((e) => { console.error(e); process.exit(1); });
+          '
+          cleanup() {
+            node -e '
+              const { Client } = require("./backend/node_modules/pg");
+              (async () => {
+                const c = new Client({ connectionString: "postgresql://postgres:postgres@localhost:5432/postgres", ssl: false });
+                await c.connect();
+                await c.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", [process.env.CI_MIG_DB]);
+                await c.query(`DROP DATABASE IF EXISTS "${process.env.CI_MIG_DB}"`);
+                await c.end();
+              })().catch(() => {});
+            '
+          }
+          trap cleanup EXIT
+          DATABASE_URL="${CI_DB_URL}" npm --prefix backend run db:migrate:all
+          DATABASE_URL="${CI_DB_URL}" npm --prefix backend run db:migrate:all -- --dry-run
+
+      - name: Run MCP server verification
+        run: node mcp/test-mcp.js
+
+      - name: Lint frontend src (strict)
         working-directory: frontend
-        continue-on-error: true
-        run: npx eslint src
+        run: npx eslint src --max-warnings=0
 
       - name: Build frontend production bundle
         working-directory: frontend

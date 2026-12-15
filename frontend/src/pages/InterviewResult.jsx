@@ -9,7 +9,7 @@ import {
 } from "../services/interviewService";
 import { getPrintableReportUrl } from "../services/reportService";
 import { getApiErrorMessage } from "../services/api";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 
 function InterviewResult() {
   const { id } = useParams();

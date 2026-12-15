@@ -7,7 +7,7 @@ import {
   getDsaProblemSubmissionsRequest,
   submitDsaCodeRequest,
 } from "../services/dsaService";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 
 const PAGE_SIZE = 20;
 

@@ -247,6 +247,153 @@ test("uploadResumeHandler blocks 4th monthly upload for Free tier and cleans up 
   });
 });
 
+test("Quota lock acquires user FOR UPDATE before count+insert and cleans temp file on in-tx race loss without parsing inside TX", async () => {
+  const ivEvents = [];
+  let inTx = false;
+  const mockWithTx = async (cb) => {
+    inTx = true;
+    ivEvents.push("BEGIN");
+    const mockClient = {
+      query: async (sql, params) => {
+        ivEvents.push(`SQL:${String(sql).trim()}:${params[0]}`);
+        return { rows: [{ id: params[0] }] };
+      },
+    };
+    try {
+      const res = await cb(mockClient);
+      ivEvents.push("COMMIT");
+      return res;
+    } catch (err) {
+      ivEvents.push("ROLLBACK");
+      throw err;
+    } finally {
+      inTx = false;
+    }
+  };
+
+  const ivHandlers = createInterviewHandlers({
+    withTransactionFn: mockWithTx,
+    interviewModel: {
+      countMonthlyByUser: async (_id, client) => {
+        ivEvents.push(`COUNT:tx=${Boolean(client && client.query)}:${inTx}`);
+        return 0;
+      },
+      create: async (record, client) => {
+        ivEvents.push(`INSERT:tx=${Boolean(client && client.query)}:${inTx}`);
+        return { id: "iv-lock-1", ...record };
+      },
+    },
+  });
+
+  const ivApp = express();
+  ivApp.use(express.json());
+  ivApp.use((req, _res, next) => {
+    req.user = { id: "user-lock-1", tier: TIERS.FREE };
+    next();
+  });
+  ivApp.post("/api/interviews", ivHandlers.createInterviewHandler);
+  ivApp.use(errorHandler);
+
+  await withServer(ivApp, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/interviews`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ targetRole: "Backend Engineer" }),
+    });
+    assert.strictEqual(res.status, 201);
+  });
+
+  assert.deepStrictEqual(ivEvents, [
+    "BEGIN",
+    "SQL:SELECT id FROM users WHERE id = $1 FOR UPDATE;:user-lock-1",
+    "COUNT:tx=true:true",
+    "INSERT:tx=true:true",
+    "COMMIT",
+  ]);
+
+  // Verify uploadResumeHandler keeps validateSig + extractText OUTSIDE TX and cleans temp file on race loss inside TX
+  let callIndex = 0;
+  let txOpen = false;
+  const uploadEvents = [];
+  const unlinked = [];
+  const resHandlers = createResumeHandlers({
+    withTransactionFn: async (cb) => {
+      txOpen = true;
+      uploadEvents.push("TX_BEGIN");
+      const mockClient = {
+        query: async (sql) => {
+          uploadEvents.push(`TX_SQL:${String(sql).trim()}`);
+          return { rows: [{ id: "user-lock-2" }] };
+        },
+      };
+      try {
+        return await cb(mockClient);
+      } catch (err) {
+        uploadEvents.push("TX_ROLLBACK");
+        throw err;
+      } finally {
+        txOpen = false;
+      }
+    },
+    validateSigFn: async () => {
+      assert.strictEqual(txOpen, false, "Signature check must not run inside DB transaction");
+      uploadEvents.push("VALIDATE_SIG");
+    },
+    extractTextFn: async () => {
+      assert.strictEqual(txOpen, false, "File parsing must not run inside DB transaction");
+      uploadEvents.push("PARSE_TEXT");
+      return "Node.js PostgreSQL";
+    },
+    resumeModel: {
+      countMonthlyUploadsByUser: async (_id, client) => {
+        callIndex += 1;
+        // Pre-check outside TX returns 2 (< 3), then inside TX another worker filled slot 3 -> returns 3
+        uploadEvents.push(`COUNT:inTx=${txOpen}:client=${Boolean(client)}`);
+        return callIndex === 1 ? 2 : 3;
+      },
+      create: async () => {
+        throw new Error("Should not insert when race lost");
+      },
+    },
+    unlinkFileFn: async (p) => {
+      unlinked.push(p);
+    },
+  });
+
+  const resApp = express();
+  resApp.use((req, _res, next) => {
+    req.user = { id: "user-lock-2", tier: TIERS.FREE };
+    req.file = {
+      originalname: "cv.pdf",
+      filename: "race-loser.pdf",
+      path: "/tmp/race-loser.pdf",
+      mimetype: "application/pdf",
+      size: 1024,
+    };
+    next();
+  });
+  resApp.post("/api/resumes", resHandlers.uploadResumeHandler);
+  resApp.use(errorHandler);
+
+  await withServer(resApp, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/resumes`, { method: "POST" });
+    const body = await res.json();
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(body.error.code, "QUOTA_EXCEEDED");
+  });
+
+  assert.deepStrictEqual(unlinked, ["/tmp/race-loser.pdf"]);
+  assert.deepStrictEqual(uploadEvents, [
+    "COUNT:inTx=false:client=false",
+    "VALIDATE_SIG",
+    "PARSE_TEXT",
+    "TX_BEGIN",
+    "TX_SQL:SELECT id FROM users WHERE id = $1 FOR UPDATE;",
+    "COUNT:inTx=true:client=true",
+    "TX_ROLLBACK",
+  ]);
+});
+
 test("Per-user route rate limiters isolate users and attach to expensive AI/upload routes", async () => {
   const countMiddlewares = (router, routePath) => {
     const layer = router.stack.find((item) => item.route && item.route.path === routePath && item.route.methods.post);

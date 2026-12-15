@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 
 export default function ProgressRing({ percent = 0, size = 110, strokeWidth = 8, label = "Readiness" }) {
   const { theme } = useTheme();

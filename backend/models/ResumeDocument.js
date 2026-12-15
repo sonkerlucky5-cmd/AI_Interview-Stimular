@@ -7,13 +7,13 @@ class ResumeDocument {
     return typeof id === "string" && UUID_RE.test(id);
   }
 
-  static async create({ userId, title, template = "classic", data = {} }) {
+  static async create({ userId, title, template = "classic", data = {} }, db = pool) {
     const query = `
       INSERT INTO resume_documents (user_id, title, template, data)
       VALUES ($1, $2, $3, $4::jsonb)
       RETURNING id, user_id, title, template, data, created_at, updated_at;
     `;
-    const { rows } = await pool.query(query, [
+    const { rows } = await db.query(query, [
       userId,
       title,
       template,
@@ -46,13 +46,13 @@ class ResumeDocument {
     return rows[0] || null;
   }
 
-  static async countByUser(userId) {
+  static async countByUser(userId, db = pool) {
     const query = `
       SELECT COUNT(*)::int AS count
       FROM resume_documents
       WHERE user_id = $1;
     `;
-    const { rows } = await pool.query(query, [userId]);
+    const { rows } = await db.query(query, [userId]);
     return rows[0]?.count || 0;
   }
 
@@ -104,7 +104,7 @@ class ResumeDocument {
     return rows[0]?.count || 0;
   }
 
-  static async countMonthlyImportEvents(userId) {
+  static async countMonthlyImportEvents(userId, db = pool) {
     const query = `
       SELECT COUNT(*)::int AS count
       FROM ai_usage_events
@@ -112,21 +112,24 @@ class ResumeDocument {
         AND feature = 'resume_import'
         AND created_at >= date_trunc('month', CURRENT_TIMESTAMP);
     `;
-    const { rows } = await pool.query(query, [userId]);
+    const { rows } = await db.query(query, [userId]);
     return rows[0]?.count || 0;
   }
 
-  static async recordUsageEvent({
-    userId,
-    feature = "resume_improve",
-    provider = "google",
-    model = "gemini-2.5-flash",
-    inputTokens = 0,
-    outputTokens = 0,
-    estimatedCost = 0,
-    status = "success",
-    requestId = null,
-  }) {
+  static async recordUsageEvent(
+    {
+      userId,
+      feature = "resume_improve",
+      provider = "google",
+      model = "gemini-2.5-flash",
+      inputTokens = 0,
+      outputTokens = 0,
+      estimatedCost = 0,
+      status = "success",
+      requestId = null,
+    },
+    db = pool
+  ) {
     const query = `
       INSERT INTO ai_usage_events (
         user_id, feature, provider, model, input_tokens, output_tokens, estimated_cost, status, request_id
@@ -134,7 +137,7 @@ class ResumeDocument {
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING id;
     `;
-    const { rows } = await pool.query(query, [
+    const { rows } = await db.query(query, [
       userId,
       feature,
       provider,

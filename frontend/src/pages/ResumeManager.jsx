@@ -9,7 +9,7 @@ import {
   getResumeByIdRequest,
 } from "../services/resumeService";
 import { getApiErrorMessage } from "../services/api";
-import { useTheme } from "../context/ThemeContext";
+import { useTheme } from "../hooks/useTheme";
 
 function ResumeManager() {
   const { theme } = useTheme();
@@ -37,7 +37,28 @@ function ResumeManager() {
   };
 
   useEffect(() => {
-    fetchResumes();
+    let cancelled = false;
+    const loadInitialResumes = async () => {
+      try {
+        const res = await getResumesRequest();
+        if (!cancelled && res.success) {
+          setResumes(res.data || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          toast.error(getApiErrorMessage(err, "Failed to load resumes."));
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadInitialResumes();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleFileUpload = async (file) => {

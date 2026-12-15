@@ -9,6 +9,7 @@ const {
   assertInterviewQuota,
   clampQuestionsPerTier,
   assertMonthlyTokenQuota,
+  createUserQuotaLockRunner,
 } = require("../services/quotaService");
 const ApiError = require("../utils/ApiError");
 
@@ -118,7 +119,12 @@ const createInterviewHandlers = ({
   evaluateAnswerFn = evaluateAnswer,
   isAiConfiguredFn = isAiConfigured,
   quota = { assertInterviewQuota, clampQuestionsPerTier, assertMonthlyTokenQuota },
+  withTransactionFn = null,
 } = {}) => {
+const runWithUserLock = createUserQuotaLockRunner({
+  withTransactionFn,
+  useRealDbDefault: interviewModel === Interview,
+});
 const getInterviewStatusHandler = async (req, res, next) => {
   try {
     const aiConfigured = Boolean(isAiConfiguredFn());
@@ -149,35 +155,39 @@ const createInterviewHandler = async (req, res, next) => {
       throw new ApiError(400, "Target role is required.", "MISSING_TARGET_ROLE");
     }
 
-    const monthlyCount = await interviewModel.countMonthlyByUser(req.user.id);
-    quota.assertInterviewQuota(req.user.tier, monthlyCount);
-
     const boundedLimit = quota.clampQuestionsPerTier(
       normalizeQuestionLimit(questionLimit),
       req.user.tier
     );
 
-    // Optional ownership check for resume
+    // Optional ownership checks stay outside the user-row lock transaction
     if (resumeId) {
       const resume = await resumeModel.findByIdAndUser(resumeId, req.user.id);
       if (!resume) throw new ApiError(404, "Selected resume not found or unauthorized.", "RESUME_NOT_FOUND");
     }
 
-    // Optional ownership check for job description
     if (jobDescriptionId) {
       const job = await jobModel.findByIdAndUser(jobDescriptionId, req.user.id);
       if (!job) throw new ApiError(404, "Selected job description not found or unauthorized.", "JOB_NOT_FOUND");
     }
 
-    const interview = await interviewModel.create({
-      userId: req.user.id,
-      resumeId: resumeId || null,
-      jobDescriptionId: jobDescriptionId || null,
-      interviewType,
-      targetRole: targetRole.trim(),
-      language,
-      difficulty,
-      questionLimit: boundedLimit,
+    const interview = await runWithUserLock(req.user.id, async (client) => {
+      const monthlyCount = await interviewModel.countMonthlyByUser(req.user.id, client);
+      quota.assertInterviewQuota(req.user.tier, monthlyCount);
+
+      return interviewModel.create(
+        {
+          userId: req.user.id,
+          resumeId: resumeId || null,
+          jobDescriptionId: jobDescriptionId || null,
+          interviewType,
+          targetRole: targetRole.trim(),
+          language,
+          difficulty,
+          questionLimit: boundedLimit,
+        },
+        client
+      );
     });
 
     res.status(201).json({
