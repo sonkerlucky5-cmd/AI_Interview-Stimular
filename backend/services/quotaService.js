@@ -171,6 +171,26 @@ function assertResumeImportQuota(userTier = TIERS.FREE, currentMonthlyImports = 
   return true;
 }
 
+/**
+ * Validates whether the user remains under their monthly AI token quota.
+ * @param {string} userTier
+ * @param {number} currentMonthlyTokens
+ * @returns {boolean}
+ * @throws {ApiError}
+ */
+function assertMonthlyTokenQuota(userTier = TIERS.FREE, currentMonthlyTokens = 0) {
+  const limits = getTierLimits(userTier);
+  if (currentMonthlyTokens >= limits.monthlyTokenQuota) {
+    throw new ApiError(
+      403,
+      `Monthly AI evaluation token quota reached (${limits.monthlyTokenQuota.toLocaleString()} tokens).`,
+      "QUOTA_EXCEEDED",
+      { tier: userTier, currentUsage: currentMonthlyTokens, limit: limits.monthlyTokenQuota }
+    );
+  }
+  return true;
+}
+
 module.exports = {
   TIERS,
   TIER_LIMITS,
@@ -181,4 +201,5 @@ module.exports = {
   assertResumeBuilderQuota,
   assertResumeImproveQuota,
   assertResumeImportQuota,
+  assertMonthlyTokenQuota,
 };

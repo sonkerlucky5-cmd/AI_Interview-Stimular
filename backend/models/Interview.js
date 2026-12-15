@@ -74,7 +74,29 @@ class Interview {
         jd.title AS job_title,
         COUNT(DISTINCT iq.id) AS questions_created,
         COUNT(DISTINCT ia.id) AS answers_submitted,
-        ROUND(AVG((ae.scores->>'overall')::numeric), 0) AS average_score
+        ROUND(
+          AVG((ae.scores->>'overall')::numeric) FILTER (
+            WHERE ae.evaluation_source = 'ai'
+              AND ae.evaluation_status = 'completed'
+              AND (ae.scores->>'overall') ~ '^[0-9]+(\\.[0-9]+)?$'
+          ),
+          0
+        ) AS average_score,
+        COUNT(DISTINCT ia.id) FILTER (
+          WHERE ae.evaluation_source = 'ai'
+            AND ae.evaluation_status = 'completed'
+            AND (ae.scores->>'overall') ~ '^[0-9]+(\\.[0-9]+)?$'
+        )::int AS ai_evaluated_count,
+        COUNT(DISTINCT ia.id) FILTER (
+          WHERE ia.id IS NOT NULL
+            AND (
+              ae.id IS NULL
+              OR ae.evaluation_source IS DISTINCT FROM 'ai'
+              OR ae.evaluation_status IS DISTINCT FROM 'completed'
+              OR NOT ((ae.scores->>'overall') ~ '^[0-9]+(\\.[0-9]+)?$')
+            )
+        )::int AS excluded_from_average_count,
+        BOOL_OR(iq.metadata->>'source' = 'curated_catalogue') AS has_sample_questions
       FROM interviews i
       LEFT JOIN resumes r ON r.id = i.resume_id
       LEFT JOIN job_descriptions jd ON jd.id = i.job_description_id
@@ -137,6 +159,7 @@ class Interview {
         iq.question_text,
         iq.category,
         iq.difficulty,
+        iq.metadata AS question_metadata,
         iq.created_at AS question_created_at,
         ia.id AS answer_id,
         ia.answer_text,
@@ -147,7 +170,11 @@ class Interview {
         ae.strengths,
         ae.improvements,
         ae.ideal_answer,
-        ae.follow_up_suggestion
+        ae.follow_up_suggestion,
+        ae.rubric_version,
+        ae.model_version,
+        ae.evaluation_source,
+        ae.evaluation_status
       FROM interview_questions iq
       LEFT JOIN interview_answers ia ON ia.question_id = iq.id
       LEFT JOIN answer_evaluations ae ON ae.answer_id = ia.id

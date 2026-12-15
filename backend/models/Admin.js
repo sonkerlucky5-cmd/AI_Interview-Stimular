@@ -22,7 +22,9 @@ class Admin {
         (
           SELECT COALESCE(ROUND(AVG((scores->>'overall')::numeric), 1), 0)::float
           FROM answer_evaluations
-          WHERE (scores->>'overall') ~ '^[0-9]+(\\.[0-9]+)?$'
+          WHERE evaluation_source = 'ai'
+            AND evaluation_status = 'completed'
+            AND (scores->>'overall') ~ '^[0-9]+(\\.[0-9]+)?$'
         ) AS average_score
     `);
 

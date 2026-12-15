@@ -9,13 +9,16 @@ class AnswerEvaluation {
     idealAnswer = "",
     followUpSuggestion = "",
     rubricVersion = "standard_rubric_v1",
-    modelVersion = "gemini-1.5-flash",
+    modelVersion = "gemini-2.5-flash",
+    evaluationSource = null,
+    evaluationStatus = null,
   }) {
     const query = `
       INSERT INTO answer_evaluations (
         answer_id, scores, strengths, improvements, ideal_answer,
-        follow_up_suggestion, rubric_version, model_version
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        follow_up_suggestion, rubric_version, model_version,
+        evaluation_source, evaluation_status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       ON CONFLICT (answer_id) DO UPDATE
       SET scores = EXCLUDED.scores,
           strengths = EXCLUDED.strengths,
@@ -24,6 +27,8 @@ class AnswerEvaluation {
           follow_up_suggestion = EXCLUDED.follow_up_suggestion,
           rubric_version = EXCLUDED.rubric_version,
           model_version = EXCLUDED.model_version,
+          evaluation_source = EXCLUDED.evaluation_source,
+          evaluation_status = EXCLUDED.evaluation_status,
           created_at = CURRENT_TIMESTAMP
       RETURNING *;
     `;
@@ -36,9 +41,22 @@ class AnswerEvaluation {
       followUpSuggestion,
       rubricVersion,
       modelVersion,
+      evaluationSource,
+      evaluationStatus,
     ];
     const { rows } = await pool.query(query, values);
     return rows[0];
+  }
+
+  static async countMonthlyTokens(userId) {
+    const query = `
+      SELECT COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)::int AS tokens
+      FROM ai_usage_events
+      WHERE user_id = $1
+        AND created_at >= date_trunc('month', CURRENT_TIMESTAMP);
+    `;
+    const { rows } = await pool.query(query, [userId]);
+    return rows[0]?.tokens || 0;
   }
 
   static async findByAnswerId(answerId) {
@@ -56,9 +74,12 @@ class AnswerEvaluation {
       SELECT 
         ae.*,
         ia.answer_text,
+        ia.submitted_at AS answer_submitted_at,
+        iq.id AS question_id,
         iq.position,
         iq.question_text,
-        iq.category
+        iq.category,
+        iq.metadata AS question_metadata
       FROM answer_evaluations ae
       JOIN interview_answers ia ON ia.id = ae.answer_id
       JOIN interview_questions iq ON iq.id = ia.question_id
