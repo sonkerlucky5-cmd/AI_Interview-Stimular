@@ -1,5 +1,8 @@
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { env } = require("../config/env");
+const ResumeDocument = require("../models/ResumeDocument");
+const { recordUsageSafe, estimateTokens } = require("./aiService");
+const { generateContentWithTimeout, DEFAULT_GEMINI_TIMEOUT_MS } = require("../utils/geminiTimeout");
 
 let genAI = null;
 if (env.GEMINI_API_KEY) {
@@ -150,18 +153,34 @@ const generateLearningRoadmap = async ({
   availableMinutesPerDay = 45,
   learningStyle = "balanced",
   targetWeeks = 4,
+  userId = null,
+  requestId = null,
+  geminiClient = genAI,
+  recordUsage = ResumeDocument.recordUsageEvent,
+  timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
 }) => {
-  if (!genAI) {
-    return generateDeterministicCurriculum({
+  if (!geminiClient) {
+    const fallbackItems = generateDeterministicCurriculum({
       targetRole,
       skillGaps,
       availableMinutesPerDay,
       learningStyle,
     });
+    await recordUsageSafe({
+      recordUsage,
+      userId,
+      feature: "learning_roadmap",
+      provider: "fallback",
+      model: "deterministic_curriculum_v1",
+      inputTokens: estimateTokens(`${targetRole} ${skillGaps.join(", ")}`),
+      outputTokens: estimateTokens(JSON.stringify(fallbackItems)),
+      requestId,
+    });
+    return fallbackItems;
   }
 
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const model = geminiClient.getGenerativeModel({ model: "gemini-2.5-flash" });
     const prompt = `
 You are an expert engineering career coach. Generate a structured, realistic personal study roadmap for a candidate preparing for the role of "${targetRole}".
 
@@ -195,18 +214,33 @@ Guidelines:
 ]
 `;
 
-    const result = await model.generateContent({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.2,
+    const result = await generateContentWithTimeout(
+      model,
+      {
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.2,
+        },
       },
-    });
+      timeoutMs
+    );
 
     const responseText = result.response.text();
     const parsed = JSON.parse(responseText);
 
     if (Array.isArray(parsed) && parsed.length > 0) {
+      const usage = result?.response?.usageMetadata;
+      await recordUsageSafe({
+        recordUsage,
+        userId,
+        feature: "learning_roadmap",
+        provider: "google",
+        model: "gemini-2.5-flash",
+        inputTokens: usage?.promptTokenCount || estimateTokens(prompt),
+        outputTokens: usage?.candidatesTokenCount || estimateTokens(responseText),
+        requestId,
+      });
       return parsed.map((item, index) => ({
         position: index + 1,
         stage: item.stage || "Stage 1",
@@ -219,20 +253,42 @@ Guidelines:
       }));
     }
 
-    return generateDeterministicCurriculum({
+    const fallbackItems = generateDeterministicCurriculum({
       targetRole,
       skillGaps,
       availableMinutesPerDay,
       learningStyle,
     });
+    await recordUsageSafe({
+      recordUsage,
+      userId,
+      feature: "learning_roadmap",
+      provider: "fallback",
+      model: "deterministic_curriculum_v1",
+      inputTokens: estimateTokens(prompt),
+      outputTokens: estimateTokens(JSON.stringify(fallbackItems)),
+      requestId,
+    });
+    return fallbackItems;
   } catch (err) {
     console.warn("Gemini roadmap generation fallback triggered:", err.message);
-    return generateDeterministicCurriculum({
+    const fallbackItems = generateDeterministicCurriculum({
       targetRole,
       skillGaps,
       availableMinutesPerDay,
       learningStyle,
     });
+    await recordUsageSafe({
+      recordUsage,
+      userId,
+      feature: "learning_roadmap",
+      provider: "fallback",
+      model: "deterministic_curriculum_v1",
+      inputTokens: estimateTokens(`${targetRole} ${skillGaps.join(", ")}`),
+      outputTokens: estimateTokens(JSON.stringify(fallbackItems)),
+      requestId,
+    });
+    return fallbackItems;
   }
 };
 

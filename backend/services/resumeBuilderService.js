@@ -1,6 +1,7 @@
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { env } = require("../config/env");
 const ApiError = require("../utils/ApiError");
+const { generateContentWithTimeout, DEFAULT_GEMINI_TIMEOUT_MS } = require("../utils/geminiTimeout");
 
 const MAX_RESUME_DATA_BYTES = 50 * 1024;
 const ALLOWED_TEMPLATES = new Set(["professional", "classic", "modern", "compact", "fresher"]);
@@ -700,7 +701,13 @@ const validateImprovePayload = (body) => {
   return { kind, text, targetRole };
 };
 
-const improveResumeText = async ({ kind, text, targetRole = "", geminiClient = defaultGenAI }) => {
+const improveResumeText = async ({
+  kind,
+  text,
+  targetRole = "",
+  geminiClient = defaultGenAI,
+  timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
+}) => {
   const inputTokensEst = Math.max(1, Math.ceil((text.length + targetRole.length) / 4));
 
   if (geminiClient) {
@@ -718,7 +725,7 @@ const improveResumeText = async ({ kind, text, targetRole = "", geminiClient = d
         text,
       ].join("\n");
 
-      const response = await model.generateContent(prompt);
+      const response = await generateContentWithTimeout(model, prompt, timeoutMs);
       const rawText = response?.response?.text?.() || "";
       const cleanJson = rawText.replace(/```json/gi, "").replace(/```/g, "").trim();
       const parsed = JSON.parse(cleanJson);
@@ -1157,6 +1164,7 @@ const importResumeFromParsedText = async ({
   parsedText,
   fallbackSkills = [],
   geminiClient = defaultGenAI,
+  timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
 }) => {
   const cleanedSource = String(parsedText || "").trim();
   const inputTokensEst = Math.max(1, Math.ceil(cleanedSource.length / 4));
@@ -1178,7 +1186,7 @@ const importResumeFromParsedText = async ({
         truncatedSource,
       ].join("\n");
 
-      const response = await model.generateContent(prompt);
+      const response = await generateContentWithTimeout(model, prompt, timeoutMs);
       const rawText = response?.response?.text?.() || "";
       const cleanJson = rawText.replace(/```json/gi, "").replace(/```/g, "").trim();
       const parsed = JSON.parse(cleanJson);

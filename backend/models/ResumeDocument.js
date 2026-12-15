@@ -104,6 +104,18 @@ class ResumeDocument {
     return rows[0]?.count || 0;
   }
 
+  static async countMonthlyImportEvents(userId) {
+    const query = `
+      SELECT COUNT(*)::int AS count
+      FROM ai_usage_events
+      WHERE user_id = $1
+        AND feature = 'resume_import'
+        AND created_at >= date_trunc('month', CURRENT_TIMESTAMP);
+    `;
+    const { rows } = await pool.query(query, [userId]);
+    return rows[0]?.count || 0;
+  }
+
   static async recordUsageEvent({
     userId,
     feature = "resume_improve",

@@ -74,7 +74,7 @@ class Admin {
           u.name,
           u.email,
           u.role,
-          'free'::varchar AS tier,
+          COALESCE(u.tier, 'free')::varchar AS tier,
           u.created_at,
           (SELECT COUNT(*)::int FROM interviews i WHERE i.user_id = u.id) AS interviews_count,
           (SELECT COUNT(*)::int FROM resumes r WHERE r.user_id = u.id AND r.deleted_at IS NULL) AS resumes_count,

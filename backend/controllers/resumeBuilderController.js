@@ -5,6 +5,7 @@ const { calculateResumeMatch } = require("../services/matchingService");
 const {
   assertResumeBuilderQuota,
   assertResumeImproveQuota,
+  assertResumeImportQuota,
 } = require("../services/quotaService");
 const {
   DEFAULT_TEMPLATE,
@@ -25,7 +26,7 @@ const createResumeBuilderHandlers = ({
   calculateMatch = calculateResumeMatch,
   improveFn = improveResumeText,
   importFn = importResumeFromParsedText,
-  quota = { assertResumeBuilderQuota, assertResumeImproveQuota },
+  quota = { assertResumeBuilderQuota, assertResumeImproveQuota, assertResumeImportQuota },
 } = {}) => {
   const listDocumentsHandler = catchAsync(async (req, res) => {
     const docs = await docModel.findByUser(req.user.id);
@@ -49,6 +50,14 @@ const createResumeBuilderHandlers = ({
   const createDocumentHandler = catchAsync(async (req, res) => {
     const currentCount = await docModel.countByUser(req.user.id);
     quota.assertResumeBuilderQuota(req.user.tier, currentCount);
+
+    const monthlyImports =
+      typeof docModel.countMonthlyImportEvents === "function"
+        ? await docModel.countMonthlyImportEvents(req.user.id)
+        : 0;
+    if (typeof quota.assertResumeImportQuota === "function") {
+      quota.assertResumeImportQuota(req.user.tier, monthlyImports);
+    }
 
     const payload = validateAndSanitizeDocumentPayload(req.body || {});
     const created = await docModel.create({
@@ -165,6 +174,14 @@ const createResumeBuilderHandlers = ({
 
     const currentCount = await docModel.countByUser(req.user.id);
     quota.assertResumeBuilderQuota(req.user.tier, currentCount);
+
+    const monthlyImports =
+      typeof docModel.countMonthlyImportEvents === "function"
+        ? await docModel.countMonthlyImportEvents(req.user.id)
+        : 0;
+    if (typeof quota.assertResumeImportQuota === "function") {
+      quota.assertResumeImportQuota(req.user.tier, monthlyImports);
+    }
 
     const uploadedResume = await resumeModel.findByIdAndUser(req.params.resumeId, req.user.id);
     if (!uploadedResume) {

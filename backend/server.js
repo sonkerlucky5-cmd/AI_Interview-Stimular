@@ -4,7 +4,8 @@ const express = require("express");
 const helmet = require("helmet");
 const morgan = require("morgan");
 const connectDB = require("./config/db");
-const { env, validateEnv } = require("./config/env");
+const { env, validateEnv, normalizeSingleOrigin } = require("./config/env");
+const ApiError = require("./utils/ApiError");
 const requestIdMiddleware = require("./middleware/requestIdMiddleware");
 const rateLimit = require("./middleware/rateLimitMiddleware");
 const { originCheckMiddleware } = require("./middleware/originCheckMiddleware");
@@ -25,11 +26,16 @@ const app = express();
 
 const corsOptions = {
   origin(origin, callback) {
-    if (!origin || env.CLIENT_URLS.includes(origin)) {
+    if (!origin) {
+      return callback(null, true);
+    }
+    const allowedOrigins = (env.CLIENT_URLS || []).map((item) => normalizeSingleOrigin(item)).filter(Boolean);
+    const normalizedOrigin = normalizeSingleOrigin(origin);
+    if (normalizedOrigin && allowedOrigins.includes(normalizedOrigin)) {
       return callback(null, true);
     }
 
-    return callback(new Error("Not allowed by CORS"));
+    return callback(new ApiError(403, "This origin is not allowed to access the API.", "CORS_ORIGIN_DENIED"));
   },
   credentials: true,
 };
@@ -74,11 +80,21 @@ if (env.NODE_ENV !== "test") {
   app.use(morgan("dev"));
 }
 
-app.get("/api/health", (_req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Real AI Interview Simulator API is running.",
-  });
+app.get("/api/health", async (_req, res) => {
+  try {
+    await connectDB.pool.query("SELECT 1");
+    return res.status(200).json({
+      success: true,
+      message: "Real AI Interview Simulator API is running.",
+      database: "connected",
+    });
+  } catch {
+    return res.status(503).json({
+      success: false,
+      message: "Database health check failed.",
+      database: "disconnected",
+    });
+  }
 });
 
 app.use(
@@ -99,14 +115,49 @@ app.use("/api/dsa", dsaRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
+const createShutdownHandler = ({
+  server,
+  pool = connectDB.pool,
+  exit = process.exit,
+  timeoutMs = 10000,
+} = {}) => {
+  let shuttingDown = false;
+  return async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+
+    const timer = setTimeout(() => {
+      exit(1);
+    }, timeoutMs);
+    if (typeof timer.unref === "function") timer.unref();
+
+    try {
+      if (server && typeof server.close === "function") {
+        await new Promise((resolve) => server.close(resolve));
+      }
+      if (pool && typeof pool.end === "function") {
+        await pool.end();
+      }
+      clearTimeout(timer);
+      exit(0);
+    } catch {
+      clearTimeout(timer);
+      exit(1);
+    }
+  };
+};
+
 const startServer = async () => {
   try {
     validateEnv();
     await connectDB();
 
-    app.listen(env.PORT, () => {
+    const server = app.listen(env.PORT, () => {
       console.log(`Server running on port ${env.PORT}`);
     });
+    const shutdown = createShutdownHandler({ server, pool: connectDB.pool });
+    process.once("SIGTERM", shutdown);
+    return server;
   } catch (error) {
     console.error(error.message);
     process.exit(1);
@@ -118,4 +169,5 @@ if (require.main === module) {
 }
 
 app.buildHelmetMiddleware = buildHelmetMiddleware;
+app.createShutdownHandler = createShutdownHandler;
 module.exports = app;

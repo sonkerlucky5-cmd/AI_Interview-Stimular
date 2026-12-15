@@ -64,6 +64,7 @@ async function runAll() {
       interviewType: "technical",
       difficulty: "intermediate",
       position: 1,
+      geminiClient: null,
     });
     assert.ok(q.questionText && q.questionText.length > 10, "Question text must exist");
     assert.ok(q.category && q.category.length > 0, "Category must exist");
@@ -78,6 +79,7 @@ async function runAll() {
       interviewType: "technical",
       difficulty: "senior",
       position: 1,
+      geminiClient: null,
     });
     assert.ok(q.questionText && q.questionText.length > 10, "Question text must exist");
     assert.ok(q.category && q.category.length > 0, "Category must exist");
@@ -90,6 +92,7 @@ async function runAll() {
       interviewType: "behavioral",
       difficulty: "intermediate",
       position: 1,
+      geminiClient: null,
     });
     assert.ok(q.questionText && q.questionText.length > 10, "Question text must exist");
     assert.ok(q.category && q.category.length > 0, "Category must exist");
@@ -103,6 +106,7 @@ async function runAll() {
       category: "Runtime Internals",
       difficulty: "intermediate",
       targetRole: "Full Stack Developer",
+      geminiClient: null,
     });
 
     assert.ok(evalResult.scores, "Scores object must exist");
@@ -141,8 +145,146 @@ async function runAll() {
     );
   });
 
+  await testAsync("aiService records ai_usage_events for question generation and evaluation", async () => {
+    const events = [];
+    const mockGemini = {
+      getGenerativeModel: () => ({
+        generateContent: async () => ({
+          response: {
+            text: () =>
+              JSON.stringify({
+                questionText: "Explain MVCC snapshots in PostgreSQL.",
+                category: "Databases",
+                difficulty: "intermediate",
+              }),
+            usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 24 },
+          },
+        }),
+      }),
+    };
+
+    const q = await generateInterviewQuestion({
+      targetRole: "Backend Engineer",
+      userId: "user-telemetry-1",
+      requestId: "req-q-1",
+      geminiClient: mockGemini,
+      recordUsage: async (evt) => events.push(evt),
+    });
+    assert.strictEqual(q.source, "gemini-2.5-flash");
+
+    await evaluateAnswer({
+      questionText: "Explain MVCC snapshots in PostgreSQL.",
+      answerText: "MVCC stores tuple versions with transaction IDs so readers do not block writers.",
+      userId: "user-telemetry-1",
+      requestId: "req-e-1",
+      geminiClient: null,
+      recordUsage: async (evt) => events.push(evt),
+    });
+
+    assert.strictEqual(events.length, 2);
+    assert.strictEqual(events[0].feature, "interview_question");
+    assert.strictEqual(events[0].provider, "google");
+    assert.strictEqual(events[0].inputTokens, 120);
+    assert.strictEqual(events[1].feature, "interview_evaluation");
+    assert.strictEqual(events[1].provider, "fallback");
+  });
+
+  await testAsync("aiService falls back cleanly when Gemini request times out", async () => {
+    const hangingGemini = {
+      getGenerativeModel: () => ({
+        generateContent: () => new Promise(() => {}),
+      }),
+    };
+
+    const timedOutQuestion = await generateInterviewQuestion({
+      targetRole: "Backend Engineer",
+      geminiClient: hangingGemini,
+      timeoutMs: 15,
+    });
+    assert.strictEqual(timedOutQuestion.source, "curated_catalogue");
+    assert.ok(timedOutQuestion.questionText.length > 10);
+
+    const timedOutEval = await evaluateAnswer({
+      questionText: "Explain database indexing.",
+      answerText: "Indexes speed up reads with B-Tree lookups at the cost of write amplification and extra storage.",
+      geminiClient: hangingGemini,
+      timeoutMs: 15,
+    });
+    assert.strictEqual(timedOutEval.rubricVersion, "heuristic_rubric_v1");
+    assert.ok(typeof timedOutEval.scores.overall === "number");
+  });
+
   console.log("--------------------------------------------------");
   console.log(`Phase 3 Tests Finished: ${passed} passed, ${failed} failed`);
+  await testAsync("aiService records ai_usage_events for question generation and evaluation", async () => {
+    const events = [];
+    const mockGemini = {
+      getGenerativeModel: () => ({
+        generateContent: async () => ({
+          response: {
+            text: () =>
+              JSON.stringify({
+                questionText: "Explain MVCC snapshots in PostgreSQL.",
+                category: "Databases",
+                difficulty: "intermediate",
+              }),
+            usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 24 },
+          },
+        }),
+      }),
+    };
+
+    const q = await generateInterviewQuestion({
+      targetRole: "Backend Engineer",
+      userId: "user-telemetry-1",
+      requestId: "req-q-1",
+      geminiClient: mockGemini,
+      recordUsage: async (evt) => events.push(evt),
+    });
+    assert.strictEqual(q.source, "gemini-2.5-flash");
+
+    await evaluateAnswer({
+      questionText: "Explain MVCC snapshots in PostgreSQL.",
+      answerText: "MVCC stores tuple versions with transaction IDs so readers do not block writers.",
+      userId: "user-telemetry-1",
+      requestId: "req-e-1",
+      geminiClient: null,
+      recordUsage: async (evt) => events.push(evt),
+    });
+
+    assert.strictEqual(events.length, 2);
+    assert.strictEqual(events[0].feature, "interview_question");
+    assert.strictEqual(events[0].provider, "google");
+    assert.strictEqual(events[0].inputTokens, 120);
+    assert.strictEqual(events[1].feature, "interview_evaluation");
+    assert.strictEqual(events[1].provider, "fallback");
+  });
+
+  await testAsync("aiService falls back cleanly when Gemini request times out", async () => {
+    const hangingGemini = {
+      getGenerativeModel: () => ({
+        generateContent: () => new Promise(() => {}),
+      }),
+    };
+
+    const timedOutQuestion = await generateInterviewQuestion({
+      targetRole: "Backend Engineer",
+      geminiClient: hangingGemini,
+      timeoutMs: 15,
+    });
+    assert.strictEqual(timedOutQuestion.source, "curated_catalogue");
+    assert.ok(timedOutQuestion.questionText.length > 10);
+
+    const timedOutEval = await evaluateAnswer({
+      questionText: "Explain database indexing.",
+      answerText: "Indexes speed up reads with B-Tree lookups at the cost of write amplification and extra storage.",
+      geminiClient: hangingGemini,
+      timeoutMs: 15,
+    });
+    assert.strictEqual(timedOutEval.rubricVersion, "heuristic_rubric_v1");
+    assert.ok(typeof timedOutEval.scores.overall === "number");
+  });
+
   console.log("--------------------------------------------------");
 
   if (failed > 0) {

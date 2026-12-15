@@ -7,24 +7,38 @@ export default function Legal({ section = "privacy" }) {
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <div style={{ flex: 1, maxWidth: "860px", width: "100%", margin: "0 auto", padding: "3.5rem 1.5rem 5rem" }}>
-        <span
-          style={{
-            fontSize: "0.78rem",
-            textTransform: "uppercase",
-            letterSpacing: "0.14em",
-            color: "var(--accent-mint)",
-            fontWeight: 700,
-          }}
-        >
-          Platform Documentation
-        </span>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.75rem" }}>
+          <span
+            style={{
+              fontSize: "0.78rem",
+              textTransform: "uppercase",
+              letterSpacing: "0.14em",
+              color: "var(--accent-mint)",
+              fontWeight: 700,
+            }}
+          >
+            Platform Documentation
+          </span>
+          <span
+            style={{
+              fontSize: "0.75rem",
+              padding: "0.2rem 0.65rem",
+              borderRadius: "999px",
+              border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.2))",
+              color: "var(--text-muted)",
+              fontWeight: 600,
+            }}
+          >
+            Draft — needs review
+          </span>
+        </div>
         <h1 style={{ fontSize: "clamp(2rem, 3.5vw, 2.75rem)", fontWeight: 800, color: "var(--title)", margin: "0.45rem 0 0.75rem" }}>
-          {isPrivacy ? "Privacy Policy" : "Terms of Service"}
+          {isPrivacy ? "Privacy Policy (Draft)" : "Terms of Service (Draft)"}
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", marginBottom: "2rem" }}>
           {isPrivacy
-            ? "How NEXA AI collects, stores, and permanently deletes your workspace data."
-            : "Usage rules, AI evaluation disclaimers, and code submission guidelines for NEXA AI."}
+            ? "Draft disclosure (needs review) explaining how NEXA AI collects, processes, shares with external providers, and deletes your data."
+            : "Draft usage rules (needs review), AI evaluation disclaimers, and code submission guidelines for NEXA AI."}
         </p>
 
         <div className="glass-panel" style={{ padding: "2rem", borderRadius: "20px", display: "grid", gap: "1.35rem" }}>
@@ -39,18 +53,23 @@ export default function Legal({ section = "privacy" }) {
                 </p>
               </section>
               <section>
-                <h2 style={{ fontSize: "1.1rem", color: "var(--title)", margin: "0 0 0.45rem" }}>2. Voice &amp; AI Processing</h2>
+                <h2 style={{ fontSize: "1.1rem", color: "var(--title)", margin: "0 0 0.45rem" }}>2. External Processors (Gemini, Judge0, Resend) &amp; Voice</h2>
                 <p style={{ color: "var(--text-muted)", margin: 0, lineHeight: 1.65 }}>
                   Browser speech dictation transcribes locally via WebSpeech API; raw audio files are never uploaded or stored
-                  on our servers. Resume improvement and interview scoring may call the configured Gemini model while counting
-                  only anonymous token/feature telemetry events.
+                  on our servers. When AI features run (interview question generation, answer evaluation, learning roadmaps,
+                  or Resume Builder bullet improvements and imports), Google Gemini receives your resume text, job
+                  descriptions, and interview questions/answers. When DSA code execution is enabled, RapidAPI/Judge0 receives your
+                  submitted source code and test inputs/outputs. When transactional email is configured, Resend receives your email
+                  address and display name to send verification and password-reset links.
                 </p>
               </section>
               <section>
-                <h2 style={{ fontSize: "1.1rem", color: "var(--title)", margin: "0 0 0.45rem" }}>3. Complete Account Deletion</h2>
+                <h2 style={{ fontSize: "1.1rem", color: "var(--title)", margin: "0 0 0.45rem" }}>3. Usage Telemetry &amp; Complete Account Deletion</h2>
                 <p style={{ color: "var(--text-muted)", margin: 0, lineHeight: 1.65 }}>
-                  You may permanently delete your account and all associated database records plus uploaded resume files at any
-                  time from <Link to="/profile" style={{ color: "var(--accent-mint)", fontWeight: 600 }}>Profile &amp; Settings</Link>.
+                  Feature usage telemetry rows (`ai_usage_events`) are linked to your user account until account deletion (they are
+                  not anonymous) so monthly quotas can be enforced accurately. You may permanently delete your account, usage
+                  telemetry rows, auth tokens, all workspace records, and uploaded resume files at any time from{" "}
+                  <Link to="/profile" style={{ color: "var(--accent-mint)", fontWeight: 600 }}>Profile &amp; Settings</Link>.
                 </p>
               </section>
             </>

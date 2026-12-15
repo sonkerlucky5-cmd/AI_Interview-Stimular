@@ -161,6 +161,17 @@ class Interview {
       items: rows,
     };
   }
+
+  static async countMonthlyByUser(userId) {
+    const query = `
+      SELECT COUNT(*)::int AS count
+      FROM interviews
+      WHERE user_id = $1
+        AND created_at >= date_trunc('month', CURRENT_TIMESTAMP);
+    `;
+    const { rows } = await pool.query(query, [userId]);
+    return rows[0]?.count || 0;
+  }
 }
 
 module.exports = Interview;

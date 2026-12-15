@@ -89,6 +89,29 @@ test("Security Gate: In-process candidate code execution remains disabled", () =
   assert.strictEqual(securityPolicy.executionGateActive, true);
 });
 
+// 7. Legal.jsx privacy disclosures & InterviewRoom draft persistence checks
+test("Legal privacy draft accurately discloses Gemini, Judge0, Resend, non-anonymous telemetry, and draft status", () => {
+  const legalSrc = fs.readFileSync(path.join(frontendPath, "pages/Legal.jsx"), "utf8");
+  assert.ok(legalSrc.includes("Draft — needs review"));
+  assert.ok(legalSrc.includes("Google Gemini"));
+  assert.ok(legalSrc.includes("RapidAPI/Judge0"));
+  assert.ok(legalSrc.includes("Resend"));
+  assert.ok(legalSrc.includes("ai_usage_events") && legalSrc.includes("not anonymous"));
+});
+
+test("InterviewRoom preserves answer drafts in sessionStorage and clears answerText only after nextQuestionRequest", () => {
+  const roomSrc = fs.readFileSync(path.join(frontendPath, "pages/InterviewRoom.jsx"), "utf8");
+  assert.ok(roomSrc.includes("window.sessionStorage.getItem"));
+  assert.ok(roomSrc.includes("window.sessionStorage.setItem"));
+  assert.ok(roomSrc.includes("interview_draft:"));
+
+  const submitIdx = roomSrc.indexOf("await submitAnswerRequest");
+  const nextIdx = roomSrc.indexOf("await nextQuestionRequest");
+  const clearIdx = roomSrc.indexOf("clearSessionDraft(id, activePosition)");
+  assert.ok(submitIdx !== -1 && nextIdx !== -1 && clearIdx !== -1);
+  assert.ok(submitIdx < nextIdx && nextIdx < clearIdx, "Draft must only clear after nextQuestionRequest succeeds");
+});
+
 console.log("--------------------------------------------------");
 console.log(`Phase 8 Tests Finished: ${passed} passed, ${failed} failed`);
 console.log("--------------------------------------------------");

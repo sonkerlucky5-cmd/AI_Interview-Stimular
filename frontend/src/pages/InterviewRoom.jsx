@@ -12,6 +12,41 @@ import {
 } from "../services/interviewService";
 import { getApiErrorMessage } from "../services/api";
 
+const getDraftStorageKey = (interviewId, position) =>
+  `interview_draft:${interviewId}:${position}`;
+
+const readSessionDraft = (interviewId, position) => {
+  if (!interviewId || !position || typeof window === "undefined") return "";
+  try {
+    return window.sessionStorage.getItem(getDraftStorageKey(interviewId, position)) || "";
+  } catch {
+    return "";
+  }
+};
+
+const writeSessionDraft = (interviewId, position, text) => {
+  if (!interviewId || !position || typeof window === "undefined") return;
+  try {
+    const key = getDraftStorageKey(interviewId, position);
+    if (text) {
+      window.sessionStorage.setItem(key, text);
+    } else {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage quota/availability restrictions
+  }
+};
+
+const clearSessionDraft = (interviewId, position) => {
+  if (!interviewId || !position || typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(getDraftStorageKey(interviewId, position));
+  } catch {
+    // Ignore storage quota/availability restrictions
+  }
+};
+
 function InterviewRoom() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -161,13 +196,15 @@ function InterviewRoom() {
         // Find current unanswered question or start session
         const unanswered = items.find((item) => !item.answer_text);
         if (unanswered) {
-          setCurrentQuestion({
+          const loadedQuestion = {
             id: unanswered.question_id,
             position: unanswered.position,
             question_text: unanswered.question_text,
             category: unanswered.category,
             difficulty: unanswered.difficulty,
-          });
+          };
+          setCurrentQuestion(loadedQuestion);
+          setAnswerText(readSessionDraft(id, loadedQuestion.position));
         } else if (items.length > 0 && items.length >= interview.question_limit) {
           navigate(`/interviews/${id}/result`);
           return;
@@ -176,6 +213,7 @@ function InterviewRoom() {
           const startRes = await startInterviewRequest(id);
           if (startRes.success && startRes.data?.currentQuestion) {
             setCurrentQuestion(startRes.data.currentQuestion);
+            setAnswerText(readSessionDraft(id, startRes.data.currentQuestion.position));
           }
         }
       } catch (err) {
@@ -203,31 +241,35 @@ function InterviewRoom() {
       setIsRecording(false);
     }
 
+    const activePosition = currentQuestion?.position;
+
     try {
       setIsSubmitting(true);
       // 1. Submit answer and trigger evaluation
       const subRes = await submitAnswerRequest(id, {
         questionId: currentQuestion.id,
-        position: currentQuestion.position,
+        position: activePosition,
         answerText: answerText.trim(),
         transcript: answerText.trim(),
-        idempotencyKey: `ans_${id}_q${currentQuestion.position}_${Date.now()}`,
+        idempotencyKey: `ans_${id}_q${activePosition}_${Date.now()}`,
       });
 
       if (!subRes.success) {
         throw new Error("Failed to save answer.");
       }
 
-      toast.success(`Question ${currentQuestion.position} evaluated!`);
-      setAnswerText("");
+      toast.success(`Question ${activePosition} evaluated!`);
 
-      // 2. Request next question or completion
+      // 2. Request next question BEFORE clearing answerText / draft so failures preserve user recovery
       const nextRes = await nextQuestionRequest(id);
+      clearSessionDraft(id, activePosition);
       if (nextRes.isCompleted) {
+        setAnswerText("");
         toast.success("Interview completed! Generating report...");
         navigate(`/interviews/${id}/result`);
       } else if (nextRes.data) {
         setCurrentQuestion(nextRes.data);
+        setAnswerText(readSessionDraft(id, nextRes.data.position));
       }
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to submit answer."));
@@ -256,6 +298,12 @@ function InterviewRoom() {
       handleSubmitAnswer();
     }
   };
+
+  // Sync draft text to sessionStorage keyed by interview id and question position
+  useEffect(() => {
+    if (!currentQuestion?.position) return;
+    writeSessionDraft(id, currentQuestion.position, answerText);
+  }, [id, currentQuestion?.position, answerText]);
 
   const formatTimer = (totalSeconds) => {
     const mins = Math.floor(totalSeconds / 60);

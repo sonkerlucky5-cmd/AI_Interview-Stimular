@@ -1,5 +1,8 @@
 const assert = require("assert");
-const { generateDeterministicCurriculum } = require("../services/roadmapService");
+const {
+  generateDeterministicCurriculum,
+  generateLearningRoadmap,
+} = require("../services/roadmapService");
 const ApiError = require("../utils/ApiError");
 
 console.log("--------------------------------------------------");
@@ -149,12 +152,56 @@ test("Validation guardrails enforce minutes bounds [15, 480] and targetRole", ()
   );
 });
 
-console.log("--------------------------------------------------");
-console.log(`Phase 5 Tests Finished: ${passed} passed, ${failed} failed`);
-console.log("--------------------------------------------------");
+(async () => {
+  try {
+    const events = [];
+    const items = await generateLearningRoadmap({
+      targetRole: "Backend Engineer",
+      skillGaps: ["PostgreSQL", "Caching"],
+      userId: "user-roadmap-1",
+      requestId: "req-roadmap-1",
+      geminiClient: null,
+      recordUsage: async (evt) => events.push(evt),
+    });
+    assert.ok(Array.isArray(items) && items.length > 0);
+    assert.strictEqual(events.length, 1);
+    assert.strictEqual(events[0].feature, "learning_roadmap");
+    assert.strictEqual(events[0].provider, "fallback");
+    assert.strictEqual(events[0].userId, "user-roadmap-1");
+    console.log("[PASS] roadmapService records ai_usage_events during roadmap generation");
+    passed++;
+  } catch (err) {
+    console.error("[FAIL] roadmapService telemetry:", err.message);
+    failed++;
+  }
 
-if (failed > 0) {
-  process.exit(1);
-} else {
-  process.exit(0);
-}
+  try {
+    const hangingGemini = {
+      getGenerativeModel: () => ({
+        generateContent: () => new Promise(() => {}),
+      }),
+    };
+    const items = await generateLearningRoadmap({
+      targetRole: "Full Stack Engineer",
+      skillGaps: ["Redis", "Testing"],
+      geminiClient: hangingGemini,
+      timeoutMs: 15,
+    });
+    assert.ok(Array.isArray(items) && items.length >= 4);
+    console.log("[PASS] roadmapService falls back to deterministic curriculum when Gemini times out");
+    passed++;
+  } catch (err) {
+    console.error("[FAIL] roadmapService timeout fallback:", err.message);
+    failed++;
+  }
+
+  console.log("--------------------------------------------------");
+  console.log(`Phase 5 Tests Finished: ${passed} passed, ${failed} failed`);
+  console.log("--------------------------------------------------");
+
+  if (failed > 0) {
+    process.exit(1);
+  } else {
+    process.exit(0);
+  }
+})();

@@ -1,9 +1,16 @@
 const LearningPlan = require("../models/LearningPlan");
 const Interview = require("../models/Interview");
+const ResumeDocument = require("../models/ResumeDocument");
 const { generateLearningRoadmap } = require("../services/roadmapService");
 const ApiError = require("../utils/ApiError");
 const catchAsync = require("../utils/catchAsync");
 
+const createLearningPlanHandlers = ({
+  planModel = LearningPlan,
+  interviewModel = Interview,
+  generateRoadmapFn = generateLearningRoadmap,
+  isValidUuid = ResumeDocument.isValidUuid,
+} = {}) => {
 const createPlanHandler = catchAsync(async (req, res) => {
   const {
     targetRole,
@@ -25,37 +32,43 @@ const createPlanHandler = catchAsync(async (req, res) => {
   }
 
   let resolvedGaps = Array.isArray(skillGaps) ? skillGaps.filter(Boolean) : [];
+  const normalizedSourceInterviewId =
+    typeof sourceInterviewId === "string" ? sourceInterviewId.trim() || null : sourceInterviewId || null;
 
-  // If source interview is provided and no manual gaps, extract areas for improvement
-  if (sourceInterviewId && resolvedGaps.length === 0) {
-    try {
-      const session = await Interview.getFullSessionDetails(sourceInterviewId, req.user.id);
-      if (session && session.items) {
-        const extractedImprovements = [];
-        session.items.forEach((item) => {
-          if (Array.isArray(item.improvements)) {
-            extractedImprovements.push(...item.improvements);
-          }
-        });
-        resolvedGaps = extractedImprovements.slice(0, 5);
-      }
-    } catch {
-      // Continue with default gaps if source lookup fails
+  // Whenever sourceInterviewId is supplied, enforce UUID validity and user ownership
+  if (normalizedSourceInterviewId) {
+    if (!isValidUuid(normalizedSourceInterviewId)) {
+      throw new ApiError(404, "Source interview session not found.", "INTERVIEW_NOT_FOUND");
+    }
+    const session = await interviewModel.getFullSessionDetails(normalizedSourceInterviewId, req.user.id);
+    if (!session) {
+      throw new ApiError(404, "Source interview session not found.", "INTERVIEW_NOT_FOUND");
+    }
+    if (resolvedGaps.length === 0 && Array.isArray(session.items)) {
+      const extractedImprovements = [];
+      session.items.forEach((item) => {
+        if (Array.isArray(item.improvements)) {
+          extractedImprovements.push(...item.improvements);
+        }
+      });
+      resolvedGaps = extractedImprovements.slice(0, 5);
     }
   }
 
   // Generate roadmap items
-  const generatedItems = await generateLearningRoadmap({
+  const generatedItems = await generateRoadmapFn({
     targetRole: targetRole.trim(),
     skillGaps: resolvedGaps,
     availableMinutesPerDay: minutesPerDay,
     learningStyle,
+    userId: req.user.id,
+    requestId: req.id || null,
   });
 
   // Create learning plan record
-  const plan = await LearningPlan.create({
+  const plan = await planModel.create({
     userId: req.user.id,
-    sourceInterviewId,
+    sourceInterviewId: normalizedSourceInterviewId,
     targetRole: targetRole.trim(),
     availableMinutesPerDay: minutesPerDay,
     startDate: new Date(),
@@ -67,7 +80,7 @@ const createPlanHandler = catchAsync(async (req, res) => {
   });
 
   // Insert items
-  const createdItems = await LearningPlan.createItems(plan.id, generatedItems);
+  const createdItems = await planModel.createItems(plan.id, generatedItems);
 
   plan.items = createdItems;
   plan.totalItems = createdItems.length;
@@ -245,14 +258,16 @@ const regeneratePlanHandler = catchAsync(async (req, res) => {
   }
 
   // Generate new items based on existing plan parameters
-  const newItems = await generateLearningRoadmap({
+  const newItems = await generateRoadmapFn({
     targetRole: existingPlan.target_role,
     skillGaps: existingPlan.skill_gaps || [],
     availableMinutesPerDay: existingPlan.available_minutes_per_day || 45,
     learningStyle: existingPlan.learning_style || "balanced",
+    userId: req.user.id,
+    requestId: req.id || null,
   });
 
-  const updatedPlan = await LearningPlan.regeneratePlanPreservingCompleted(
+  const updatedPlan = await planModel.regeneratePlanPreservingCompleted(
     planId,
     req.user.id,
     newItems
@@ -265,14 +280,20 @@ const regeneratePlanHandler = catchAsync(async (req, res) => {
   });
 });
 
+  return {
+    createPlanHandler,
+    getPlansHandler,
+    getPlanHandler,
+    updatePlanHandler,
+    deletePlanHandler,
+    updatePlanItemHandler,
+    addPlanItemHandler,
+    deletePlanItemHandler,
+    regeneratePlanHandler,
+  };
+};
+
 module.exports = {
-  createPlanHandler,
-  getPlansHandler,
-  getPlanHandler,
-  updatePlanHandler,
-  deletePlanHandler,
-  updatePlanItemHandler,
-  addPlanItemHandler,
-  deletePlanItemHandler,
-  regeneratePlanHandler,
+  createLearningPlanHandlers,
+  ...createLearningPlanHandlers(),
 };

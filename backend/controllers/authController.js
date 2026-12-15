@@ -125,7 +125,9 @@ const updateProfile = catchAsync(async (req, res) => {
 const removeUploadedResumeFiles = async (storageKeys = [], baseUploadDir = uploadDir) => {
   const resolvedBase = path.resolve(baseUploadDir);
   for (const key of storageKeys) {
-    if (!key || typeof key !== "string" || key === "builder-generated") continue;
+    if (!key || typeof key !== "string" || key === "builder-generated" || key.startsWith("builder:")) {
+      continue;
+    }
     if (path.basename(key) !== key) continue;
     const candidatePath = path.resolve(resolvedBase, key);
     if (!candidatePath.startsWith(resolvedBase + path.sep)) continue;

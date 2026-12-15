@@ -5,6 +5,10 @@ const AnswerEvaluation = require("../models/AnswerEvaluation");
 const Resume = require("../models/Resume");
 const JobDescription = require("../models/JobDescription");
 const { generateInterviewQuestion, evaluateAnswer } = require("../services/aiService");
+const {
+  assertInterviewQuota,
+  clampQuestionsPerTier,
+} = require("../services/quotaService");
 const ApiError = require("../utils/ApiError");
 
 const normalizeQuestionLimit = (value) => {
@@ -18,6 +22,17 @@ const normalizeQuestionLimit = (value) => {
   return Math.min(10, Math.max(3, Math.floor(parsed)));
 };
 
+const createInterviewHandlers = ({
+  interviewModel = Interview,
+  questionModel = InterviewQuestion,
+  answerModel = InterviewAnswer,
+  evaluationModel = AnswerEvaluation,
+  resumeModel = Resume,
+  jobModel = JobDescription,
+  generateQuestionFn = generateInterviewQuestion,
+  evaluateAnswerFn = evaluateAnswer,
+  quota = { assertInterviewQuota, clampQuestionsPerTier },
+} = {}) => {
 const createInterviewHandler = async (req, res, next) => {
   try {
     const {
@@ -34,21 +49,27 @@ const createInterviewHandler = async (req, res, next) => {
       throw new ApiError(400, "Target role is required.", "MISSING_TARGET_ROLE");
     }
 
-    const boundedLimit = normalizeQuestionLimit(questionLimit);
+    const monthlyCount = await interviewModel.countMonthlyByUser(req.user.id);
+    quota.assertInterviewQuota(req.user.tier, monthlyCount);
+
+    const boundedLimit = quota.clampQuestionsPerTier(
+      normalizeQuestionLimit(questionLimit),
+      req.user.tier
+    );
 
     // Optional ownership check for resume
     if (resumeId) {
-      const resume = await Resume.findByIdAndUser(resumeId, req.user.id);
+      const resume = await resumeModel.findByIdAndUser(resumeId, req.user.id);
       if (!resume) throw new ApiError(404, "Selected resume not found or unauthorized.", "RESUME_NOT_FOUND");
     }
 
     // Optional ownership check for job description
     if (jobDescriptionId) {
-      const job = await JobDescription.findByIdAndUser(jobDescriptionId, req.user.id);
+      const job = await jobModel.findByIdAndUser(jobDescriptionId, req.user.id);
       if (!job) throw new ApiError(404, "Selected job description not found or unauthorized.", "JOB_NOT_FOUND");
     }
 
-    const interview = await Interview.create({
+    const interview = await interviewModel.create({
       userId: req.user.id,
       resumeId: resumeId || null,
       jobDescriptionId: jobDescriptionId || null,
@@ -76,7 +97,7 @@ const getInterviewsHandler = async (req, res, next) => {
     const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
     const offset = (pageNum - 1) * limitNum;
 
-    const result = await Interview.findByUser(req.user.id, {
+    const result = await interviewModel.findByUser(req.user.id, {
       status,
       search,
       limit: limitNum,
@@ -100,7 +121,7 @@ const getInterviewsHandler = async (req, res, next) => {
 
 const getInterviewByIdHandler = async (req, res, next) => {
   try {
-    const sessionDetails = await Interview.getFullSessionDetails(req.params.id, req.user.id);
+    const sessionDetails = await interviewModel.getFullSessionDetails(req.params.id, req.user.id);
     if (!sessionDetails) {
       throw new ApiError(404, "Interview session not found.");
     }
@@ -116,7 +137,7 @@ const getInterviewByIdHandler = async (req, res, next) => {
 
 const startInterviewHandler = async (req, res, next) => {
   try {
-    const interview = await Interview.findByIdAndUser(req.params.id, req.user.id);
+    const interview = await interviewModel.findByIdAndUser(req.params.id, req.user.id);
     if (!interview) {
       throw new ApiError(404, "Interview session not found.", "INTERVIEW_NOT_FOUND");
     }
@@ -124,22 +145,24 @@ const startInterviewHandler = async (req, res, next) => {
     // Transition state
     let activeInterview = interview;
     if (interview.status === "pending") {
-      activeInterview = await Interview.updateStatus(interview.id, req.user.id, "in_progress");
+      activeInterview = await interviewModel.updateStatus(interview.id, req.user.id, "in_progress");
     }
 
     // Check if Question 1 exists
-    let firstQuestion = await InterviewQuestion.findByInterviewAndPosition(interview.id, 1);
+    let firstQuestion = await questionModel.findByInterviewAndPosition(interview.id, 1);
     if (!firstQuestion) {
-      const generated = await generateInterviewQuestion({
+      const generated = await generateQuestionFn({
         targetRole: interview.target_role,
         interviewType: interview.interview_type,
         difficulty: interview.difficulty,
         position: 1,
         resumeText: interview.resume_parsed_text || "",
         jobDescription: interview.job_description || "",
+        userId: req.user.id,
+        requestId: req.id || null,
       });
 
-      firstQuestion = await InterviewQuestion.create({
+      firstQuestion = await questionModel.create({
         interviewId: interview.id,
         position: 1,
         questionText: generated.questionText,
@@ -168,7 +191,7 @@ const submitAnswerHandler = async (req, res, next) => {
 
     if (!answerText || !answerText.trim()) throw new ApiError(400, "Answer text cannot be empty.", "EMPTY_ANSWER_ERROR");
 
-    const interview = await Interview.findByIdAndUser(interviewId, req.user.id);
+    const interview = await interviewModel.findByIdAndUser(interviewId, req.user.id);
     if (!interview) throw new ApiError(404, "Interview not found.", "INTERVIEW_NOT_FOUND");
 
     if (interview.status === "completed" || interview.status === "abandoned") {
@@ -179,11 +202,11 @@ const submitAnswerHandler = async (req, res, next) => {
     if (!Number.isInteger(questionPosition) || questionPosition < 1) {
       throw new ApiError(404, "Interview question not found.", "QUESTION_NOT_FOUND");
     }
-    const question = await InterviewQuestion.findByInterviewAndPosition(interviewId, questionPosition);
+    const question = await questionModel.findByInterviewAndPosition(interviewId, questionPosition);
     if (!question) throw new ApiError(404, "Interview question not found.", "QUESTION_NOT_FOUND");
 
     // 1. Save Answer
-    const answer = await InterviewAnswer.createOrUpdate({
+    const answer = await answerModel.createOrUpdate({
       questionId: question.id,
       answerText: answerText.trim(),
       transcript: transcript || null,
@@ -191,16 +214,18 @@ const submitAnswerHandler = async (req, res, next) => {
     });
 
     // 2. Generate Rubric Evaluation
-    const evaluationData = await evaluateAnswer({
+    const evaluationData = await evaluateAnswerFn({
       questionText: question ? question.question_text : "Technical Interview Question",
       answerText: answerText.trim(),
       category: question?.category || "General",
       difficulty: interview.difficulty,
       targetRole: interview.target_role,
+      userId: req.user.id,
+      requestId: req.id || null,
     });
 
     // 3. Persist Evaluation
-    const evaluation = await AnswerEvaluation.createOrUpdate({
+    const evaluation = await evaluationModel.createOrUpdate({
       answerId: answer.id,
       scores: evaluationData.scores,
       strengths: evaluationData.strengths,
@@ -227,19 +252,19 @@ const submitAnswerHandler = async (req, res, next) => {
 const nextQuestionHandler = async (req, res, next) => {
   try {
     const interviewId = req.params.id;
-    const interview = await Interview.findByIdAndUser(interviewId, req.user.id);
+    const interview = await interviewModel.findByIdAndUser(interviewId, req.user.id);
     if (!interview) throw new ApiError(404, "Interview not found.", "INTERVIEW_NOT_FOUND");
 
     if (interview.status === "completed" || interview.status === "abandoned") {
       throw new ApiError(400, `Cannot navigate questions in a ${interview.status} interview.`, "INTERVIEW_ALREADY_FINISHED");
     }
 
-    const existingQuestions = await InterviewQuestion.listByInterview(interviewId);
+    const existingQuestions = await questionModel.listByInterview(interviewId);
     const nextPosition = existingQuestions.length + 1;
 
     // Check if question limit reached
     if (existingQuestions.length >= interview.question_limit) {
-      const completed = await Interview.updateStatus(interviewId, req.user.id, "completed");
+      const completed = await interviewModel.updateStatus(interviewId, req.user.id, "completed");
       return res.status(200).json({
         success: true,
         isCompleted: true,
@@ -249,11 +274,11 @@ const nextQuestionHandler = async (req, res, next) => {
     }
 
     // Collect previous questions and answers for context
-    const sessionData = await Interview.getFullSessionDetails(interviewId, req.user.id);
+    const sessionData = await interviewModel.getFullSessionDetails(interviewId, req.user.id);
     const prevQTexts = sessionData.items.map((it) => it.question_text);
     const prevATexts = sessionData.items.map((it) => it.answer_text || "");
 
-    const generated = await generateInterviewQuestion({
+    const generated = await generateQuestionFn({
       targetRole: interview.target_role,
       interviewType: interview.interview_type,
       difficulty: interview.difficulty,
@@ -262,9 +287,11 @@ const nextQuestionHandler = async (req, res, next) => {
       previousAnswers: prevATexts,
       resumeText: interview.resume_parsed_text || "",
       jobDescription: interview.job_description || "",
+      userId: req.user.id,
+      requestId: req.id || null,
     });
 
-    const nextQ = await InterviewQuestion.create({
+    const nextQ = await questionModel.create({
       interviewId,
       position: nextPosition,
       questionText: generated.questionText,
@@ -285,10 +312,10 @@ const nextQuestionHandler = async (req, res, next) => {
 
 const completeInterviewHandler = async (req, res, next) => {
   try {
-    const interview = await Interview.findByIdAndUser(req.params.id, req.user.id);
+    const interview = await interviewModel.findByIdAndUser(req.params.id, req.user.id);
     if (!interview) throw new ApiError(404, "Interview not found.");
 
-    const updated = await Interview.updateStatus(req.params.id, req.user.id, "completed");
+    const updated = await interviewModel.updateStatus(req.params.id, req.user.id, "completed");
     res.status(200).json({
       success: true,
       message: "Interview marked as completed.",
@@ -301,10 +328,10 @@ const completeInterviewHandler = async (req, res, next) => {
 
 const abandonInterviewHandler = async (req, res, next) => {
   try {
-    const interview = await Interview.findByIdAndUser(req.params.id, req.user.id);
+    const interview = await interviewModel.findByIdAndUser(req.params.id, req.user.id);
     if (!interview) throw new ApiError(404, "Interview not found.");
 
-    const updated = await Interview.updateStatus(req.params.id, req.user.id, "abandoned");
+    const updated = await interviewModel.updateStatus(req.params.id, req.user.id, "abandoned");
     res.status(200).json({
       success: true,
       message: "Interview session marked as abandoned.",
@@ -317,10 +344,10 @@ const abandonInterviewHandler = async (req, res, next) => {
 
 const getInterviewEvaluationsHandler = async (req, res, next) => {
   try {
-    const interview = await Interview.findByIdAndUser(req.params.id, req.user.id);
+    const interview = await interviewModel.findByIdAndUser(req.params.id, req.user.id);
     if (!interview) throw new ApiError(404, "Interview not found.", "INTERVIEW_NOT_FOUND");
 
-    const evaluations = await AnswerEvaluation.listByInterviewId(req.params.id, req.user.id);
+    const evaluations = await evaluationModel.listByInterviewId(req.params.id, req.user.id);
 
     // Compute aggregated score
     let totalScore = 0;
@@ -371,15 +398,21 @@ const getInterviewEvaluationsHandler = async (req, res, next) => {
   }
 };
 
+  return {
+    createInterviewHandler,
+    getInterviewsHandler,
+    getInterviewByIdHandler,
+    startInterviewHandler,
+    submitAnswerHandler,
+    nextQuestionHandler,
+    completeInterviewHandler,
+    abandonInterviewHandler,
+    getInterviewEvaluationsHandler,
+  };
+};
+
 module.exports = {
   normalizeQuestionLimit,
-  createInterviewHandler,
-  getInterviewsHandler,
-  getInterviewByIdHandler,
-  startInterviewHandler,
-  submitAnswerHandler,
-  nextQuestionHandler,
-  completeInterviewHandler,
-  abandonInterviewHandler,
-  getInterviewEvaluationsHandler,
+  createInterviewHandlers,
+  ...createInterviewHandlers(),
 };

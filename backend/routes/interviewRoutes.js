@@ -11,18 +11,45 @@ const {
   getInterviewEvaluationsHandler,
 } = require("../controllers/interviewController");
 const { protect } = require("../middleware/authMiddleware");
+const rateLimit = require("../middleware/rateLimitMiddleware");
 
 const router = express.Router();
 
+const perUserKey = (prefix) => (req) => `${prefix}:${req.user?.id || req.ip || "unknown"}`;
+
+const createInterviewLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyGenerator: perUserKey("interview-create"),
+});
+
+const submitAnswerLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 12,
+  keyGenerator: perUserKey("interview-answer"),
+});
+
+const nextQuestionLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 12,
+  keyGenerator: perUserKey("interview-next"),
+});
+
+const completeInterviewLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  keyGenerator: perUserKey("interview-complete"),
+});
+
 router.use(protect);
 
-router.post("/", createInterviewHandler);
+router.post("/", createInterviewLimiter, createInterviewHandler);
 router.get("/", getInterviewsHandler);
 router.get("/:id", getInterviewByIdHandler);
 router.post("/:id/start", startInterviewHandler);
-router.post("/:id/answers", submitAnswerHandler);
-router.post("/:id/next-question", nextQuestionHandler);
-router.post("/:id/complete", completeInterviewHandler);
+router.post("/:id/answers", submitAnswerLimiter, submitAnswerHandler);
+router.post("/:id/next-question", nextQuestionLimiter, nextQuestionHandler);
+router.post("/:id/complete", completeInterviewLimiter, completeInterviewHandler);
 router.post("/:id/abandon", abandonInterviewHandler);
 router.get("/:id/evaluations", getInterviewEvaluationsHandler);
 

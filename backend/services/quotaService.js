@@ -14,6 +14,7 @@ const TIER_LIMITS = {
     maxMonthlyResumes: 3,
     maxResumeBuilderDocs: 2,
     maxMonthlyResumeImproves: 10,
+    maxMonthlyResumeImports: 5,
     monthlyTokenQuota: 25000,
     voiceEnabled: false,
     pdfDownloadEnabled: false,
@@ -25,6 +26,7 @@ const TIER_LIMITS = {
     maxMonthlyResumes: Infinity,
     maxResumeBuilderDocs: 25,
     maxMonthlyResumeImproves: 200,
+    maxMonthlyResumeImports: 50,
     monthlyTokenQuota: 500000,
     voiceEnabled: true,
     pdfDownloadEnabled: true,
@@ -36,6 +38,7 @@ const TIER_LIMITS = {
     maxMonthlyResumes: Infinity,
     maxResumeBuilderDocs: Infinity,
     maxMonthlyResumeImproves: 1000,
+    maxMonthlyResumeImports: 250,
     monthlyTokenQuota: 2000000,
     voiceEnabled: true,
     pdfDownloadEnabled: true,
@@ -147,6 +150,27 @@ function assertResumeImproveQuota(userTier = TIERS.FREE, currentMonthlyImproves 
   return true;
 }
 
+/**
+ * Validates whether the user can run another resume import this month.
+ * Backed by persistent ai_usage_events so deleting builder docs cannot bypass limits.
+ * @param {string} userTier
+ * @param {number} currentMonthlyImports
+ * @returns {boolean}
+ * @throws {ApiError}
+ */
+function assertResumeImportQuota(userTier = TIERS.FREE, currentMonthlyImports = 0) {
+  const limits = getTierLimits(userTier);
+  if (currentMonthlyImports >= limits.maxMonthlyResumeImports) {
+    throw new ApiError(
+      403,
+      `Monthly resume import quota reached. Free tier allows ${limits.maxMonthlyResumeImports} imports per month.`,
+      "QUOTA_EXCEEDED",
+      { tier: userTier, currentUsage: currentMonthlyImports, limit: limits.maxMonthlyResumeImports }
+    );
+  }
+  return true;
+}
+
 module.exports = {
   TIERS,
   TIER_LIMITS,
@@ -156,4 +180,5 @@ module.exports = {
   assertResumeUploadQuota,
   assertResumeBuilderQuota,
   assertResumeImproveQuota,
+  assertResumeImportQuota,
 };

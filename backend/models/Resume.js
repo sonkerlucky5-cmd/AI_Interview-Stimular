@@ -63,6 +63,18 @@ class Resume {
     return rows[0] || null;
   }
 
+  static async countMonthlyUploadsByUser(userId) {
+    const query = `
+      SELECT COUNT(*)::int AS count
+      FROM resumes
+      WHERE user_id = $1
+        AND (storage_key IS NULL OR storage_key NOT LIKE 'builder:%')
+        AND created_at >= date_trunc('month', CURRENT_TIMESTAMP);
+    `;
+    const { rows } = await pool.query(query, [userId]);
+    return rows[0]?.count || 0;
+  }
+
   static async hardDelete(id, userId) {
     const query = `
       DELETE FROM resumes

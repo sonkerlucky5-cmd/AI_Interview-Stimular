@@ -513,10 +513,12 @@ test("Import from uploaded resume enforces ownership, quota, deterministic fallb
   const createdDocs = [];
   const recordedEvents = [];
   let docCountForUser = 0;
+  let importEventsForUser = 0;
 
   const handlers = createResumeBuilderHandlers({
     docModel: {
       countByUser: async () => docCountForUser,
+      countMonthlyImportEvents: async () => importEventsForUser,
       create: async (record) => {
         const doc = { id: "77777777-7777-4777-8777-777777777777", ...record };
         createdDocs.push(doc);
@@ -569,6 +571,16 @@ test("Import from uploaded resume enforces ownership, quota, deterministic fallb
       method: "POST",
     });
     assert.equal(quotaRes.status, 403);
+
+    // Deleting builder docs resets doc count, yet monthly resume_import limit still blocks bypass
+    docCountForUser = 0;
+    importEventsForUser = 5;
+    const importBypassRes = await fetch(`${baseUrl}/api/resume-builder/import-from-resume/${ownResumeId}`, {
+      method: "POST",
+    });
+    const importBypassBody = await importBypassRes.json();
+    assert.equal(importBypassRes.status, 403);
+    assert.equal(importBypassBody.error.code, "QUOTA_EXCEEDED");
   });
 });
 
@@ -790,6 +802,32 @@ test("renderResumeToPlainText respects custom design.sectionOrder while preservi
 
   assert.ok(eduPos !== -1 && projPos !== -1 && expPos !== -1 && sumPos !== -1);
   assert.ok(eduPos < projPos && projPos < expPos && expPos < sumPos);
+});
+
+test("improveResumeText and importResumeFromParsedText fall back when Gemini times out", async () => {
+  const hangingGemini = {
+    getGenerativeModel: () => ({
+      generateContent: () => new Promise(() => {}),
+    }),
+  };
+
+  const improved = await improveResumeText({
+    kind: "bullet",
+    text: "fixed SQL query performance across reporting tables",
+    targetRole: "Backend Engineer",
+    geminiClient: hangingGemini,
+    timeoutMs: 15,
+  });
+  assert.equal(improved.source, "deterministic_fallback");
+  assert.equal(improved.improvedText, "Resolved SQL query performance across reporting tables");
+
+  const imported = await importResumeFromParsedText({
+    parsedText: "Jordan Patel\nSUMMARY\nBuilt Node.js APIs.\nSKILLS\nLanguages: JavaScript, SQL",
+    geminiClient: hangingGemini,
+    timeoutMs: 15,
+  });
+  assert.equal(imported.source, "deterministic_fallback");
+  assert.equal(imported.data.personal.name, "Jordan Patel");
 });
 
 (async () => {

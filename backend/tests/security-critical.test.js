@@ -10,12 +10,17 @@ const Interview = require("../models/Interview");
 const InterviewQuestion = require("../models/InterviewQuestion");
 const InterviewAnswer = require("../models/InterviewAnswer");
 const { env, validateEnv } = require("../config/env");
+const { protect } = require("../middleware/authMiddleware");
+const { generateToken } = require("../services/tokenService");
 const { uploadDir } = require("../middleware/uploadMiddleware");
 const { createOriginCheck } = require("../middleware/originCheckMiddleware");
 const { createDeleteAccountHandler, removeUploadedResumeFiles } = require("../controllers/authController");
 const { createSubmitCodeHandler } = require("../controllers/dsaController");
 const { submitAnswerHandler } = require("../controllers/interviewController");
+const { createLearningPlanHandlers } = require("../controllers/learningPlanController");
+const { createResumeHandlers } = require("../controllers/resumeController");
 const { getPrintableHtmlHandler } = require("../controllers/reportController");
+const ApiError = require("../utils/ApiError");
 const { errorHandler } = require("../middleware/errorMiddleware");
 const app = require("../server");
 
@@ -167,28 +172,63 @@ test("Production error middleware returns generic 500 and logs redacted server d
   }
 });
 
-test("Production startup validation fails without explicit secure client origins", () => {
+test("Production startup validation enforces JWT_SECRET strength, HTTPS CLIENT_URL, and normalizes CLIENT_URLS", () => {
   const priorMode = process.env.NODE_ENV;
+  const priorDb = process.env.DATABASE_URL;
+  const priorSecret = process.env.JWT_SECRET;
   const priorClientUrls = process.env.CLIENT_URLS;
   const priorClientUrl = process.env.CLIENT_URL;
   const priorEnvMode = env.NODE_ENV;
-  env.NODE_ENV = "production";
-  process.env.NODE_ENV = "production";
-  delete process.env.CLIENT_URLS;
-  delete process.env.CLIENT_URL;
+  const priorEnvSecret = env.JWT_SECRET;
+  const priorEnvDb = env.DATABASE_URL;
+  const priorEnvClientUrls = env.CLIENT_URLS;
+  const priorEnvClientUrl = env.CLIENT_URL;
+
   try {
+    env.NODE_ENV = "production";
+    process.env.NODE_ENV = "production";
+    process.env.DATABASE_URL = "postgresql://user:pass@db.example.com:5432/appdb";
+    env.DATABASE_URL = process.env.DATABASE_URL;
+    process.env.JWT_SECRET = "strong-production-secret-at-least-32-bytes";
+    env.JWT_SECRET = process.env.JWT_SECRET;
+    delete process.env.CLIENT_URLS;
+    delete process.env.CLIENT_URL;
+
     delete process.env.NODE_ENV;
     assert.throws(validateEnv, /NODE_ENV/);
     process.env.NODE_ENV = "production";
     assert.throws(validateEnv, /Production configuration requires CLIENT_URLS/);
+
     process.env.CLIENT_URLS = "http://app.example.com";
     assert.throws(validateEnv, /only valid HTTPS origins/);
-    process.env.CLIENT_URLS = "https://app.example.com";
+
+    process.env.CLIENT_URLS = "https://app.example.com/, https://admin.example.com/";
+    process.env.CLIENT_URL = "http://insecure.example.com";
+    assert.throws(validateEnv, /Production CLIENT_URL must be a valid HTTPS origin/);
+
+    process.env.CLIENT_URL = "https://app.example.com/";
+    process.env.JWT_SECRET = "too-short-secret";
+    assert.throws(validateEnv, /at least 32 characters/);
+
+    process.env.JWT_SECRET = "replace-with-a-long-random-secret";
+    assert.throws(validateEnv, /not a placeholder value/);
+
+    process.env.JWT_SECRET = "prod-verified-strong-secret-over-32-characters";
     assert.doesNotThrow(validateEnv);
+    assert.deepEqual(env.CLIENT_URLS, ["https://app.example.com", "https://admin.example.com"]);
+    assert.equal(env.CLIENT_URL, "https://app.example.com");
   } finally {
     env.NODE_ENV = priorEnvMode;
+    env.JWT_SECRET = priorEnvSecret;
+    env.DATABASE_URL = priorEnvDb;
+    env.CLIENT_URLS = priorEnvClientUrls;
+    env.CLIENT_URL = priorEnvClientUrl;
     if (priorMode === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = priorMode;
+    if (priorDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = priorDb;
+    if (priorSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = priorSecret;
     if (priorClientUrls === undefined) delete process.env.CLIENT_URLS;
     else process.env.CLIENT_URLS = priorClientUrls;
     if (priorClientUrl === undefined) delete process.env.CLIENT_URL;
@@ -301,7 +341,14 @@ test("Origin/Referer check enforces allowlist for Origin, Referer, cookie vs Bea
   }
 });
 
-test("Helmet enforces security headers and configures report-only CSP compatible with Vite, Google Fonts, and Three.js", async () => {
+test("Helmet enforces security headers, report-only CSP, and /api/health checks DB SELECT 1", async () => {
+  const originalQuery = pool.query;
+  let dbHealthy = true;
+  pool.query = async (sql) => {
+    if (!dbHealthy) throw new Error("DB down");
+    if (String(sql).trim() === "SELECT 1") return { rows: [{ "?column?": 1 }] };
+    return originalQuery.call(pool, sql);
+  };
   const server = await new Promise((resolve, reject) => {
     const l = app.listen(0, "127.0.0.1", () => resolve(l));
     l.once("error", reject);
@@ -309,6 +356,8 @@ test("Helmet enforces security headers and configures report-only CSP compatible
   try {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/health`);
     assert.equal(response.status, 200);
+    const okJson = await response.json();
+    assert.equal(okJson.database, "connected");
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
     assert.equal(response.headers.get("cross-origin-resource-policy"), "cross-origin");
@@ -322,7 +371,18 @@ test("Helmet enforces security headers and configures report-only CSP compatible
     assert.match(reportOnlyCsp, /https:\/\/fonts\.gstatic\.com/);
     assert.match(reportOnlyCsp, /blob:/);
     assert.match(reportOnlyCsp, /data:/);
+
+    dbHealthy = false;
+    const unhealthy = await fetch(`http://127.0.0.1:${server.address().port}/api/health`);
+    assert.equal(unhealthy.status, 503);
+
+    // CORS rejection must return 403 ApiError, not 500
+    const corsDenied = await fetch(`http://127.0.0.1:${server.address().port}/api/health`, {
+      headers: { Origin: "https://evil.example.net" },
+    });
+    assert.equal(corsDenied.status, 403);
   } finally {
+    pool.query = originalQuery;
     await new Promise((resolve) => server.close(resolve));
   }
 });
@@ -470,6 +530,221 @@ test("Delete account requires exact DELETE word + current password, removes all 
     pool.connect = originalPoolConnect;
     await fs.promises.unlink(tempFilePath).catch(() => {});
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("LearningPlan createPlanHandler rejects cross-user or broken sourceInterviewId (even with manual skillGaps)", async () => {
+  const userBInterviewId = "11111111-1111-4111-8111-111111111111";
+  const userAInterviewId = "22222222-2222-4222-8222-222222222222";
+  let createdCount = 0;
+
+  const handlers = createLearningPlanHandlers({
+    interviewModel: {
+      getFullSessionDetails: async (id, userId) => {
+        if (id === "33333333-3333-4333-8333-333333333333") {
+          throw new Error("DB lookup failure");
+        }
+        if (id === userAInterviewId && userId === "user-A") {
+          return { interview: { id }, items: [] };
+        }
+        return null;
+      },
+    },
+    planModel: {
+      create: async (record) => {
+        createdCount += 1;
+        return { id: "plan-1", ...record };
+      },
+      createItems: async (_planId, items) => items,
+    },
+    generateRoadmapFn: async () => [],
+  });
+
+  // Cross-user attempt with non-empty skillGaps must still be rejected 404
+  const crossRes = await invoke({
+    handler: handlers.createPlanHandler,
+    body: {
+      targetRole: "Backend Engineer",
+      sourceInterviewId: userBInterviewId,
+      skillGaps: ["Redis"],
+    },
+    user: { id: "user-A" },
+  });
+  assert.equal(crossRes.status, 404);
+  assert.equal(createdCount, 0);
+
+  // Lookup errors must propagate (500), never silently swallowed
+  const errRes = await invoke({
+    handler: handlers.createPlanHandler,
+    body: {
+      targetRole: "Backend Engineer",
+      sourceInterviewId: "33333333-3333-4333-8333-333333333333",
+      skillGaps: ["Redis"],
+    },
+    user: { id: "user-A" },
+  });
+  assert.equal(errRes.status, 500);
+  assert.equal(createdCount, 0);
+
+  // Owned sourceInterviewId succeeds
+  const ownRes = await invoke({
+    handler: handlers.createPlanHandler,
+    body: {
+      targetRole: "Backend Engineer",
+      sourceInterviewId: userAInterviewId,
+      skillGaps: ["Redis"],
+    },
+    user: { id: "user-A" },
+  });
+  assert.equal(ownRes.status, 201);
+  assert.equal(createdCount, 1);
+});
+
+test("Resume deleteResumeHandler reuses removeUploadedResumeFiles path containment to ignore traversal keys", async () => {
+  const outsideFile = path.join(uploadDir, "..", "traversal_guard_probe.txt");
+  const insideDir = path.join(uploadDir, "containment_test");
+  await fs.promises.mkdir(insideDir, { recursive: true });
+  await fs.promises.writeFile(outsideFile, "keep-me", "utf8");
+  const safeFile = path.join(insideDir, "safe_resume.pdf");
+  await fs.promises.writeFile(safeFile, "%PDF-1.4 test", "utf8");
+
+  let activeKey = "../traversal_guard_probe.txt";
+  const handlers = createResumeHandlers({
+    resumeModel: {
+      findByIdAndUser: async () => ({ id: "res-1", storage_key: activeKey }),
+      hardDelete: async () => ({ id: "res-1" }),
+    },
+    baseUploadDir: insideDir,
+  });
+
+  try {
+    const travRes = await invoke({
+      handler: handlers.deleteResumeHandler,
+      method: "delete",
+      path: "/res-1",
+      user: { id: "user-A" },
+    });
+    assert.equal(travRes.status, 200);
+    assert.equal(fs.existsSync(outsideFile), true, "Path traversal key must never unlink outside file");
+
+    activeKey = "safe_resume.pdf";
+    const okRes = await invoke({
+      handler: handlers.deleteResumeHandler,
+      method: "delete",
+      path: "/res-1",
+      user: { id: "user-A" },
+    });
+    assert.equal(okRes.status, 200);
+    assert.equal(fs.existsSync(safeFile), false, "Valid file inside uploadDir must be unlinked");
+  } finally {
+    await fs.promises.unlink(outsideFile).catch(() => {});
+    await fs.promises.unlink(safeFile).catch(() => {});
+    await fs.promises.rmdir(insideDir).catch(() => {});
+  }
+});
+
+test("authMiddleware rejects ?token= query parameter while preserving cookie and Bearer auth", async () => {
+  const priorSecret = env.JWT_SECRET;
+  const originalFindById = User.findById;
+  env.JWT_SECRET = priorSecret || "test-jwt-secret-minimum-32-chars-ok";
+  const uid = "44444444-4444-4444-8444-444444444444";
+  User.findById = async () => new User({ id: uid, name: "Aria", email: "aria@example.com", role: "candidate", token_version: 1 });
+  const token = generateToken({ id: uid, tokenVersion: 1 });
+
+  const testApp = express();
+  testApp.use(cookieParser());
+  testApp.get("/whoami", protect, (req, res) => res.json({ id: req.user.id }));
+  testApp.use(errorHandler);
+  const server = await new Promise((resolve, reject) => {
+    const l = testApp.listen(0, "127.0.0.1", () => resolve(l));
+    l.once("error", reject);
+  });
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const queryRes = await fetch(`${base}/whoami?token=${encodeURIComponent(token)}`);
+    assert.equal(queryRes.status, 401);
+
+    const headerRes = await fetch(`${base}/whoami`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(headerRes.status, 200);
+
+    const cookieRes = await fetch(`${base}/whoami`, {
+      headers: { Cookie: `${env.COOKIE_NAME}=${token}` },
+    });
+    assert.equal(cookieRes.status, 200);
+  } finally {
+    User.findById = originalFindById;
+    env.JWT_SECRET = priorSecret;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("SIGTERM graceful shutdown closes HTTP server and ends PostgreSQL pool", async () => {
+  const events = [];
+  const shutdown = app.createShutdownHandler({
+    server: {
+      close: (cb) => {
+        events.push("server.close");
+        cb();
+      },
+    },
+    pool: {
+      end: async () => {
+        events.push("pool.end");
+      },
+    },
+    exit: (code) => {
+      events.push(`exit:${code}`);
+    },
+  });
+
+  await shutdown();
+  await shutdown();
+  assert.deepEqual(events, ["server.close", "pool.end", "exit:0"]);
+});
+
+test("errorMiddleware limits duplicate-email message to email constraint and forwards sanitized ApiError details", async () => {
+  const emailDupRes = await invoke({
+    handler: (_req, _res, next) =>
+      next(Object.assign(new Error("duplicate"), { code: "23505", constraint: "idx_users_email_unique" })),
+    user: { id: "u1" },
+  });
+  const emailDupBody = await emailDupRes.json();
+  assert.equal(emailDupRes.status, 409);
+  assert.equal(emailDupBody.message, "An account with this email already exists.");
+
+  const slugDupRes = await invoke({
+    handler: (_req, _res, next) =>
+      next(Object.assign(new Error("duplicate"), { code: "23505", constraint: "uq_interview_question_pos" })),
+    user: { id: "u1" },
+  });
+  const slugDupBody = await slugDupRes.json();
+  assert.equal(slugDupRes.status, 409);
+  assert.equal(slugDupBody.error.code, "DUPLICATE_CONFLICT");
+  assert.equal(slugDupBody.message.includes("email"), false);
+
+  const priorMode = env.NODE_ENV;
+  env.NODE_ENV = "production";
+  try {
+    const dsaDisabledRes = await invoke({
+      handler: (_req, _res, next) =>
+        next(
+          new ApiError(503, "Execution disabled", "DSA_EXECUTION_DISABLED", {
+            submissionId: "sub-123",
+            secret: "top-secret",
+            note: "Bearer abc.def.ghi",
+          })
+        ),
+      user: { id: "u1" },
+    });
+    const dsaBody = await dsaDisabledRes.json();
+    assert.equal(dsaDisabledRes.status, 503);
+    assert.equal(dsaBody.error.details.submissionId, "sub-123");
+    assert.equal(dsaBody.error.details.secret, "[REDACTED]");
+    assert.equal(dsaBody.error.details.note.includes("abc.def.ghi"), false);
+  } finally {
+    env.NODE_ENV = priorMode;
   }
 });
 

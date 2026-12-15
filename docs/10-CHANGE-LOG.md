@@ -1,5 +1,22 @@
 # 10 — Change Log
 
+## [Blocker Hardening Pack (Steps 1–7)] — 2026-12-15
+
+### Approved Scope
+- Approved by Lucky (7 small steps): enforce tier quotas + `users.tier` (`004_user_tier.sql` local DB only) + `ai_usage_events` in `aiService`/`roadmapService`, add per-user rate limits + shared Gemini 20s timeout fallback + Axios timeout, fix `sourceInterviewId` ownership + resume file deletion path containment, remove `req.query.token` auth fallback + harden prod `JWT_SECRET`/`CLIENT_URL`/`CLIENT_URLS`/403 CORS/`/api/health` `SELECT 1`/`SIGTERM` shutdown, fix `23505` email constraint detection + sanitized `ApiError.details` forwarding, update `Legal.jsx` Privacy Policy draft disclosures, and keep `InterviewRoom.jsx` answer drafts in `sessionStorage` until next question succeeds. No git push, no production DB changes, no new packages, and no edits to Resume Builder design, DSA problem data, or UI styling.
+
+### Added / Changed
+- **Step 1 (Quotas & Telemetry):** Added `backend/migrations/004_user_tier.sql` *(applied locally to `localhost / ai_interview_simulator`)*; added `tier` to `User.js` (`USER_COLUMNS`, constructor, `create`, `toSafeObject`) and `Admin.js` `listUsers`; added `countMonthlyByUser`, `countMonthlyUploadsByUser`, `countMonthlyImportEvents`, and `assertResumeImportQuota` (`maxMonthlyResumeImports`) across `Interview.js`, `Resume.js`, `ResumeDocument.js`, and `quotaService.js`; wired `assertInterviewQuota` + `clampQuestionsPerTier` in `interviewController.js`, `assertResumeUploadQuota` (with temp file cleanup) in `resumeController.js`, `assertResumeImportQuota` in `resumeBuilderController.js`, and `ai_usage_events` logging in `aiService.js`, `roadmapService.js`, and `learningPlanController.js`.
+- **Step 2 (Rate Limits & Timeouts):** Created `backend/utils/geminiTimeout.js` (`generateContentWithTimeout`, default `20000` ms) and wrapped all 5 Gemini `generateContent` calls across `aiService.js`, `roadmapService.js`, and `resumeBuilderService.js`; added per-user `rateLimit` limiters in `interviewRoutes.js`, `learningPlanRoutes.js`, `resumeRoutes.js`, and `resumeBuilderRoutes.js`; added `timeout: 30000` in `frontend/src/services/api.js`.
+- **Step 3 (Ownership & Containment):** Validated `sourceInterviewId` UUID/ownership unconditionally when present in `learningPlanController.js` (removing the silent `catch {}`); reused `removeUploadedResumeFiles` from `authController.js` (also skipping `builder:` keys) inside `resumeController.js` `deleteResumeHandler`.
+- **Step 4 (Auth, Env, Health, Shutdown):** Removed `req.query.token` from `authMiddleware.js` (confirmed printable report uses `HttpOnly` cookie, no `?token=`); enforced `JWT_SECRET >= 32` chars and non-placeholder check, HTTPS `CLIENT_URL`, and origin normalization for `CLIENT_URLS` in `env.js`; updated `server.js` to return 403 `ApiError` on CORS rejection, run `SELECT 1` in `GET /api/health` (`200`/`503`), and register `SIGTERM` graceful shutdown (`createShutdownHandler`).
+- **Step 5 (Errors):** Updated `errorMiddleware.js` so Postgres `23505` returns `"An account with this email already exists."` only for `idx_users_email_unique` / `users_email_key` (returning `DUPLICATE_CONFLICT` otherwise) and forwards sanitized `ApiError.details` with secret/token redaction.
+- **Step 6 (Privacy Text):** Updated `frontend/src/pages/Legal.jsx` with a `"Draft — needs review"` badge and accurate disclosures for Google Gemini, RapidAPI/Judge0, Resend, and non-anonymous account-linked `ai_usage_events` telemetry until deletion.
+- **Step 7 (InterviewRoom Draft Recovery):** Updated `frontend/src/pages/InterviewRoom.jsx` to persist drafts in `window.sessionStorage` keyed by `interview_draft:${id}:${position}` and clear `answerText` / stored draft only after `nextQuestionRequest` succeeds.
+- **Tests & Self-Containment:** Updated `auth-recovery.test.js` and `security-critical.test.js` to run cleanly both inside `backend/` and from repo root without `.env`; added tests across `phase3-interview.test.js`, `phase5-roadmap.test.js`, `phase8-ui-audit.test.js`, `phase9-release-hardening.test.js`, `resume-builder.test.js`, and `security-critical.test.js`; updated `docs/PROJECT-STATUS.md` & `docs/10-CHANGE-LOG.md`.
+
+---
+
 ## [Phase C — Password Reset, Non-Blocking Email Verification & Token Versioning] — 2026-12-14
 
 ### Approved Scope

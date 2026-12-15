@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const express = require("express");
 const cookieParser = require("cookie-parser");
 const { pool } = require("../config/db");
+const { env } = require("../config/env");
 const User = require("../models/User");
 const authRoutes = require("../routes/authRoutes");
 const { protect } = require("../middleware/authMiddleware");
@@ -11,6 +12,10 @@ const { errorHandler } = require("../middleware/errorMiddleware");
 const { generateToken } = require("../services/tokenService");
 const { createEmailService } = require("../services/emailService");
 const { createAuthRecoveryHandlers } = require("../controllers/authController");
+
+if (!env.JWT_SECRET) {
+  env.JWT_SECRET = "test-jwt-secret-minimum-32-chars-ok";
+}
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });

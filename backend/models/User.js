@@ -5,7 +5,7 @@ const ApiError = require("../utils/ApiError");
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USER_COLUMNS =
-  "id, name, email, password, role, target_role, experience_years, bio, email_verified, email_verified_at, token_version, created_at, updated_at";
+  "id, name, email, password, role, tier, target_role, experience_years, bio, email_verified, email_verified_at, token_version, created_at, updated_at";
 
 class User {
   constructor(row) {
@@ -15,6 +15,7 @@ class User {
     this.email = row.email;
     this.password = row.password;
     this.role = row.role || "candidate";
+    this.tier = row.tier || "free";
     this.targetRole = row.target_role || row.targetRole || "";
     this.experienceYears = row.experience_years ?? row.experienceYears ?? null;
     this.bio = row.bio || "";
@@ -38,6 +39,7 @@ class User {
       name: this.name,
       email: this.email,
       role: this.role,
+      tier: this.tier || "free",
       targetRole: this.targetRole || "",
       experienceYears: this.experienceYears,
       bio: this.bio || "",
@@ -105,7 +107,7 @@ class User {
     return new User(rows[0]);
   }
 
-  static async create({ name, email, password, role = "candidate", targetRole = "" }) {
+  static async create({ name, email, password, role = "candidate", tier = "free", targetRole = "" }) {
     if (!name || name.trim().length < 2) {
       throw new ApiError(400, "Name must be at least 2 characters long.");
     }
@@ -125,6 +127,8 @@ class User {
 
     const validRoles = ["candidate", "admin"];
     const userRole = validRoles.includes(role) ? role : "candidate";
+    const validTiers = ["free", "pro", "team"];
+    const userTier = validTiers.includes(tier) ? tier : "free";
     const trimmedTargetRole = (targetRole || "").trim().slice(0, 100);
 
     const salt = await bcrypt.genSalt(12);
@@ -132,8 +136,8 @@ class User {
     const id = crypto.randomUUID();
 
     const insertText = `
-      INSERT INTO users (id, name, email, password, role, target_role, created_at, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+      INSERT INTO users (id, name, email, password, role, tier, target_role, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
       RETURNING ${USER_COLUMNS}
     `;
 
@@ -143,6 +147,7 @@ class User {
       normalizedEmail,
       hashedPassword,
       userRole,
+      userTier,
       trimmedTargetRole || null,
     ]);
 

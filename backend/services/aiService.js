@@ -1,5 +1,7 @@
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { env } = require("../config/env");
+const ResumeDocument = require("../models/ResumeDocument");
+const { generateContentWithTimeout, DEFAULT_GEMINI_TIMEOUT_MS } = require("../utils/geminiTimeout");
 
 let genAI = null;
 if (env.GEMINI_API_KEY) {
@@ -9,6 +11,36 @@ if (env.GEMINI_API_KEY) {
     console.warn("Gemini AI initialization warning:", err.message);
   }
 }
+
+const estimateTokens = (text) => Math.max(1, Math.ceil(String(text || "").length / 4));
+
+const recordUsageSafe = async ({
+  recordUsage = ResumeDocument.recordUsageEvent,
+  userId = null,
+  feature,
+  provider,
+  model,
+  inputTokens = 0,
+  outputTokens = 0,
+  status = "success",
+  requestId = null,
+}) => {
+  if (!userId || typeof recordUsage !== "function") return;
+  try {
+    await recordUsage({
+      userId,
+      feature,
+      provider,
+      model,
+      inputTokens,
+      outputTokens,
+      status,
+      requestId,
+    });
+  } catch {
+    // Telemetry failure must never interrupt candidate flows
+  }
+};
 
 /**
  * Curated domain question catalogue for deterministic high-quality fallbacks
@@ -118,11 +150,16 @@ const generateInterviewQuestion = async ({
   previousAnswers = [],
   resumeText = "",
   jobDescription = "",
+  userId = null,
+  requestId = null,
+  geminiClient = genAI && env.GEMINI_API_KEY ? genAI : null,
+  recordUsage = ResumeDocument.recordUsageEvent,
+  timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
 }) => {
-  // 1. Try Gemini if API key is provided
-  if (genAI && env.GEMINI_API_KEY) {
+  // 1. Try Gemini if API key/client is provided
+  if (geminiClient) {
     try {
-      const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+      const model = geminiClient.getGenerativeModel({ model: "gemini-2.5-flash" });
 
       const prompt = `
 You are a senior technical interviewer conducting a realistic mock interview.
@@ -154,14 +191,26 @@ Follow these strict rules:
 }
 `;
 
-      const response = await model.generateContent(prompt);
+      const response = await generateContentWithTimeout(model, prompt, timeoutMs);
       const rawText = response.response.text();
       const cleanJson = rawText.replace(/```json/g, "").replace(/```/g, "").trim();
       const parsed = JSON.parse(cleanJson);
 
       if (parsed.questionText) {
+        const usage = response?.response?.usageMetadata;
+        const cleanQuestion = parsed.questionText.trim();
+        await recordUsageSafe({
+          recordUsage,
+          userId,
+          feature: "interview_question",
+          provider: "google",
+          model: "gemini-2.5-flash",
+          inputTokens: usage?.promptTokenCount || estimateTokens(prompt),
+          outputTokens: usage?.candidatesTokenCount || estimateTokens(cleanQuestion),
+          requestId,
+        });
         return {
-          questionText: parsed.questionText.trim(),
+          questionText: cleanQuestion,
           category: parsed.category || "General Technical",
           difficulty: parsed.difficulty || difficulty,
           source: "gemini-2.5-flash",
@@ -187,6 +236,17 @@ Follow these strict rules:
   const index = (position - 1) % bank.length;
   const selected = bank[index];
 
+  await recordUsageSafe({
+    recordUsage,
+    userId,
+    feature: "interview_question",
+    provider: "fallback",
+    model: "curated_catalogue",
+    inputTokens: estimateTokens(`${targetRole} ${resumeText.slice(0, 1000)} ${jobDescription.slice(0, 800)}`),
+    outputTokens: estimateTokens(selected.questionText),
+    requestId,
+  });
+
   return {
     questionText: selected.questionText,
     category: selected.category,
@@ -204,11 +264,16 @@ const evaluateAnswer = async ({
   category = "General",
   difficulty = "intermediate",
   targetRole = "Software Engineer",
+  userId = null,
+  requestId = null,
+  geminiClient = genAI && env.GEMINI_API_KEY ? genAI : null,
+  recordUsage = ResumeDocument.recordUsageEvent,
+  timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
 }) => {
   // 1. Try Gemini if configured
-  if (genAI && env.GEMINI_API_KEY) {
+  if (geminiClient) {
     try {
-      const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+      const model = geminiClient.getGenerativeModel({ model: "gemini-2.5-flash" });
 
       const prompt = `
 You are an expert technical hiring manager evaluating an interview answer.
@@ -253,12 +318,23 @@ Rules:
 }
 `;
 
-      const response = await model.generateContent(prompt);
+      const response = await generateContentWithTimeout(model, prompt, timeoutMs);
       const rawText = response.response.text();
       const cleanJson = rawText.replace(/```json/g, "").replace(/```/g, "").trim();
       const parsed = JSON.parse(cleanJson);
 
       if (parsed.scores && typeof parsed.scores.overall === "number") {
+        const usage = response?.response?.usageMetadata;
+        await recordUsageSafe({
+          recordUsage,
+          userId,
+          feature: "interview_evaluation",
+          provider: "google",
+          model: "gemini-2.5-flash",
+          inputTokens: usage?.promptTokenCount || estimateTokens(prompt),
+          outputTokens: usage?.candidatesTokenCount || estimateTokens(rawText),
+          requestId,
+        });
         return {
           scores: parsed.scores,
           strengths: parsed.strengths || [],
@@ -327,7 +403,7 @@ Rules:
     improvements.push("Discuss practical production trade-offs, edge cases, and failure recovery modes.");
   }
 
-  return {
+  const fallbackEvaluation = {
     scores: {
       overall,
       relevance,
@@ -343,9 +419,24 @@ Rules:
     rubricVersion: "heuristic_rubric_v1",
     modelVersion: "expert_rubric_rules",
   };
+
+  await recordUsageSafe({
+    recordUsage,
+    userId,
+    feature: "interview_evaluation",
+    provider: "fallback",
+    model: "heuristic_rubric_v1",
+    inputTokens: estimateTokens(`${questionText} ${answerText}`),
+    outputTokens: estimateTokens(fallbackEvaluation.idealAnswer),
+    requestId,
+  });
+
+  return fallbackEvaluation;
 };
 
 module.exports = {
   generateInterviewQuestion,
   evaluateAnswer,
+  recordUsageSafe,
+  estimateTokens,
 };

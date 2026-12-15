@@ -1,6 +1,8 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const express = require("express");
+const { errorHandler } = require("../middleware/errorMiddleware");
 const {
   TIERS,
   TIER_LIMITS,
@@ -8,25 +10,38 @@ const {
   assertInterviewQuota,
   clampQuestionsPerTier,
   assertResumeUploadQuota,
+  assertResumeImportQuota,
 } = require("../services/quotaService");
+const User = require("../models/User");
+const { createInterviewHandlers } = require("../controllers/interviewController");
+const { createResumeHandlers } = require("../controllers/resumeController");
+const rateLimit = require("../middleware/rateLimitMiddleware");
+const interviewRouter = require("../routes/interviewRoutes");
+const learningPlanRouter = require("../routes/learningPlanRoutes");
+const resumeRouter = require("../routes/resumeRoutes");
+const resumeBuilderRouter = require("../routes/resumeBuilderRoutes");
 
 console.log("--------------------------------------------------");
 console.log("Running Phase 9 SaaS Release Hardening Tests...");
 console.log("--------------------------------------------------");
 
-let passed = 0;
-let failed = 0;
-
+const tests = [];
 function test(name, fn) {
-  try {
-    fn();
-    console.log(`[PASS] ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`[FAIL] ${name}:`, err.message);
-    failed++;
-  }
+  tests.push({ name, fn });
 }
+
+const withServer = async (app, fn) => {
+  const server = await new Promise((resolve, reject) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+    listener.once("error", reject);
+  });
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    return await fn(baseUrl);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+};
 
 // 1. Quota Service Free Tier Boundaries
 test("SaaS Quota: Free tier limits interviews to 2 and questions to 3", () => {
@@ -119,12 +134,173 @@ test("Security Gate: In-process candidate code execution remains disabled", () =
   assert.strictEqual(securityPolicy.gitPushProhibited, true);
 });
 
-console.log("--------------------------------------------------");
-console.log(`Phase 9 Tests Finished: ${passed} passed, ${failed} failed`);
-console.log("--------------------------------------------------");
+test("User model carries tier and exposes it in toSafeObject()", () => {
+  const defaultUser = new User({ id: "u1", name: "Maya", email: "maya@example.com" });
+  const proUser = new User({ id: "u2", name: "Rohan", email: "rohan@example.com", tier: "pro" });
+  assert.strictEqual(defaultUser.tier, "free");
+  assert.strictEqual(defaultUser.toSafeObject().tier, "free");
+  assert.strictEqual(proUser.tier, "pro");
+  assert.strictEqual(proUser.toSafeObject().tier, "pro");
+});
 
-if (failed > 0) {
-  process.exit(1);
-} else {
-  process.exit(0);
-}
+test("createInterviewHandler clamps questionLimit to 3 for Free tier and blocks the 3rd interview in a month", async () => {
+  let monthlyInterviews = 0;
+  let activeTier = TIERS.FREE;
+  const createdRecords = [];
+
+  const handlers = createInterviewHandlers({
+    interviewModel: {
+      countMonthlyByUser: async () => monthlyInterviews,
+      create: async (record) => {
+        createdRecords.push(record);
+        return { id: `int-${createdRecords.length}`, ...record };
+      },
+    },
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    req.user = { id: "user-free-1", tier: activeTier };
+    next();
+  });
+  app.post("/api/interviews", handlers.createInterviewHandler);
+  app.use(errorHandler);
+
+  await withServer(app, async (baseUrl) => {
+    const first = await fetch(`${baseUrl}/api/interviews`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ targetRole: "Backend Engineer", questionLimit: 10 }),
+    });
+    const firstBody = await first.json();
+    assert.strictEqual(first.status, 201);
+    assert.strictEqual(firstBody.data.questionLimit, 3);
+
+    monthlyInterviews = 1;
+    const second = await fetch(`${baseUrl}/api/interviews`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ targetRole: "Backend Engineer", questionLimit: 7 }),
+    });
+    assert.strictEqual(second.status, 201);
+
+    monthlyInterviews = 2;
+    const third = await fetch(`${baseUrl}/api/interviews`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ targetRole: "Backend Engineer", questionLimit: 5 }),
+    });
+    const thirdBody = await third.json();
+    assert.strictEqual(third.status, 403);
+    assert.strictEqual(thirdBody.error.code, "QUOTA_EXCEEDED");
+
+    activeTier = TIERS.PRO;
+    const proReq = await fetch(`${baseUrl}/api/interviews`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ targetRole: "Backend Engineer", questionLimit: 8 }),
+    });
+    const proBody = await proReq.json();
+    assert.strictEqual(proReq.status, 201);
+    assert.strictEqual(proBody.data.questionLimit, 8);
+  });
+});
+
+test("uploadResumeHandler blocks 4th monthly upload for Free tier and cleans up temp file", async () => {
+  const unlinkedPaths = [];
+  const handlers = createResumeHandlers({
+    resumeModel: {
+      countMonthlyUploadsByUser: async () => 3,
+    },
+    unlinkFileFn: async (filePath) => {
+      unlinkedPaths.push(filePath);
+    },
+  });
+
+  const app = express();
+  app.use((req, _res, next) => {
+    req.user = { id: "user-free-2", tier: TIERS.FREE };
+    req.file = {
+      originalname: "cv.pdf",
+      filename: "tmp-key.pdf",
+      path: "/tmp/tmp-key.pdf",
+      mimetype: "application/pdf",
+      size: 1024,
+    };
+    next();
+  });
+  app.post("/api/resumes", handlers.uploadResumeHandler);
+  app.use(errorHandler);
+
+  await withServer(app, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/resumes`, { method: "POST" });
+    const body = await res.json();
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(body.error.code, "QUOTA_EXCEEDED");
+    assert.deepStrictEqual(unlinkedPaths, ["/tmp/tmp-key.pdf"]);
+  });
+
+  assert.throws(() => assertResumeImportQuota(TIERS.FREE, TIER_LIMITS[TIERS.FREE].maxMonthlyResumeImports), {
+    statusCode: 403,
+    code: "QUOTA_EXCEEDED",
+  });
+});
+
+test("Per-user route rate limiters isolate users and attach to expensive AI/upload routes", async () => {
+  const countMiddlewares = (router, routePath) => {
+    const layer = router.stack.find((item) => item.route && item.route.path === routePath && item.route.methods.post);
+    return layer ? layer.route.stack.length : 0;
+  };
+  assert.ok(countMiddlewares(interviewRouter, "/") >= 2);
+  assert.ok(countMiddlewares(interviewRouter, "/:id/answers") >= 2);
+  assert.ok(countMiddlewares(interviewRouter, "/:id/next-question") >= 2);
+  assert.ok(countMiddlewares(interviewRouter, "/:id/complete") >= 2);
+  assert.ok(countMiddlewares(learningPlanRouter, "/") >= 2);
+  assert.ok(countMiddlewares(learningPlanRouter, "/:id/regenerate") >= 2);
+  assert.ok(countMiddlewares(resumeRouter, "/") >= 3);
+  assert.ok(countMiddlewares(resumeBuilderRouter, "/:id/improve") >= 2);
+  assert.ok(countMiddlewares(resumeBuilderRouter, "/import-from-resume/:resumeId") >= 2);
+
+  let currentUserId = "user-rate-1";
+  const limiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 2,
+    keyGenerator: (req) => `test-ai:${req.user.id}`,
+  });
+
+  const app = express();
+  app.use((req, _res, next) => {
+    req.user = { id: currentUserId };
+    next();
+  });
+  app.post("/ai-action", limiter, (_req, res) => res.status(200).json({ ok: true }));
+
+  await withServer(app, async (baseUrl) => {
+    assert.strictEqual((await fetch(`${baseUrl}/ai-action`, { method: "POST" })).status, 200);
+    assert.strictEqual((await fetch(`${baseUrl}/ai-action`, { method: "POST" })).status, 200);
+    assert.strictEqual((await fetch(`${baseUrl}/ai-action`, { method: "POST" })).status, 429);
+
+    currentUserId = "user-rate-2";
+    assert.strictEqual((await fetch(`${baseUrl}/ai-action`, { method: "POST" })).status, 200);
+  });
+});
+
+(async () => {
+  let passed = 0;
+  let failed = 0;
+  for (const item of tests) {
+    try {
+      await item.fn();
+      console.log(`[PASS] ${item.name}`);
+      passed++;
+    } catch (err) {
+      console.error(`[FAIL] ${item.name}:`, err.message);
+      failed++;
+    }
+  }
+  console.log("--------------------------------------------------");
+  console.log(`Phase 9 Tests Finished: ${passed} passed, ${failed} failed`);
+  console.log("--------------------------------------------------");
+  process.exit(failed > 0 ? 1 : 0);
+})();
