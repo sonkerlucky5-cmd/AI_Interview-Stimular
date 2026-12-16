@@ -1,13 +1,55 @@
 import { useEffect, useRef, useState } from "react";
 
+const getInitialReducedMotion = () => {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return true;
+  }
+  return typeof IntersectionObserver === "undefined";
+};
+
 export default function Reveal({ children, className = "", delay = 0 }) {
-  const [isVisible, setIsVisible] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(getInitialReducedMotion);
+  const [isVisible, setIsVisible] = useState(getInitialReducedMotion);
   const ref = useRef(null);
 
   useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
+    const motionQuery =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
 
+    const handleMotionChange = (event) => {
+      if (event.matches) {
+        setReducedMotion(true);
+        setIsVisible(true);
+      } else {
+        setReducedMotion(false);
+      }
+    };
+
+    if (motionQuery) {
+      if (typeof motionQuery.addEventListener === "function") {
+        motionQuery.addEventListener("change", handleMotionChange);
+      } else if (typeof motionQuery.addListener === "function") {
+        motionQuery.addListener(handleMotionChange);
+      }
+    }
+
+    const node = ref.current;
+    if (!node || reducedMotion || typeof IntersectionObserver === "undefined") {
+      return () => {
+        if (motionQuery) {
+          if (typeof motionQuery.removeEventListener === "function") {
+            motionQuery.removeEventListener("change", handleMotionChange);
+          } else if (typeof motionQuery.removeListener === "function") {
+            motionQuery.removeListener(handleMotionChange);
+          }
+        }
+      };
+    }
+
+    // threshold: 0 ensures tall elements (> viewport height, e.g. at 320px width) still trigger reliably
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -15,18 +57,27 @@ export default function Reveal({ children, className = "", delay = 0 }) {
           observer.unobserve(node);
         }
       },
-      { threshold: 0.15, rootMargin: "0px 0px -40px 0px" }
+      { threshold: 0, rootMargin: "0px 0px -24px 0px" }
     );
 
     observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      observer.disconnect();
+      if (motionQuery) {
+        if (typeof motionQuery.removeEventListener === "function") {
+          motionQuery.removeEventListener("change", handleMotionChange);
+        } else if (typeof motionQuery.removeListener === "function") {
+          motionQuery.removeListener(handleMotionChange);
+        }
+      }
+    };
+  }, [reducedMotion]);
 
   return (
     <div
       ref={ref}
       className={`reveal-fade-up ${isVisible ? "is-visible" : ""} ${className}`}
-      style={{ transitionDelay: `${delay}ms` }}
+      style={reducedMotion ? undefined : { transitionDelay: `${delay}ms` }}
     >
       {children}
     </div>

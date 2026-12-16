@@ -162,6 +162,7 @@ function App() {
           <AppContent />
           <Toaster
             position="top-right"
+            containerClassName="nexa-toaster"
             toastOptions={{
               style: {
                 background: "var(--bg-card, #0c1220)",

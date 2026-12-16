@@ -275,8 +275,8 @@ export default function Dsa() {
 
       {loading ? <div role="status" style={{ padding: "2rem", textAlign: "center", color: "var(--text-muted)" }}>Loading database problems…</div> : loadError ? <div role="alert" className="glass-panel" style={{ padding: "1.5rem", borderRadius: 16, color: isLight ? "var(--accent-coral)" : "#ff9eaa" }}>{loadError} <button type="button" className={isLight ? "btn btn--outline" : undefined} onClick={loadProblems} style={{ ...buttonStyle, marginLeft: 12 }}>Retry</button></div> : filtered.length === 0 ? <div className="glass-panel" style={{ padding: "2rem", borderRadius: 16, color: "var(--text-muted)", textAlign: "center" }}>{problems.length ? "No problems match those filters." : "No problems are available in the database yet. Apply backend/migrations/001_dsa_runner.sql to add the starter catalogue."}</div> : (
         <>
-          <div className="glass-panel" style={{ borderRadius: 18, overflowX: "auto", border: `1px solid ${isLight ? "var(--border-subtle)" : "var(--border-glass, rgba(255,255,255,0.08))"}` }}>
-            <table style={{ width: "100%", minWidth: 680, borderCollapse: "collapse", textAlign: "left" }}>
+          <div className="glass-panel dsa-table-card" style={{ borderRadius: 18, overflowX: "auto", border: `1px solid ${isLight ? "var(--border-subtle)" : "var(--border-glass, rgba(255,255,255,0.08))"}` }}>
+            <table className="dsa-problems-table" style={{ width: "100%", minWidth: 680, borderCollapse: "collapse", textAlign: "left" }}>
               <thead><tr style={{ background: "var(--bg-surface)" }}>{["Title", "Status", "Topics", "Difficulty", "Limits", ""].map((label) => <th key={label} style={{ padding: "1rem", color: "var(--text-muted)", fontSize: "0.8rem", textTransform: "uppercase" }}>{label}</th>)}</tr></thead>
               <tbody>{paginated.map((problem) => {
                 const badge = badgeColors[problem.difficulty] || badgeColors.Easy;
@@ -284,8 +284,8 @@ export default function Dsa() {
                 const isSolved = solvedSet.has(problem.id);
                 const isAttempted = attemptedSet.has(problem.id);
                 return <tr key={problem.id} style={{ borderTop: `1px solid ${isLight ? "var(--border-subtle)" : "rgba(255,255,255,0.06)"}` }}>
-                  <td style={{ padding: "1rem", color: "var(--title)", fontWeight: 700 }}>{problem.title}</td>
-                  <td style={{ padding: "1rem" }}>
+                  <td data-label="Title" style={{ padding: "1rem", color: "var(--title)", fontWeight: 700 }}>{problem.title}</td>
+                  <td data-label="Status" style={{ padding: "1rem" }}>
                     {isSolved ? (
                       <span style={{ color: "var(--accent-mint)", background: isLight ? "var(--teal-dim)" : "rgba(0, 245, 184, 0.12)", borderRadius: 99, padding: "0.22rem 0.65rem", fontSize: "0.78rem", fontWeight: 700 }}>
                         Solved
@@ -298,10 +298,10 @@ export default function Dsa() {
                       <span style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>New</span>
                     )}
                   </td>
-                  <td style={{ padding: "1rem", color: "var(--text-muted)" }}>{topics}</td>
-                  <td style={{ padding: "1rem" }}><span style={{ color: badge.color, background: badge.bg, borderRadius: 99, padding: "0.25rem 0.65rem", fontWeight: 700 }}>{problem.difficulty}</span></td>
-                  <td style={{ padding: "1rem", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{problem.time_limit_ms} ms · {Math.round(problem.memory_limit_kb / 1024)} MB</td>
-                  <td style={{ padding: "1rem", textAlign: "right" }}><button type="button" className="btn btn--primary" onClick={() => openProblem(problem)} style={buttonStyle}>{isSolved ? "Review" : "Solve"}</button></td>
+                  <td data-label="Topics" style={{ padding: "1rem", color: "var(--text-muted)" }}><span>{topics}</span></td>
+                  <td data-label="Difficulty" style={{ padding: "1rem" }}><span style={{ color: badge.color, background: badge.bg, borderRadius: 99, padding: "0.25rem 0.65rem", fontWeight: 700 }}>{problem.difficulty}</span></td>
+                  <td data-label="Limits" style={{ padding: "1rem", color: "var(--text-muted)", whiteSpace: "nowrap" }}>{problem.time_limit_ms} ms · {Math.round(problem.memory_limit_kb / 1024)} MB</td>
+                  <td data-label="Action" style={{ padding: "1rem", textAlign: "right" }}><button type="button" className="btn btn--primary" onClick={() => openProblem(problem)} style={buttonStyle}>{isSolved ? "Review" : "Solve"}</button></td>
                 </tr>;
               })}</tbody>
             </table>

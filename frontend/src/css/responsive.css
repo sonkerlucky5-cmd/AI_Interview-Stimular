@@ -59,9 +59,10 @@
     text-align: center;
   }
 
-  /* ── 2. CONTAINER QUERIES FOR NESTED WORKSPACE PANES ── */
-  .dashboard-main,
-  .resume-builder__editor {
+  /* ── 2. CONTAINER QUERIES FOR NESTED WORKSPACE PANES ──
+     Disable container-type while the mobile Design Studio fixed bottom sheet
+     is open so position: fixed stays anchored to the viewport instead of .dashboard-main. */
+  .dashboard-main:not(:has(.resume-builder__design-sheet)) {
     container-type: inline-size;
   }
 
@@ -181,14 +182,38 @@
 
     .resume-builder__design-sheet {
       max-height: 52dvh;
-      padding-left: max(1rem, env(safe-area-inset-left, 0px));
-      padding-right: max(1rem, env(safe-area-inset-right, 0px));
+      padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+      padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
       padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
     }
   }
 
   /* ── 8. TABLET & LARGE MOBILE (<= 768px) ── */
   @media (max-width: 768px) {
+    /* Keep compact Design Studio controls crisp despite global 44px mobile button min-height */
+    button.resume-design__toggle {
+      width: 40px;
+      min-width: 40px;
+      height: 22px;
+      min-height: 22px;
+      padding: 2px;
+    }
+
+    button.resume-design__swatch {
+      width: 26px;
+      height: 26px;
+      min-height: 26px;
+    }
+
+    button.resume-design__icon-btn {
+      width: 28px;
+      height: 28px;
+      min-height: 28px;
+    }
+
+    .nexa-toaster {
+      top: calc(74px + env(safe-area-inset-top, 0px)) !important;
+    }
     .page {
       padding: 1.15rem max(0.85rem, env(safe-area-inset-right, 0px))
         max(3.5rem, env(safe-area-inset-bottom, 0px))
@@ -325,10 +350,97 @@
       padding: 0.45rem 0.65rem;
     }
 
-    /* DSA filter controls full ergonomic touch behavior */
+    /* DSA filter controls full ergonomic touch behavior & card layout on phones */
     [aria-label="Filter by topic"],
     [aria-label="Filter by status"] {
       flex: 1 1 140px;
+    }
+
+    .dsa-table-card {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      overflow-x: visible !important;
+    }
+
+    .dsa-problems-table,
+    .dsa-problems-table tbody,
+    .dsa-problems-table tr,
+    .dsa-problems-table td {
+      display: block;
+      width: 100%;
+    }
+
+    .dsa-problems-table {
+      min-width: 0 !important;
+    }
+
+    .dsa-problems-table thead {
+      display: none;
+    }
+
+    .dsa-problems-table tbody {
+      display: grid;
+      gap: 0.85rem;
+    }
+
+    .dsa-problems-table tr {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle) !important;
+      border-radius: 16px;
+      padding: 0.95rem 1rem !important;
+      display: grid;
+      gap: 0.55rem;
+    }
+
+    .dsa-problems-table td {
+      padding: 0 !important;
+      text-align: left !important;
+      white-space: normal !important;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.88rem;
+    }
+
+    .dsa-problems-table td[data-label]::before {
+      content: attr(data-label);
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      flex-shrink: 0;
+    }
+
+    .dsa-problems-table td[data-label="Title"] {
+      display: block;
+      font-size: 1rem;
+      padding-bottom: 0.35rem !important;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .dsa-problems-table td[data-label="Title"]::before {
+      display: none;
+    }
+
+    .dsa-problems-table td[data-label="Topics"] > span {
+      overflow-wrap: anywhere;
+      text-align: right;
+    }
+
+    .dsa-problems-table td[data-label="Action"] {
+      padding-top: 0.35rem !important;
+    }
+
+    .dsa-problems-table td[data-label="Action"]::before {
+      display: none;
+    }
+
+    .dsa-problems-table td[data-label="Action"] button {
+      width: 100%;
+      justify-content: center;
     }
 
     /* Resume builder preview readability at 320px-640px */
