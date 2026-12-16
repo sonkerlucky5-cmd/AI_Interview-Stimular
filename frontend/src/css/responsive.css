@@ -169,10 +169,6 @@
       min-height: 100% !important;
       height: 100% !important;
     }
-
-    .hero-3d-stage {
-      min-height: 360px;
-    }
   }
 
   @media (max-width: 1099px) {
@@ -334,20 +330,6 @@
 
     .home-cta::before {
       display: none;
-    }
-
-    .hero-3d-stage {
-      min-height: 290px;
-      height: auto;
-      padding-block: 1rem;
-    }
-
-    .hero-floating-card--tl,
-    .hero-floating-card--tr,
-    .hero-floating-card--bl,
-    .hero-floating-card--br {
-      max-width: calc(50% - 0.35rem);
-      padding: 0.45rem 0.65rem;
     }
 
     /* DSA filter controls full ergonomic touch behavior & card layout on phones */
@@ -565,9 +547,7 @@
       grid-template-columns: 1fr !important;
     }
 
-    .cyber-floating-badge,
-    .hero-floating-card--bl,
-    .hero-floating-card--br {
+    .cyber-floating-badge {
       font-size: 0.72rem;
     }
   }

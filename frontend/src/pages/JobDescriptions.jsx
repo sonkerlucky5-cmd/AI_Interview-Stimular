@@ -174,10 +174,12 @@ function JobDescriptions() {
               <form onSubmit={handleSubmit}>
                 <div className="responsive-grid-2" style={{ gap: "1rem", marginBottom: "1rem" }}>
                   <div>
-                    <label style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                    <label htmlFor="jd-title" style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
                       Role / Job Title *
                     </label>
                     <input
+                      id="jd-title"
+                      name="title"
                       type="text"
                       className="form-input"
                       placeholder="e.g. Senior Frontend Engineer"
@@ -188,10 +190,12 @@ function JobDescriptions() {
                   </div>
 
                   <div>
-                    <label style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                    <label htmlFor="jd-company" style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
                       Company Name (Optional)
                     </label>
                     <input
+                      id="jd-company"
+                      name="company"
                       type="text"
                       className="form-input"
                       placeholder="e.g. Stripe, Google, Startup"
@@ -202,10 +206,12 @@ function JobDescriptions() {
                 </div>
 
                 <div style={{ marginBottom: "1rem" }}>
-                  <label style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                  <label htmlFor="jd-requirements" style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
                     Key Skills / Requirements (Comma-separated)
                   </label>
                   <input
+                    id="jd-requirements"
+                    name="requirements"
                     type="text"
                     className="form-input"
                     placeholder="e.g. React, TypeScript, GraphQL, Next.js, Redux"
@@ -215,10 +221,12 @@ function JobDescriptions() {
                 </div>
 
                 <div style={{ marginBottom: "1.25rem" }}>
-                  <label style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                  <label htmlFor="jd-description" style={{ display: "block", marginBottom: "0.4rem", fontSize: "0.85rem", color: "var(--text-muted)" }}>
                     Full Job Description *
                   </label>
                   <textarea
+                    id="jd-description"
+                    name="description"
                     className="form-input"
                     rows="6"
                     placeholder="Paste the requirements, responsibilities, and qualifications from the job posting..."

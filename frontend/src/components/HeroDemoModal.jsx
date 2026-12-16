@@ -16,13 +16,22 @@ function HeroDemoModal({ isOpen, onClose }) {
     const timer2 = setTimeout(() => setStep(2), 3000);
     const timer3 = setTimeout(() => setStep(3), 4800);
 
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setStep(0);
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
     return () => {
       clearTimeout(timer0);
       clearTimeout(timer1);
       clearTimeout(timer2);
       clearTimeout(timer3);
+      window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   const handleClose = () => {
     setStep(0);
@@ -49,6 +58,9 @@ function HeroDemoModal({ isOpen, onClose }) {
       onClick={handleClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Live Interview Simulation Demo"
         className="glass-card glass-card--static"
         style={{
           maxWidth: "760px",
@@ -73,15 +85,17 @@ function HeroDemoModal({ isOpen, onClose }) {
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
+            gap: "0.75rem",
             background: isLight ? "rgba(245, 251, 248, 0.96)" : "rgba(10, 17, 36, 0.8)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", minWidth: 0 }}>
             <span
               style={{
                 width: "10px",
                 height: "10px",
                 borderRadius: "50%",
+                flexShrink: 0,
                 background: isLight ? "#059669" : "#00f0ff",
                 boxShadow: isLight ? "0 0 8px rgba(5, 150, 105, 0.45)" : "0 0 10px #00f0ff",
               }}
@@ -92,13 +106,18 @@ function HeroDemoModal({ isOpen, onClose }) {
           </div>
           <button
             type="button"
+            aria-label="Close demo modal"
             onClick={handleClose}
             style={{
               background: isLight ? "rgba(5, 150, 105, 0.06)" : "rgba(255, 255, 255, 0.05)",
               border: isLight ? "1px solid rgba(5, 150, 105, 0.2)" : "1px solid rgba(255, 255, 255, 0.1)",
               color: "var(--text-muted)",
-              width: "32px",
-              height: "32px",
+              flexShrink: 0,
+              width: "34px",
+              minWidth: "34px",
+              height: "34px",
+              minHeight: "34px",
+              padding: 0,
               borderRadius: "50%",
               cursor: "pointer",
               display: "flex",

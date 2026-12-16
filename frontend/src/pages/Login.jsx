@@ -130,13 +130,11 @@ function Login() {
             type="button"
             disabled
             aria-disabled="true"
+            className="auth-oauth-btn--disabled"
             style={{
               width: "100%",
               minHeight: "44px",
               borderRadius: "var(--radius-sm)",
-              background: "rgba(255, 255, 255, 0.03)",
-              border: "1px solid rgba(255, 255, 255, 0.08)",
-              color: "var(--text-muted)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -168,12 +166,11 @@ function Login() {
             </svg>
             <span>Continue with Google</span>
             <span
+              className="auth-oauth-badge--soon"
               style={{
                 fontSize: "0.68rem",
                 padding: "0.15rem 0.45rem",
                 borderRadius: "9999px",
-                background: "rgba(255, 255, 255, 0.08)",
-                color: "var(--text-dim)",
                 fontWeight: 500,
               }}
             >
@@ -186,13 +183,11 @@ function Login() {
             type="button"
             disabled
             aria-disabled="true"
+            className="auth-oauth-btn--disabled"
             style={{
               width: "100%",
               minHeight: "44px",
               borderRadius: "var(--radius-sm)",
-              background: "rgba(255, 255, 255, 0.03)",
-              border: "1px solid rgba(255, 255, 255, 0.08)",
-              color: "var(--text-muted)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -209,12 +204,11 @@ function Login() {
             </svg>
             <span>Continue with GitHub</span>
             <span
+              className="auth-oauth-badge--soon"
               style={{
                 fontSize: "0.68rem",
                 padding: "0.15rem 0.45rem",
                 borderRadius: "9999px",
-                background: "rgba(255, 255, 255, 0.08)",
-                color: "var(--text-dim)",
                 fontWeight: 500,
               }}
             >

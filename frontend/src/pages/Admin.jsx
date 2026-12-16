@@ -199,6 +199,8 @@ export default function Admin() {
 
               <form onSubmit={handleSearchSubmit} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                 <input
+                  id="admin-user-search"
+                  name="userSearch"
                   type="search"
                   aria-label="Search users by name or email"
                   placeholder="Search name or email"

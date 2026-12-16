@@ -169,14 +169,12 @@ export default function Register() {
             type="button"
             disabled
             aria-disabled="true"
+            className="auth-oauth-btn--disabled"
             style={{
               flex: 1,
               minWidth: "180px",
               minHeight: "44px",
               borderRadius: "var(--radius-sm)",
-              background: "rgba(255, 255, 255, 0.03)",
-              border: "1px solid rgba(255, 255, 255, 0.08)",
-              color: "var(--text-muted)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -208,12 +206,11 @@ export default function Register() {
             </svg>
             <span>Google</span>
             <span
+              className="auth-oauth-badge--soon"
               style={{
                 fontSize: "0.65rem",
                 padding: "0.1rem 0.4rem",
                 borderRadius: "9999px",
-                background: "rgba(255, 255, 255, 0.08)",
-                color: "var(--text-dim)",
               }}
             >
               Coming soon
@@ -225,14 +222,12 @@ export default function Register() {
             type="button"
             disabled
             aria-disabled="true"
+            className="auth-oauth-btn--disabled"
             style={{
               flex: 1,
               minWidth: "180px",
               minHeight: "44px",
               borderRadius: "var(--radius-sm)",
-              background: "rgba(255, 255, 255, 0.03)",
-              border: "1px solid rgba(255, 255, 255, 0.08)",
-              color: "var(--text-muted)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -249,12 +244,11 @@ export default function Register() {
             </svg>
             <span>GitHub</span>
             <span
+              className="auth-oauth-badge--soon"
               style={{
                 fontSize: "0.65rem",
                 padding: "0.1rem 0.4rem",
                 borderRadius: "9999px",
-                background: "rgba(255, 255, 255, 0.08)",
-                color: "var(--text-dim)",
               }}
             >
               Coming soon

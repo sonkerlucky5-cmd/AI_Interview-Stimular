@@ -153,7 +153,10 @@ function InterviewHistory() {
             {/* Role Search Form */}
             <form onSubmit={handleSearchSubmit} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", flex: "1 1 220px", maxWidth: "340px" }}>
               <input
+                id="history-role-search"
+                name="historyRoleSearch"
                 type="text"
+                aria-label="Search interview history by role"
                 className="form-input"
                 placeholder="Search by role..."
                 value={searchTerm}

@@ -545,6 +545,9 @@ export default function Home() {
                 >
                   <button
                     type="button"
+                    id={`faq-trigger-${idx}`}
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-panel-${idx}`}
                     onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}
                     style={{
                       width: "100%",
@@ -576,7 +579,12 @@ export default function Home() {
                     </span>
                   </button>
                   {isOpen && (
-                    <div style={{ padding: "0 1.75rem 1.5rem", color: "var(--text-muted)", fontSize: "0.95rem", lineHeight: 1.65 }}>
+                    <div
+                      id={`faq-panel-${idx}`}
+                      role="region"
+                      aria-labelledby={`faq-trigger-${idx}`}
+                      style={{ padding: "0 1.75rem 1.5rem", color: "var(--text-muted)", fontSize: "0.95rem", lineHeight: 1.65 }}
+                    >
                       {item.a}
                     </div>
                   )}

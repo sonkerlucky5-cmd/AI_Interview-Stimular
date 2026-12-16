@@ -344,6 +344,8 @@ export default function Dashboard() {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", width: "100%", maxWidth: "280px" }}>
                   <input
+                    id="dashboard-interview-search"
+                    name="interviewSearch"
                     type="search"
                     placeholder="Filter interviews"
                     aria-label="Filter interviews"

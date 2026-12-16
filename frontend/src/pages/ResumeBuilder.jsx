@@ -1500,6 +1500,9 @@ export default function ResumeBuilder() {
                     {data.personal.links.map((link, idx) => (
                       <div key={idx} className="resume-builder__bullet-row">
                         <input
+                          id={`rb-link-${idx}`}
+                          name={`personalLink_${idx}`}
+                          aria-label={`Personal link ${idx + 1}`}
                           type="text"
                           className="form-input"
                           value={link}
@@ -1553,6 +1556,9 @@ export default function ResumeBuilder() {
                     </button>
                   </div>
                   <textarea
+                    id="rb-summary"
+                    name="summary"
+                    aria-label="Professional Summary"
                     className="form-input"
                     rows={3}
                     value={data.summary}
@@ -1609,6 +1615,9 @@ export default function ResumeBuilder() {
                         <div key={gIdx} className="resume-builder__subcard">
                           <div className="resume-builder__bullet-row">
                             <input
+                              id={`rb-skill-cat-${gIdx}`}
+                              name={`skillCategory_${gIdx}`}
+                              aria-label={`Skill category ${gIdx + 1}`}
                               type="text"
                               className="form-input"
                               value={group.category}
@@ -1637,6 +1646,9 @@ export default function ResumeBuilder() {
                             </button>
                           </div>
                           <input
+                            id={`rb-skill-items-${gIdx}`}
+                            name={`skillItems_${gIdx}`}
+                            aria-label={`Skill items for category ${gIdx + 1}`}
                             type="text"
                             className="form-input"
                             value={group.itemsText}
@@ -1657,6 +1669,9 @@ export default function ResumeBuilder() {
                     <>
                       <div className="resume-builder__bullet-row">
                         <input
+                          id="rb-skill-draft"
+                          name="skillDraft"
+                          aria-label="Add skills"
                           type="text"
                           className="form-input"
                           value={skillDraft}
@@ -1701,6 +1716,9 @@ export default function ResumeBuilder() {
                   {/* Certifications */}
                   <div className="resume-builder__bullet-row" style={{ marginTop: "0.35rem" }}>
                     <input
+                      id="rb-cert-draft"
+                      name="certificationDraft"
+                      aria-label="Add certification"
                       type="text"
                       className="form-input"
                       value={certDraft}
@@ -1722,6 +1740,9 @@ export default function ResumeBuilder() {
                       {data.certifications.map((cert, cIdx) => (
                         <div key={cIdx} className="resume-builder__bullet-row">
                           <input
+                            id={`rb-cert-${cIdx}`}
+                            name={`certification_${cIdx}`}
+                            aria-label={`Certification ${cIdx + 1}`}
                             type="text"
                             className="form-input"
                             value={cert}
@@ -1792,14 +1813,14 @@ export default function ResumeBuilder() {
                         </button>
                       </div>
                       <div className="resume-builder__row-2">
-                        <input type="text" className="form-input" value={exp.role} onChange={(e) => updateExperience(expIdx, { role: e.target.value })} placeholder="Role (e.g. Backend Engineer)" />
-                        <input type="text" className="form-input" value={exp.company} onChange={(e) => updateExperience(expIdx, { company: e.target.value })} placeholder="Company" />
+                        <input id={`rb-exp-${expIdx}-role`} name={`expRole_${expIdx}`} aria-label={`Experience ${expIdx + 1} role`} type="text" className="form-input" value={exp.role} onChange={(e) => updateExperience(expIdx, { role: e.target.value })} placeholder="Role (e.g. Backend Engineer)" />
+                        <input id={`rb-exp-${expIdx}-company`} name={`expCompany_${expIdx}`} aria-label={`Experience ${expIdx + 1} company`} type="text" className="form-input" value={exp.company} onChange={(e) => updateExperience(expIdx, { company: e.target.value })} placeholder="Company" />
                       </div>
                       <div className="resume-builder__row-2">
-                        <input type="text" className="form-input" value={exp.location} onChange={(e) => updateExperience(expIdx, { location: e.target.value })} placeholder="Location (e.g. Austin, TX)" />
+                        <input id={`rb-exp-${expIdx}-location`} name={`expLocation_${expIdx}`} aria-label={`Experience ${expIdx + 1} location`} type="text" className="form-input" value={exp.location} onChange={(e) => updateExperience(expIdx, { location: e.target.value })} placeholder="Location (e.g. Austin, TX)" />
                         <div className="resume-builder__row-2">
-                          <input type="text" className="form-input" value={exp.start} onChange={(e) => updateExperience(expIdx, { start: e.target.value })} placeholder="Start (e.g. Jan 2024)" />
-                          <input type="text" className="form-input" value={exp.end} onChange={(e) => updateExperience(expIdx, { end: e.target.value })} placeholder="End (e.g. Present)" />
+                          <input id={`rb-exp-${expIdx}-start`} name={`expStart_${expIdx}`} aria-label={`Experience ${expIdx + 1} start date`} type="text" className="form-input" value={exp.start} onChange={(e) => updateExperience(expIdx, { start: e.target.value })} placeholder="Start (e.g. Jan 2024)" />
+                          <input id={`rb-exp-${expIdx}-end`} name={`expEnd_${expIdx}`} aria-label={`Experience ${expIdx + 1} end date`} type="text" className="form-input" value={exp.end} onChange={(e) => updateExperience(expIdx, { end: e.target.value })} placeholder="End (e.g. Present)" />
                         </div>
                       </div>
 
@@ -1820,6 +1841,9 @@ export default function ResumeBuilder() {
                           return (
                             <div key={bIdx} className="resume-builder__bullet-row">
                               <input
+                                id={`rb-exp-${expIdx}-bullet-${bIdx}`}
+                                name={`expBullet_${expIdx}_${bIdx}`}
+                                aria-label={`Experience ${expIdx + 1} bullet ${bIdx + 1}`}
                                 type="text"
                                 className="form-input"
                                 value={bullet}
@@ -1908,8 +1932,8 @@ export default function ResumeBuilder() {
                         </button>
                       </div>
                       <div className="resume-builder__row-2">
-                        <input type="text" className="form-input" value={proj.name} onChange={(e) => updateProject(pIdx, { name: e.target.value })} placeholder="Project Name" />
-                        <input type="text" className="form-input" value={proj.tech} onChange={(e) => updateProject(pIdx, { tech: e.target.value })} placeholder="Tech Stack (e.g. React.js, Node.js, Redis)" />
+                        <input id={`rb-proj-${pIdx}-name`} name={`projName_${pIdx}`} aria-label={`Project ${pIdx + 1} name`} type="text" className="form-input" value={proj.name} onChange={(e) => updateProject(pIdx, { name: e.target.value })} placeholder="Project Name" />
+                        <input id={`rb-proj-${pIdx}-tech`} name={`projTech_${pIdx}`} aria-label={`Project ${pIdx + 1} tech stack`} type="text" className="form-input" value={proj.tech} onChange={(e) => updateProject(pIdx, { tech: e.target.value })} placeholder="Tech Stack (e.g. React.js, Node.js, Redis)" />
                       </div>
                       <div style={{ display: "grid", gap: "0.5rem" }}>
                         <div className="resume-builder__section-head">
@@ -1928,6 +1952,9 @@ export default function ResumeBuilder() {
                           return (
                             <div key={bIdx} className="resume-builder__bullet-row">
                               <input
+                                id={`rb-proj-${pIdx}-bullet-${bIdx}`}
+                                name={`projBullet_${pIdx}_${bIdx}`}
+                                aria-label={`Project ${pIdx + 1} bullet ${bIdx + 1}`}
                                 type="text"
                                 className="form-input"
                                 value={bullet}
@@ -2019,6 +2046,9 @@ export default function ResumeBuilder() {
                       </div>
                       <div className="resume-builder__row-2">
                         <input
+                          id={`rb-edu-${edIdx}-institution`}
+                          name={`eduInstitution_${edIdx}`}
+                          aria-label={`Education ${edIdx + 1} institution`}
                           type="text"
                           className="form-input"
                           value={edu.institution || edu.school}
@@ -2028,6 +2058,9 @@ export default function ResumeBuilder() {
                           placeholder="University / Institution"
                         />
                         <input
+                          id={`rb-edu-${edIdx}-location`}
+                          name={`eduLocation_${edIdx}`}
+                          aria-label={`Education ${edIdx + 1} location`}
                           type="text"
                           className="form-input"
                           value={edu.location}
@@ -2037,6 +2070,9 @@ export default function ResumeBuilder() {
                       </div>
                       <div className="resume-builder__row-2">
                         <input
+                          id={`rb-edu-${edIdx}-degree`}
+                          name={`eduDegree_${edIdx}`}
+                          aria-label={`Education ${edIdx + 1} degree`}
                           type="text"
                           className="form-input"
                           value={edu.degree}
@@ -2045,6 +2081,9 @@ export default function ResumeBuilder() {
                         />
                         <div className="resume-builder__row-2">
                           <input
+                            id={`rb-edu-${edIdx}-start`}
+                            name={`eduStart_${edIdx}`}
+                            aria-label={`Education ${edIdx + 1} start date`}
                             type="text"
                             className="form-input"
                             value={edu.start}
@@ -2052,6 +2091,9 @@ export default function ResumeBuilder() {
                             placeholder="Start (e.g. 2020)"
                           />
                           <input
+                            id={`rb-edu-${edIdx}-end`}
+                            name={`eduEnd_${edIdx}`}
+                            aria-label={`Education ${edIdx + 1} end date`}
                             type="text"
                             className="form-input"
                             value={edu.end}

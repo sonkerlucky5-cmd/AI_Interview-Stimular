@@ -414,6 +414,11 @@
   display: flex;
   flex-direction: column;
   line-height: 1.25;
+  min-width: 0;
+}
+
+.hero-card-text > div {
+  flex-wrap: wrap;
 }
 
 .hero-card-text strong {
@@ -823,15 +828,19 @@
   }
 
   .hero-3d-stage {
-    height: 380px;
-    max-width: 440px;
-    margin: 0 auto;
+    height: 410px;
+    max-width: min(620px, 100%);
+    margin: 0 auto 1rem;
   }
 
-  .hero-floating-card--tl { top: 4%; left: 0%; }
-  .hero-floating-card--tr { top: 4%; right: 0%; }
-  .hero-floating-card--bl { bottom: 8%; left: 0%; }
-  .hero-floating-card--br { bottom: 8%; right: 0%; }
+  .hero-floating-card {
+    max-width: calc(50% - 0.75rem);
+  }
+
+  .hero-floating-card--tl { top: 2%; left: 0; }
+  .hero-floating-card--tr { top: 2%; right: 0; }
+  .hero-floating-card--bl { bottom: 4%; left: 0; }
+  .hero-floating-card--br { bottom: 4%; right: 0; }
 
   .hero-stats-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -860,14 +869,40 @@
     padding: 0.85rem 1.2rem;
   }
 
+  /* Flow telemetry badges in a clean responsive grid below the orb on small phones so cards never overlap or clip */
   .hero-3d-stage {
-    height: 320px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    height: auto;
+    min-height: 0;
     max-width: 100%;
+    margin-bottom: 0;
   }
 
-  .hero-floating-card {
-    padding: 0.6rem 0.9rem;
+  .hero-3d-stage > .hero-3d-canvas-container {
+    grid-column: 1 / -1;
+    height: 260px !important;
+    min-height: 260px !important;
+  }
+
+  .hero-floating-card,
+  .hero-floating-card--tl,
+  .hero-floating-card--tr,
+  .hero-floating-card--bl,
+  .hero-floating-card--br {
+    position: static;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0.65rem 0.75rem;
     font-size: 0.8rem;
+    text-align: left;
+    animation: none;
   }
 
   .hero-card-text strong {
@@ -881,6 +916,12 @@
   .hero-stats-grid {
     grid-template-columns: 1fr;
     gap: 0.85rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .hero-3d-stage {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

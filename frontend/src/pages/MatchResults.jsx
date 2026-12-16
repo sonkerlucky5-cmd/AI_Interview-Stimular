@@ -162,6 +162,7 @@ function MatchResults() {
                     >
                       <div>
                         <label
+                          htmlFor="match-resume-select"
                           style={{
                             display: "block",
                             marginBottom: "0.4rem",
@@ -172,6 +173,8 @@ function MatchResults() {
                           Select Resume *
                         </label>
                         <select
+                          id="match-resume-select"
+                          name="resumeId"
                           className="form-input"
                           value={selectedResumeId}
                           onChange={(e) => setSelectedResumeId(e.target.value)}
@@ -186,6 +189,7 @@ function MatchResults() {
 
                       <div>
                         <label
+                          htmlFor="match-job-select"
                           style={{
                             display: "block",
                             marginBottom: "0.4rem",
@@ -196,6 +200,8 @@ function MatchResults() {
                           Select Job Description *
                         </label>
                         <select
+                          id="match-job-select"
+                          name="jobDescriptionId"
                           className="form-input"
                           value={selectedJobId}
                           onChange={(e) => setSelectedJobId(e.target.value)}

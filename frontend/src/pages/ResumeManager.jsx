@@ -189,6 +189,9 @@ function ResumeManager() {
             }}
           >
             <input
+              id="resume-file-upload"
+              name="resume"
+              aria-label="Upload PDF or DOCX resume"
               ref={fileInputRef}
               type="file"
               accept=".pdf,.docx"

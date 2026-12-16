@@ -215,8 +215,10 @@ export default function ResumeDesignPanel({
             );
           })}
           {!design.atsMode && (
-            <label className="resume-design__color-picker" title="Custom hex colour">
+            <label htmlFor="rb-design-custom-color" className="resume-design__color-picker" title="Custom hex colour">
               <input
+                id="rb-design-custom-color"
+                name="customAccentColor"
                 type="color"
                 aria-label="Custom accent colour"
                 value={design.accent}

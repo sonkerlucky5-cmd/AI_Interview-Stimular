@@ -752,8 +752,38 @@
 }
 
 [data-theme="light"] .dashboard-user-chip {
-  background: var(--bg-surface);
-  border: 1px solid rgba(5, 150, 105, 0.18);
+  background: var(--surface-subtle, #eef7f3);
+  border: 1px solid rgba(5, 150, 105, 0.25);
+}
+
+[data-theme="light"] .dashboard-user-meta strong {
+  color: var(--title);
+}
+
+[data-theme="light"] .dashboard-user-meta span {
+  color: var(--text-muted);
+}
+
+.auth-oauth-btn--disabled {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
+
+.auth-oauth-badge--soon {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-dim);
+}
+
+[data-theme="light"] .auth-oauth-btn--disabled {
+  background: var(--surface-subtle, #f1f5f9);
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  color: var(--text-muted);
+}
+
+[data-theme="light"] .auth-oauth-badge--soon {
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--text-muted);
 }
 
 [data-theme="light"] .ai-assistant-card {
