@@ -62,6 +62,10 @@ function Analytics() {
     metrics.averageOverallScore !== null &&
     metrics.averageOverallScore !== undefined &&
     Number(metrics.aiScoredSessionCount ?? 0) > 0;
+  const hasAnyAiEvaluation =
+    hasAiAverage ||
+    (skillsData?.categories || []).length > 0 ||
+    Number(metrics.aiEvaluatedAnswerCount ?? 0) > 0;
   const excludedAnswerCount = Number(metrics.excludedAnswerCount || 0);
   const skillsExcludedCount = Number(skillsData?.excludedCount || 0);
 
@@ -138,6 +142,34 @@ function Analytics() {
                   <p>{metrics.totalInterviews || 0} total sessions initiated.</p>
                 </article>
               </div>
+
+              {!hasAnyAiEvaluation && (
+                <div
+                  role="status"
+                  className="glass-card glass-card--static"
+                  style={{
+                    padding: "1.25rem 1.5rem",
+                    marginBottom: "1.5rem",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "1rem",
+                  }}
+                >
+                  <div>
+                    <strong style={{ color: "var(--title)", display: "block", marginBottom: "0.2rem" }}>
+                      No AI-evaluated interviews yet
+                    </strong>
+                    <span style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
+                      Complete an interview to see your analysis.
+                    </span>
+                  </div>
+                  <Link to="/interviews/new" className="btn btn--outline">
+                    Start Mock Session
+                  </Link>
+                </div>
+              )}
 
               {excludedAnswerCount > 0 && (
                 <div
@@ -252,7 +284,9 @@ function Analytics() {
 
                   {topStrengths.length === 0 ? (
                     <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-                      Complete more interview questions to unlock your top technical strengths.
+                      {!hasAnyAiEvaluation
+                        ? "Complete an interview to see your analysis."
+                        : "No evaluated categories reached the 75% strength threshold yet."}
                     </p>
                   ) : (
                     <div style={{ display: "grid", gap: "0.75rem" }}>
@@ -294,7 +328,9 @@ function Analytics() {
 
                   {practiceGaps.length === 0 ? (
                     <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-                      No critical gaps detected. Keep challenging yourself at senior and lead difficulty levels!
+                      {!hasAnyAiEvaluation
+                        ? "Complete an interview to see your analysis."
+                        : "No evaluated categories scored below 75%."}
                     </p>
                   ) : (
                     <div style={{ display: "grid", gap: "0.75rem" }}>

@@ -29,19 +29,19 @@ export const features = [
   {
     icon: "🎙️",
     title: "AI Mock Interviews",
-    description: "Multi-turn spoken and text interviews with adaptive questioning, calibrated difficulty, and real-time guidance.",
+    description: "Contextual mock interviews with adaptive follow-up questions, role-calibrated difficulty, and optional browser voice dictation.",
     tag: "Core Simulator",
   },
   {
     icon: "💻",
     title: "DSA Coding Lab",
-    description: "In-browser Monaco editor with automated test validation, complexity analysis (Coming soon), and progressive hinting.",
+    description: "In-browser JavaScript and Python code editor with automated stdin/stdout test validation, submission history, and complexity analysis (Coming soon).",
     tag: "Coding Arena",
   },
   {
     icon: "📄",
     title: "Resume Intelligence",
-    description: "Instant ATS scoring, keyword extraction, and custom interview scenarios calibrated to your real career projects.",
+    description: "ATS keyword matching, skill extraction, and interview scenarios calibrated to your uploaded resume and job descriptions.",
     tag: "ATS & Context",
   },
   {
@@ -62,8 +62,8 @@ export const howItWorksSteps = [
   {
     step: "02",
     title: "2. Analyze",
-    desc: "Review synchronized audio transcripts, code efficiency metrics, and multi-dimensional rubric scoring.",
-    badge: "Real-Time Feedback",
+    desc: "Review multi-dimensional rubric scoring, detailed answer feedback, reference responses, and DSA test results.",
+    badge: "Structured Feedback",
   },
   {
     step: "03",

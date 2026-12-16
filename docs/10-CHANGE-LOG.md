@@ -1,5 +1,27 @@
 # 10 — Change Log
 
+## [Browser QA Correctness & Honesty Batch: DSA Stub Cleanup, Honest Copy, Analytics Empty State, Router Nav & Privacy Formatting] — 2026-12-16
+
+### Approved Scope
+- Fix the 5 verified correctness and honesty defects found during live Chrome QA without touching Resume Builder design, existing migrations `001`–`005`, DSA JSON batch contents (`0` leaks found across all `47` JSON files), production DB, packages, or git commit/push.
+
+### Added / Changed
+- **DSA Starter Code Cleanup (`backend/migrations/006_dsa_starter_code_cleanup.sql`, `backend/scripts/verify-problems.js`, `backend/tests/problems-seed.test.js`, `backend/tests/migrations-runner.test.js`, `backend/tests/migrations-integration.test.js`):**
+  - Inspected all 50 `coding_questions` rows in local PostgreSQL (`localhost:5432/ai_interview_simulator`) and all 47 problems across `backend/data/problems/problems_01..08.json`. Confirmed 0/47 JSON batch problems leaked solutions (left untouched); only the 3 problems seeded by `001_dsa_runner.sql` (`two-sum`, `valid-parentheses`, `maximum-subarray`) shipped complete JS & Python solutions instead of TODO stubs.
+  - Added idempotent `006_dsa_starter_code_cleanup.sql` updating only `starter_code` (`javascript` and `python`) for those 3 slugs to clean stdin/stdout `TODO` stubs; applied locally via `npm --prefix backend run db:migrate:all`.
+  - Added `assertNoLeakedSolution` in `verify-problems.js` and extended `problems-seed.test.js` (`10/10`) and `migrations-integration.test.js` (`20/20`, updated dynamically for `6` migrations `001`–`006`) to verify no starter code leaks its solution.
+- **Honest Product Copy (`frontend/src/data/mockData.js`, `HoloHero.jsx`, `InterviewSimulationPreview.jsx`, `Home.jsx`, `Footer.jsx`):**
+  - Removed false `"In-browser Monaco editor"` and `"progressive hinting"` claims in `mockData.js` (`DSA Coding Lab` now describes the actual JS/Python stdin/stdout editor and submission history), removed false `"vocal pacing, filler words"` / `"analyze live speech delivery"` claims in `HoloHero.jsx`, `Home.jsx`, and `Footer.jsx`, and updated `howItWorksSteps` and `InterviewSimulationPreview.jsx` to match real implemented features.
+- **Analytics Neutral Empty State (`frontend/src/pages/Analytics.jsx`):**
+  - Derived `hasAnyAiEvaluation` (`aiScoredSessionCount > 0`, `categories.length > 0`, or `aiEvaluatedAnswerCount > 0`) and replaced `"No critical gaps detected. Keep challenging yourself at senior and lead difficulty levels!"` / empty strengths praise with a neutral `"Complete an interview to see your analysis."` card and card states when zero AI evaluations exist (`phase4-analytics.test.js` `6/6`).
+- **Router-Aware Section Navigation & Footer Links (`frontend/src/utils/scrollToSection.js`, `ScrollToTop.jsx`, `Navbar.jsx`, `Footer.jsx`, `Home.jsx`):**
+  - Replaced `<a href="#...">` links in `Navbar.jsx` (`#features`, `#pricing`, `#how-it-works`, `#rubric-methodology`, `#faq`) and `Footer.jsx` (`#simulation-preview`) with `<Link to="/#...">` paired with hash-aware `ScrollToTop.jsx` + `scrollToSection.js` so homepage section links work cleanly from any route (respecting `prefers-reduced-motion` when Lenis is off).
+  - Removed the dead `#testimonials` link from `Navbar.jsx`, removed the public `/admin` link from `Footer.jsx` (keeping Admin role-gated in `Sidebar.jsx`), and pointed Footer `"Rubric Analytics"` to `/analytics` (replacing `/results`).
+- **Privacy Inline Code Rendering (`frontend/src/pages/Legal.jsx`):**
+  - Replaced literal markdown backticks ``(`ai_usage_events`)`` with `<code>ai_usage_events</code>` (`phase8-ui-audit.test.js` `12/12`).
+
+---
+
 ## [Phase 11.4–11.5: Frontend ESLint Zero-Warning Cleanup & Strict GitHub Actions CI] — 2026-12-15
 
 ### Approved Scope

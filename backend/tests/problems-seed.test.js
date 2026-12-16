@@ -5,6 +5,8 @@ const {
   PROBLEMS_DIR,
   EXPECTED_BATCH_FILES,
   EXISTING_SLUGS,
+  assertValidProblem,
+  assertNoLeakedSolution,
   loadProblemBatches,
 } = require("../scripts/verify-problems");
 const { seedProblems, buildSeedSslOption } = require("../scripts/seed-problems");
@@ -83,6 +85,57 @@ test("All 47 new problem definitions satisfy schema, size limits, starter code, 
 
   const slugs = new Set(problems.map((p) => p.slug));
   assert.deepEqual([...slugs].sort(), [...EXPECTED_NEW_SLUGS].sort());
+});
+
+test("Starter code leak detector rejects reference solutions inside starter_code", () => {
+  assert.throws(
+    () =>
+      assertNoLeakedSolution({
+        slug: "leaked-example",
+        starter_code: {
+          javascript: "function solve(nums) {\n  // TODO\n  const seen = new Map();\n  for (const x of nums) seen.set(x, true);\n  return [];\n}",
+          python: "def solve(nums):\n    seen = {}\n    return [seen.get(x) for x in nums]\n",
+        },
+        reference_solution: "def solve(nums):\n    seen = {}\n    return [seen.get(x) for x in nums]\n",
+      }),
+    /leaks reference_solution|must only contain a stub/
+  );
+});
+
+test("Migration 006 replaces leaked starter_code solutions for all 3 seeded 001 problems with TODO stubs", () => {
+  const mig006 = fs.readFileSync(
+    path.resolve(__dirname, "../migrations/006_dsa_starter_code_cleanup.sql"),
+    "utf8"
+  );
+  const blockRe = /SET starter_code = \$json\$([\s\S]*?)\$json\$::jsonb\s+WHERE slug = '([a-z0-9-]+)';/g;
+  const updatedSlugs = [];
+  let match;
+  while ((match = blockRe.exec(mig006)) !== null) {
+    const parsedStarter = JSON.parse(match[1]);
+    const slug = match[2];
+    updatedSlugs.push(slug);
+    assertValidProblem(
+      {
+        slug: `cleanup-${slug}`,
+        title: slug,
+        statement: "stub check",
+        difficulty: "Easy",
+        topics: ["Arrays"],
+        constraints: ["n >= 1"],
+        examples: [{ input: "1\n", output: "1\n" }],
+        starter_code: parsedStarter,
+        test_cases: Array.from({ length: 5 }, () => ({ input: "1\n", expected_output: "1\n" })),
+        time_limit_ms: 2000,
+        memory_limit_kb: 131072,
+        is_active: true,
+        reference_solution: "print(1)\n",
+      },
+      { requireReferenceSolution: false }
+    );
+    assert.ok(parsedStarter.javascript.includes("TODO"), `${slug} JS starter must contain TODO`);
+    assert.ok(parsedStarter.python.includes("TODO"), `${slug} Python starter must contain TODO`);
+  }
+  assert.deepEqual(updatedSlugs.sort(), ["maximum-subarray", "two-sum", "valid-parentheses"]);
 });
 
 test("Public problem list query never selects test_cases or reference_solution", () => {

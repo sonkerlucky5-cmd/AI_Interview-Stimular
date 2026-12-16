@@ -112,6 +112,44 @@ test("InterviewRoom preserves answer drafts in sessionStorage and clears answerT
   assert.ok(submitIdx < nextIdx && nextIdx < clearIdx, "Draft must only clear after nextQuestionRequest succeeds");
 });
 
+test("Legal.jsx renders inline code tag cleanly without raw markdown backticks", () => {
+  const legalSrc = fs.readFileSync(path.join(frontendPath, "pages/Legal.jsx"), "utf8");
+  assert.ok(legalSrc.includes("<code>ai_usage_events</code>"));
+  assert.equal(legalSrc.includes("`ai_usage_events`"), false);
+});
+
+test("Analytics.jsx displays neutral empty state instead of false praise when user has no AI evaluations", () => {
+  const analyticsSrc = fs.readFileSync(path.join(frontendPath, "pages/Analytics.jsx"), "utf8");
+  assert.ok(analyticsSrc.includes("!hasAnyAiEvaluation"));
+  assert.ok(analyticsSrc.includes("Complete an interview to see your analysis."));
+  assert.equal(analyticsSrc.includes("No critical gaps detected"), false);
+});
+
+test("Honest copy: no false Monaco editor or vocal-pacing claims on public landing copy", () => {
+  const mockDataSrc = fs.readFileSync(path.join(frontendPath, "data/mockData.js"), "utf8");
+  const heroSrc = fs.readFileSync(path.join(frontendPath, "components/HoloHero.jsx"), "utf8");
+  const homeSrc = fs.readFileSync(path.join(frontendPath, "pages/Home.jsx"), "utf8");
+  assert.equal(mockDataSrc.includes("Monaco"), false);
+  assert.equal(mockDataSrc.includes("progressive hinting"), false);
+  assert.equal(heroSrc.includes("vocal pacing"), false);
+  assert.equal(heroSrc.includes("filler words"), false);
+  assert.equal(homeSrc.includes("analyze live speech delivery"), false);
+});
+
+test("Navbar & Footer navigation: router-aware /#section links, no dead #testimonials, /analytics route, no public /admin", () => {
+  const navbarSrc = fs.readFileSync(path.join(frontendPath, "components/Navbar.jsx"), "utf8");
+  const footerSrc = fs.readFileSync(path.join(frontendPath, "components/Footer.jsx"), "utf8");
+  assert.ok(navbarSrc.includes('to="/#features"'));
+  assert.ok(navbarSrc.includes('to="/#pricing"'));
+  assert.ok(navbarSrc.includes('to="/#how-it-works"'));
+  assert.ok(navbarSrc.includes('to="/#faq"'));
+  assert.equal(navbarSrc.includes("#testimonials"), false);
+  assert.ok(footerSrc.includes('to="/#simulation-preview"'));
+  assert.ok(footerSrc.includes('to="/analytics"'));
+  assert.equal(footerSrc.includes('to="/results"'), false);
+  assert.equal(footerSrc.includes('to="/admin"'), false);
+});
+
 console.log("--------------------------------------------------");
 console.log(`Phase 8 Tests Finished: ${passed} passed, ${failed} failed`);
 console.log("--------------------------------------------------");

@@ -6,6 +6,7 @@ import Reveal from "../components/Reveal";
 import Footer from "../components/Footer";
 import { features, howItWorksSteps, pricingPlans, faqItems } from "../data/mockData";
 import { useTheme } from "../hooks/useTheme";
+import { scrollToSection } from "../utils/scrollToSection";
 
 export default function Home() {
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
@@ -13,12 +14,7 @@ export default function Home() {
   const isLight = theme === "light";
 
   const handleScrollTo = (selector) => {
-    if (window.__lenis) {
-      window.__lenis.scrollTo(selector, { offset: -80 });
-    } else {
-      const el = document.querySelector(selector);
-      el?.scrollIntoView({ behavior: "smooth" });
-    }
+    scrollToSection(selector);
   };
 
   return (
@@ -163,7 +159,7 @@ export default function Home() {
                 </div>
 
                 <p style={{ color: "var(--text-muted)", fontSize: "1rem", lineHeight: 1.7, margin: "0 0 2rem" }}>
-                  We engineer realistic, multi-turn AI interview simulations that test architectural depth, analyze live speech delivery, and benchmark code correctness against tier-1 engineering standards.
+                  We engineer contextual, multi-turn AI interview simulations with optional browser dictation, DSA coding challenges, and 5-dimension rubric feedback.
                 </p>
 
                 {/* Sub-Metrics Row */}

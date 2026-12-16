@@ -198,8 +198,8 @@ export default function InterviewSimulationPreview() {
               lineHeight: 1.6,
             }}
           >
-            Inspect how NEXA AI analyzes speech, evaluates code structure, and produces
-            frame-by-frame rubric feedback in real-time.
+            Preview a sample technical session showing transcribed dictation, code
+            answers, and 5-dimension rubric feedback.
           </p>
 
           {/* Interactive Track Tabs */}

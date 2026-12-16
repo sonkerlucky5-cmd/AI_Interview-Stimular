@@ -20,6 +20,89 @@ const KEBAB_CASE_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const VALID_DIFFICULTIES = new Set(["Easy", "Medium", "Hard"]);
 
+const HELPER_DEF_RE = /^def\s+(build_list|build_cycle_list|build_tree|serialize_tree|to_array|find_node|__init__)\s*\(/;
+
+const assertNoLeakedSolution = (problem) => {
+  const sc = problem?.starter_code || {};
+  const py = String(sc.python || "");
+  const js = String(sc.javascript || "");
+  const refPy = String(problem?.reference_solution || "");
+
+  // Require a Python solution function stub whose body only holds pass / placeholder return
+  const pyLines = py.split(/\r?\n/);
+  const stubBodyLines = [];
+  let solutionDefCount = 0;
+  let inSolutionDef = false;
+  let inHelperBlock = false;
+  for (const line of pyLines) {
+    if (/^def\s+/.test(line)) {
+      inHelperBlock = HELPER_DEF_RE.test(line);
+      inSolutionDef = !inHelperBlock;
+      if (inSolutionDef) solutionDefCount += 1;
+      continue;
+    }
+    if (/^class\s+/.test(line)) {
+      inHelperBlock = true;
+      inSolutionDef = false;
+      continue;
+    }
+    if (/^\S/.test(line)) {
+      inHelperBlock = false;
+      inSolutionDef = false;
+      continue;
+    }
+    if (inSolutionDef && !inHelperBlock) {
+      const trimmed = line.trim();
+      if (trimmed && !trimmed.startsWith("#")) {
+        stubBodyLines.push(trimmed);
+      }
+    }
+  }
+
+  if (solutionDefCount === 0) {
+    throw new Error(
+      `Problem "${problem.slug}" starter_code.python must declare a solution stub function.`
+    );
+  }
+
+  if (stubBodyLines.length > 1 || (stubBodyLines[0] && !/^(pass|return\b)/.test(stubBodyLines[0]))) {
+    throw new Error(
+      `Problem "${problem.slug}" starter_code.python solution function must only contain a stub placeholder.`
+    );
+  }
+
+  if (refPy.trim()) {
+    const refNonTrivial = new Set(
+      refPy
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length >= 12 && !/^(pass|return(?:\s+(?:0|False|True|None|\[\]|""))?)$/.test(line))
+    );
+    const leaked = stubBodyLines.find((line) => refNonTrivial.has(line));
+    if (leaked) {
+      throw new Error(
+        `Problem "${problem.slug}" starter_code.python leaks reference_solution logic: "${leaked}".`
+      );
+    }
+  }
+
+  const jsLines = js.split(/\r?\n/);
+  const jsTodoIdx = jsLines.findIndex((line) => /\/\/\s*TODO\b/i.test(line));
+  if (jsTodoIdx !== -1) {
+    const bodyLines = [];
+    for (let i = jsTodoIdx + 1; i < jsLines.length; i += 1) {
+      const line = jsLines[i];
+      if (/^\}/.test(line)) break;
+      if (line.trim() && !line.trim().startsWith("//")) bodyLines.push(line.trim());
+    }
+    if (bodyLines.length > 1 || (bodyLines[0] && !/^return\b/.test(bodyLines[0]))) {
+      throw new Error(
+        `Problem "${problem.slug}" starter_code.javascript must only contain a stub placeholder after TODO.`
+      );
+    }
+  }
+};
+
 const assertValidProblem = (problem, { requireReferenceSolution = true } = {}) => {
   if (!problem || typeof problem !== "object" || Array.isArray(problem)) {
     throw new Error("Problem entry must be an object.");
@@ -68,6 +151,7 @@ const assertValidProblem = (problem, { requireReferenceSolution = true } = {}) =
       throw new Error(`Problem "${problem.slug}" starter_code.${lang} must include a TODO marker.`);
     }
   }
+  assertNoLeakedSolution(problem);
 
   if (!Array.isArray(problem.test_cases) || problem.test_cases.length < 5 || problem.test_cases.length > 8 || problem.test_cases.length > MAX_CASES) {
     throw new Error(`Problem "${problem.slug}" must have 5 to 8 test_cases (found ${Array.isArray(problem.test_cases) ? problem.test_cases.length : 0}).`);
@@ -215,6 +299,7 @@ module.exports = {
   PROBLEMS_DIR,
   EXPECTED_BATCH_FILES,
   EXISTING_SLUGS,
+  assertNoLeakedSolution,
   assertValidProblem,
   loadProblemBatches,
   detectPythonCommand,

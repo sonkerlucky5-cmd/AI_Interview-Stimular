@@ -1,7 +1,9 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import NexaLogo from "./NexaLogo";
+import { scrollToSection } from "../utils/scrollToSection";
 
 export default function Footer() {
+  const location = useLocation();
   const scrollToTop = () => {
     if (window.__lenis) {
       window.__lenis.scrollTo(0, { duration: 1.2 });
@@ -46,8 +48,8 @@ export default function Footer() {
               margin: 0,
             }}
           >
-            Next-generation AI Interview Simulator engineered to benchmark code correctness,
-            analyze speech delivery, and turn interview anxiety into offer letters.
+            Next-generation AI Interview Simulator engineered to test DSA problem solving,
+            support optional voice dictation, and build readiness with 5-dimension rubric feedback.
           </p>
           <div
             style={{
@@ -136,25 +138,22 @@ export default function Footer() {
               </Link>
             </li>
             <li>
-              <Link to="/results" style={{ color: "inherit", textDecoration: "none" }}>
+              <Link to="/analytics" style={{ color: "inherit", textDecoration: "none" }}>
                 📊 Rubric Analytics
               </Link>
             </li>
             <li>
-              <a
-                href="#simulation-preview"
+              <Link
+                to="/#simulation-preview"
                 onClick={(e) => {
-                  e.preventDefault();
-                  window.__lenis?.scrollTo("#simulation-preview", { offset: -80 });
+                  if (location.pathname === "/") {
+                    e.preventDefault();
+                    scrollToSection("#simulation-preview");
+                  }
                 }}
                 style={{ color: "inherit", textDecoration: "none" }}
               >
                 ⚡ Live Terminal Preview
-              </a>
-            </li>
-            <li>
-              <Link to="/admin" style={{ color: "inherit", textDecoration: "none" }}>
-                🛡️ Admin Portal
               </Link>
             </li>
           </ul>

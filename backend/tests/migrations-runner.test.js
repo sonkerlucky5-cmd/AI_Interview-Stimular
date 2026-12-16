@@ -550,6 +550,7 @@ test("Blocks destructive SQL, preserves DO $$ blocks, and validates all real rep
 
   assert.ok(files.includes("001_dsa_runner.sql"));
   assert.ok(files.includes("005_evaluation_provenance.sql"));
+  assert.ok(files.includes("006_dsa_starter_code_cleanup.sql"));
 
   for (const file of files) {
     const raw = fs.readFileSync(path.join(realDir, file), "utf8");

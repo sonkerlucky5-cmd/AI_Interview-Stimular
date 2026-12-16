@@ -66,7 +66,7 @@ export default function Legal({ section = "privacy" }) {
               <section>
                 <h2 style={{ fontSize: "1.1rem", color: "var(--title)", margin: "0 0 0.45rem" }}>3. Usage Telemetry &amp; Complete Account Deletion</h2>
                 <p style={{ color: "var(--text-muted)", margin: 0, lineHeight: 1.65 }}>
-                  Feature usage telemetry rows (`ai_usage_events`) are linked to your user account until account deletion (they are
+                  Feature usage telemetry rows (<code>ai_usage_events</code>) are linked to your user account until account deletion (they are
                   not anonymous) so monthly quotas can be enforced accurately. You may permanently delete your account, usage
                   telemetry rows, auth tokens, all workspace records, and uploaded resume files at any time from{" "}
                   <Link to="/profile" style={{ color: "var(--accent-mint)", fontWeight: 600 }}>Profile &amp; Settings</Link>.

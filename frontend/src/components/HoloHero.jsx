@@ -14,7 +14,7 @@ const VERIFIED_CAPABILITIES = [
       </svg>
     ),
     title: "Adaptive Question Engine",
-    desc: "Dynamic difficulty and follow-ups calibrated to your real-time responses.",
+    desc: "Role, resume, and JD-calibrated questions with contextual follow-ups.",
   },
   {
     icon: (
@@ -25,8 +25,8 @@ const VERIFIED_CAPABILITIES = [
         <line x1="8" y1="23" x2="16" y2="23" />
       </svg>
     ),
-    title: "Multi-Modal AI Evaluation",
-    desc: "Instant breakdown of vocal pacing, filler words, and technical depth.",
+    title: "5-Dimension AI Evaluation",
+    desc: "Structured scoring across relevance, technical accuracy, depth, and clarity.",
   },
   {
     icon: (
@@ -58,7 +58,7 @@ export default function HoloHero() {
   const typedText = useTypewriter({
     words: [
       "Adaptive Interview Calibration.",
-      "Real-Time Speech & Code Analysis.",
+      "Browser Voice Dictation & DSA Runner.",
       "Granular Rubric Scoring.",
       "Turn Anxiety Into Offers.",
     ],
@@ -163,8 +163,8 @@ export default function HoloHero() {
                 </svg>
               </div>
               <div className="hero-card-text">
-                <strong>Live AI Evaluation</strong>
-                <small>Real-time rubric assessment</small>
+                <strong>AI Rubric Evaluation</strong>
+                <small>5-dimension structured feedback</small>
               </div>
             </div>
 

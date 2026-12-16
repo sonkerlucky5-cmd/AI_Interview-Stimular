@@ -348,6 +348,66 @@ async function runAll() {
     }
   });
 
+  // 6. Zero AI-evaluated interviews returns neutral empty analytics payloads (no synthetic score, gaps, or strengths)
+  await testAsync("analyticsController returns null score and empty categories/gaps/strengths for zero AI evaluations", async () => {
+    const emptyMockDb = {
+      query: async (sql) => {
+        if (sql.includes("total_interviews")) {
+          return {
+            rows: [{ total_interviews: "1", completed_count: "1", in_progress_count: "0", abandoned_count: "0", pending_count: "0" }],
+          };
+        }
+        if (sql.includes("FROM interviews i") && sql.includes("GROUP BY i.id")) {
+          return {
+            rows: [
+              {
+                id: "int-no-ai",
+                target_role: "Backend Engineer",
+                difficulty: "entry",
+                created_at: "2026-12-06T00:00:00Z",
+                ai_evaluated_count: 0,
+                excluded_count: 2,
+                overall_score: null,
+              },
+            ],
+          };
+        }
+        if (sql.includes("excluded_answer_count")) {
+          return { rows: [{ ai_evaluated_answer_count: 0, excluded_answer_count: 2 }] };
+        }
+        if (sql.includes("category_average_score")) {
+          return {
+            rows: [{ category: "APIs", questions_evaluated: 0, excluded_count: 2, category_average_score: null }],
+          };
+        }
+        return { rows: [] };
+      },
+    };
+
+    const handlers = createAnalyticsHandlers({ db: emptyMockDb });
+    let ovRes = null;
+    await handlers.getAnalyticsOverview(
+      { user: { id: "user-empty" } },
+      { status: () => ({ json: (b) => { ovRes = b; } }) },
+      (err) => { throw err; }
+    );
+    assert.strictEqual(ovRes.data.metrics.averageOverallScore, null);
+    assert.strictEqual(ovRes.data.metrics.aiScoredSessionCount, 0);
+    assert.strictEqual(ovRes.data.metrics.aiEvaluatedAnswerCount, 0);
+    assert.strictEqual(ovRes.data.progressionTimeline.length, 0);
+
+    let skRes = null;
+    await handlers.getSkillsAnalytics(
+      { user: { id: "user-empty" } },
+      { status: () => ({ json: (b) => { skRes = b; } }) },
+      (err) => { throw err; }
+    );
+    assert.deepStrictEqual(skRes.data.categories, []);
+    assert.deepStrictEqual(skRes.data.topStrengths, []);
+    assert.deepStrictEqual(skRes.data.practiceGaps, []);
+    assert.strictEqual(skRes.data.excludedCount, 2);
+  });
+
   console.log("--------------------------------------------------");
   console.log(`Phase 4 Tests Finished: ${passed} passed, ${failed} failed`);
   console.log("--------------------------------------------------");

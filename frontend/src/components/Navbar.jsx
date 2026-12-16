@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import useAuth from "../hooks/useAuth";
 import NexaLogo from "./NexaLogo";
 import ThemeToggle from "./ThemeToggle";
+import { scrollToSection } from "../utils/scrollToSection";
 
 function Navbar() {
   const [menuOpenPath, setMenuOpenPath] = useState(null);
@@ -11,7 +12,6 @@ function Navbar() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { isAuthenticated, logout, user } = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
   const navRef = useRef(null);
   const dropdownRef = useRef(null);
 
@@ -76,24 +76,11 @@ function Navbar() {
   };
 
   const handleAnchorClick = (e, selector) => {
-    e.preventDefault();
     closeMenu();
     setDropdownOpenPath(null);
-    if (location.pathname !== "/") {
-      navigate("/");
-      setTimeout(() => {
-        if (window.__lenis) {
-          window.__lenis.scrollTo(selector, { offset: -80 });
-        } else {
-          document.querySelector(selector)?.scrollIntoView({ behavior: "smooth" });
-        }
-      }, 300);
-    } else {
-      if (window.__lenis) {
-        window.__lenis.scrollTo(selector, { offset: -80 });
-      } else {
-        document.querySelector(selector)?.scrollIntoView({ behavior: "smooth" });
-      }
+    if (location.pathname === "/") {
+      e.preventDefault();
+      scrollToSection(selector);
     }
   };
 
@@ -168,50 +155,50 @@ function Navbar() {
                         <span>Home</span>
                       </NavLink>
 
-                      <a
-                        href="#features"
+                      <Link
+                        to="/#features"
                         className="navbar__dropdown-item"
                         onClick={(e) => handleAnchorClick(e, "#features")}
                       >
                         <span className="navbar__dropdown-icon">✨</span>
                         <span>Features</span>
-                      </a>
+                      </Link>
 
-                      <a
-                        href="#how-it-works"
+                      <Link
+                        to="/#how-it-works"
                         className="navbar__dropdown-item"
                         onClick={(e) => handleAnchorClick(e, "#how-it-works")}
                       >
                         <span className="navbar__dropdown-icon">⚡</span>
                         <span>How It Works</span>
-                      </a>
+                      </Link>
 
-                      <a
-                        href="#pricing"
+                      <Link
+                        to="/#pricing"
                         className="navbar__dropdown-item"
                         onClick={(e) => handleAnchorClick(e, "#pricing")}
                       >
                         <span className="navbar__dropdown-icon">💎</span>
                         <span>Pricing</span>
-                      </a>
+                      </Link>
 
-                      <a
-                        href="#rubric-methodology"
+                      <Link
+                        to="/#rubric-methodology"
                         className="navbar__dropdown-item"
                         onClick={(e) => handleAnchorClick(e, "#rubric-methodology")}
                       >
                         <span className="navbar__dropdown-icon">📋</span>
                         <span>Rubric</span>
-                      </a>
+                      </Link>
 
-                      <a
-                        href="#faq"
+                      <Link
+                        to="/#faq"
                         className="navbar__dropdown-item"
                         onClick={(e) => handleAnchorClick(e, "#faq")}
                       >
                         <span className="navbar__dropdown-icon">❓</span>
                         <span>FAQ</span>
-                      </a>
+                      </Link>
                     </div>
                   )}
                 </div>
@@ -228,23 +215,23 @@ function Navbar() {
                   Home
                 </NavLink>
 
-                <a
-                  href="#features"
+                <Link
+                  to="/#features"
                   className="navbar__link"
                   onClick={(e) => handleAnchorClick(e, "#features")}
                   id="nav-features"
                 >
                   Features
-                </a>
+                </Link>
 
-                <a
-                  href="#pricing"
+                <Link
+                  to="/#pricing"
                   className="navbar__link"
                   onClick={(e) => handleAnchorClick(e, "#pricing")}
                   id="nav-pricing"
                 >
                   Pricing
-                </a>
+                </Link>
 
                 {/* More Dropdown for Guests */}
                 <div className="navbar__dropdown" ref={dropdownRef}>
@@ -262,32 +249,23 @@ function Navbar() {
 
                   {isDropdownOpen && (
                     <div className="navbar__dropdown-menu" role="menu">
-                      <a
-                        href="#how-it-works"
+                      <Link
+                        to="/#how-it-works"
                         className="navbar__dropdown-item"
                         onClick={(e) => handleAnchorClick(e, "#how-it-works")}
                       >
                         <span className="navbar__dropdown-icon">⚡</span>
                         <span>How It Works</span>
-                      </a>
+                      </Link>
 
-                      <a
-                        href="#testimonials"
-                        className="navbar__dropdown-item"
-                        onClick={(e) => handleAnchorClick(e, "#testimonials")}
-                      >
-                        <span className="navbar__dropdown-icon">💬</span>
-                        <span>Testimonials</span>
-                      </a>
-
-                      <a
-                        href="#faq"
+                      <Link
+                        to="/#faq"
                         className="navbar__dropdown-item"
                         onClick={(e) => handleAnchorClick(e, "#faq")}
                       >
                         <span className="navbar__dropdown-icon">❓</span>
                         <span>FAQ</span>
-                      </a>
+                      </Link>
                     </div>
                   )}
                 </div>

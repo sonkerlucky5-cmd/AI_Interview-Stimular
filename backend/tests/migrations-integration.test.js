@@ -22,6 +22,11 @@ const RUN_MIGRATIONS_SCRIPT = path.resolve(__dirname, "../scripts/run-migrations
 
 const ENV_FILE_PATH = path.resolve(__dirname, "../.env");
 const REAL_MIGRATIONS_DIR = path.resolve(__dirname, "../migrations");
+const EXPECTED_REAL_MIGRATIONS = fs
+  .readdirSync(REAL_MIGRATIONS_DIR)
+  .filter((f) => f.endsWith(".sql"))
+  .sort((a, b) => a.localeCompare(b, "en"));
+const EXPECTED_REAL_COUNT = EXPECTED_REAL_MIGRATIONS.length;
 const PROTECTED_SYSTEM_DBS = new Set(["postgres", "template0", "template1", "ai_interview_simulator"]);
 
 const readEnvFileDatabaseUrl = (envFilePath = ENV_FILE_PATH) => {
@@ -261,7 +266,7 @@ const run = async () => {
     assert.equal(dryRes.dryRun, true);
     assert.equal(dryRes.baseSchemaPending, true);
     assert.equal(dryRes.baseSchemaApplied, false);
-    assert.equal(dryRes.pending.length, 5);
+    assert.equal(dryRes.pending.length, EXPECTED_REAL_COUNT);
 
     const dryVerifyClient = new Client({ connectionString: throwawayUrl, ssl: false });
     await dryVerifyClient.connect();
@@ -274,7 +279,7 @@ const run = async () => {
       await dryVerifyClient.end();
     }
     assert.ok(dryLogs.every((line) => JSON.parse(line).event));
-    pass("--dry-run previewed base schema + 5 pending migrations without writing to Postgres");
+    pass(`--dry-run previewed base schema + ${EXPECTED_REAL_COUNT} pending migrations without writing to Postgres`);
 
     // A. Run real base schema + real 001..005 against fresh empty throwaway DB
     const firstRunLogs = [];
@@ -285,13 +290,7 @@ const run = async () => {
       logger: { log: (m) => firstRunLogs.push(m), error: (m) => firstRunLogs.push(m) },
     });
     assert.equal(firstRun.baseSchemaApplied, true);
-    assert.deepEqual(firstRun.applied, [
-      "001_dsa_runner.sql",
-      "002_resume_builder.sql",
-      "003_auth_recovery.sql",
-      "004_user_tier.sql",
-      "005_evaluation_provenance.sql",
-    ]);
+    assert.deepEqual(firstRun.applied, EXPECTED_REAL_MIGRATIONS);
     for (const rawLine of firstRunLogs) {
       const parsed = JSON.parse(rawLine);
       assert.ok(parsed.event && "filename" in parsed && typeof parsed.duration === "number" && parsed.status);
@@ -312,18 +311,23 @@ const run = async () => {
       const dsaCount = await dbCheckClient.query(
         "SELECT COUNT(*)::int AS cnt FROM coding_questions"
       );
+      const dsaStubs = await dbCheckClient.query(
+        "SELECT slug, starter_code->>'javascript' AS js, starter_code->>'python' AS py FROM coding_questions WHERE slug IN ('two-sum', 'valid-parentheses', 'maximum-subarray')"
+      );
 
       assert.equal(tierCol.rows.length, 1);
       assert.equal(evalCol.rows.length, 2);
-      assert.equal(smRows.rows.length, 5);
+      assert.equal(smRows.rows.length, EXPECTED_REAL_COUNT);
       assert.ok(smRows.rows.every((r) => typeof r.checksum === "string" && r.checksum.length === 64));
       assert.equal(dsaCount.rows[0].cnt, 3);
+      assert.equal(dsaStubs.rows.length, 3);
+      assert.ok(dsaStubs.rows.every((r) => /TODO/.test(r.js) && /TODO/.test(r.py)), "006 must replace leaked starter_code with TODO stubs");
     } finally {
       await dbCheckClient.end();
     }
-    pass("Base schema + real 001..005 applied with SHA-256 checksums on empty DB");
+    pass(`Base schema + real migrations (${EXPECTED_REAL_COUNT}) applied with SHA-256 checksums on empty DB`);
 
-    // B. Re-running real migrations verifies checksums and skips all 5
+    // B. Re-running real migrations verifies checksums and skips all
     const secondRun = await runMigrationsAll({
       databaseUrl: throwawayUrl,
       nodeEnv: "test",
@@ -332,9 +336,9 @@ const run = async () => {
     });
     assert.equal(secondRun.baseSchemaApplied, false);
     assert.equal(secondRun.applied.length, 0);
-    assert.equal(secondRun.verifiedChecksums.length, 5);
+    assert.equal(secondRun.verifiedChecksums.length, EXPECTED_REAL_COUNT);
     assert.equal(secondRun.unverifiedHistory.length, 0);
-    pass("Idempotent second run verified all 5 real migration checksums");
+    pass(`Idempotent second run verified all ${EXPECTED_REAL_COUNT} real migration checksums`);
 
     // C. Failure rollback test using ONLY temporary fixture files via MIGRATIONS_DIR, never real 001..005
     const tmpFixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), "nexa-mig-fixture-"));
@@ -464,8 +468,8 @@ const run = async () => {
     const appliedTotals = [summaryA.appliedCount, summaryB.appliedCount].sort((a, b) => a - b);
     assert.deepEqual(
       appliedTotals,
-      [0, 5],
-      `Exactly one concurrent process must apply 5 migrations while the other skips 5; got ${JSON.stringify([summaryA, summaryB])}`
+      [0, EXPECTED_REAL_COUNT],
+      `Exactly one concurrent process must apply ${EXPECTED_REAL_COUNT} migrations while the other skips ${EXPECTED_REAL_COUNT}; got ${JSON.stringify([summaryA, summaryB])}`
     );
     const concClient = new Client({ connectionString: concurrentUrl, ssl: false });
     await concClient.connect();
@@ -473,12 +477,12 @@ const run = async () => {
       const rowCheck = await concClient.query(
         "SELECT COUNT(*)::int AS cnt, COUNT(DISTINCT filename)::int AS distinct_cnt FROM schema_migrations"
       );
-      assert.equal(rowCheck.rows[0].cnt, 5);
-      assert.equal(rowCheck.rows[0].distinct_cnt, 5);
+      assert.equal(rowCheck.rows[0].cnt, EXPECTED_REAL_COUNT);
+      assert.equal(rowCheck.rows[0].distinct_cnt, EXPECTED_REAL_COUNT);
     } finally {
       await concClient.end();
     }
-    pass("Task 2(a): Two concurrent runner processes coordinated via pg_advisory_lock; schema_migrations has 5 unique rows");
+    pass(`Task 2(a): Two concurrent runner processes coordinated via pg_advisory_lock; schema_migrations has ${EXPECTED_REAL_COUNT} unique rows`);
 
     // Task 2(c): Existing database (base schema + 001..005 applied by hand, empty schema_migrations)
     const legacyDbName = `nexa_test_${Date.now()}_legacy_${runSuffix}`;
@@ -512,13 +516,13 @@ const run = async () => {
       logger: { log: (m) => legacyLogsRun1.push(m), error: (m) => legacyLogsRun1.push(m) },
     });
     assert.equal(adoptRun.baseSchemaApplied, false);
-    assert.equal(adoptRun.applied.length, 5);
+    assert.equal(adoptRun.applied.length, EXPECTED_REAL_COUNT);
     assert.equal(adoptRun.verifiedChecksums.length, 0);
-    assert.equal(adoptRun.unverifiedHistory.length, 5);
+    assert.equal(adoptRun.unverifiedHistory.length, EXPECTED_REAL_COUNT);
 
     const parsedAdoptLogs = legacyLogsRun1.map((l) => JSON.parse(l));
     const adoptedEvents = parsedAdoptLogs.filter((e) => e.event === "migration_adopted");
-    assert.equal(adoptedEvents.length, 5);
+    assert.equal(adoptedEvents.length, EXPECTED_REAL_COUNT);
     assert.ok(
       adoptedEvents.every(
         (e) =>
@@ -533,7 +537,7 @@ const run = async () => {
       const legacyRows = await legacyCheck.query(
         "SELECT filename, checksum FROM schema_migrations ORDER BY filename ASC"
       );
-      assert.equal(legacyRows.rows.length, 5);
+      assert.equal(legacyRows.rows.length, EXPECTED_REAL_COUNT);
       assert.ok(legacyRows.rows.every((r) => r.checksum === null), "Adopted rows must keep checksum=NULL");
     } finally {
       await legacyCheck.end();
@@ -547,9 +551,9 @@ const run = async () => {
       logger: { log: (m) => legacyLogsRun2.push(m), error: (m) => legacyLogsRun2.push(m) },
     });
     assert.equal(postAdoptRun.applied.length, 0);
-    assert.equal(postAdoptRun.skipped.length, 5);
+    assert.equal(postAdoptRun.skipped.length, EXPECTED_REAL_COUNT);
     assert.equal(postAdoptRun.verifiedChecksums.length, 0);
-    assert.equal(postAdoptRun.unverifiedHistory.length, 5);
+    assert.equal(postAdoptRun.unverifiedHistory.length, EXPECTED_REAL_COUNT);
     const parsedLegacyRun2 = legacyLogsRun2.map((l) => JSON.parse(l));
     assert.ok(
       parsedLegacyRun2
