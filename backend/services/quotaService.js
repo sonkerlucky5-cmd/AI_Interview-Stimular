@@ -20,6 +20,7 @@ const TIER_LIMITS = {
     maxResumeBuilderDocs: 2,
     maxMonthlyResumeImproves: 10,
     maxMonthlyResumeImports: 5,
+    maxDailyDsaSubmissions: 15,
     monthlyTokenQuota: 25000,
     voiceEnabled: false,
     pdfDownloadEnabled: false,
@@ -32,6 +33,7 @@ const TIER_LIMITS = {
     maxResumeBuilderDocs: 25,
     maxMonthlyResumeImproves: 200,
     maxMonthlyResumeImports: 50,
+    maxDailyDsaSubmissions: 100,
     monthlyTokenQuota: 500000,
     voiceEnabled: true,
     pdfDownloadEnabled: true,
@@ -44,6 +46,7 @@ const TIER_LIMITS = {
     maxResumeBuilderDocs: Infinity,
     maxMonthlyResumeImproves: 1000,
     maxMonthlyResumeImports: 250,
+    maxDailyDsaSubmissions: 500,
     monthlyTokenQuota: 2000000,
     voiceEnabled: true,
     pdfDownloadEnabled: true,
@@ -176,6 +179,44 @@ function assertResumeImportQuota(userTier = TIERS.FREE, currentMonthlyImports = 
   return true;
 }
 
+function getDsaDailyQuotaStatus(userTier = TIERS.FREE, currentDailySubmissions = 0) {
+  const limits = getTierLimits(userTier);
+  const used = Math.max(0, Number(currentDailySubmissions) || 0);
+  const limit = limits.maxDailyDsaSubmissions;
+  return {
+    limit,
+    used,
+    remaining: Math.max(0, limit - used),
+    window: "utc_day",
+  };
+}
+
+/**
+ * Validates whether the user can run another Judge0 DSA submission today (UTC day).
+ * @param {string} userTier
+ * @param {number} currentDailySubmissions
+ * @returns {boolean}
+ * @throws {ApiError}
+ */
+function assertDsaDailyQuota(userTier = TIERS.FREE, currentDailySubmissions = 0) {
+  const limits = getTierLimits(userTier);
+  const remaining = Math.max(0, limits.maxDailyDsaSubmissions - currentDailySubmissions);
+  if (currentDailySubmissions >= limits.maxDailyDsaSubmissions) {
+    throw new ApiError(
+      403,
+      `Daily Judge0 submission quota reached (${limits.maxDailyDsaSubmissions} per UTC day on ${limits.name}). ${remaining} submissions remaining today.`,
+      "QUOTA_EXCEEDED",
+      {
+        tier: userTier,
+        currentUsage: currentDailySubmissions,
+        limit: limits.maxDailyDsaSubmissions,
+        remaining,
+      }
+    );
+  }
+  return true;
+}
+
 /**
  * Validates whether the user remains under their monthly AI token quota.
  * @param {string} userTier
@@ -236,6 +277,8 @@ module.exports = {
   assertResumeBuilderQuota,
   assertResumeImproveQuota,
   assertResumeImportQuota,
+  assertDsaDailyQuota,
+  getDsaDailyQuotaStatus,
   assertMonthlyTokenQuota,
   withUserQuotaLock,
   createUserQuotaLockRunner,

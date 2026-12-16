@@ -10,16 +10,16 @@ class Dsa {
     return rows;
   }
 
-  static async findProblemById(id) {
-    const { rows } = await pool.query(
+  static async findProblemById(id, db = pool) {
+    const { rows } = await db.query(
       `SELECT * FROM coding_questions WHERE id = $1 AND is_active = true`, [id]
     );
     return rows[0] || null;
   }
 
-  static async createSubmission({ userId, problemId, language, code, status }) {
+  static async createSubmission({ userId, problemId, language, code, status }, db = pool) {
     const finishedAt = status === "running" ? null : new Date();
-    const { rows } = await pool.query(
+    const { rows } = await db.query(
       `INSERT INTO coding_submissions (question_id, user_id, language, source_code, status, finished_at)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, created_at`,
@@ -28,8 +28,21 @@ class Dsa {
     return rows[0];
   }
 
-  static async finishSubmission({ submissionId, verdict, runnerReference, results, passed, total, executionMs, memoryKb }) {
-    await withTransaction(async (client) => {
+  static async countDailyRunnerSubmissions(userId, db = pool) {
+    const { rows } = await db.query(
+      `SELECT COUNT(*)::int AS count
+       FROM coding_submissions
+       WHERE user_id = $1
+         AND status <> 'execution_disabled'
+         AND runner_reference IS DISTINCT FROM 'not_dispatched'
+         AND created_at >= date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+      [userId]
+    );
+    return rows[0]?.count || 0;
+  }
+
+  static async finishSubmission({ submissionId, verdict, runnerReference, results, passed, total, executionMs, memoryKb }, transactionFn = withTransaction) {
+    await transactionFn(async (client) => {
       await client.query(
         `UPDATE coding_submissions SET status = $2, runner_reference = $3, finished_at = CURRENT_TIMESTAMP WHERE id = $1`,
         [submissionId, verdict, runnerReference || null]
@@ -42,8 +55,8 @@ class Dsa {
     });
   }
 
-  static async getUserProgress(userId) {
-    const { rows } = await pool.query(
+  static async getUserProgress(userId, db = pool) {
+    const { rows } = await db.query(
       `SELECT
          cs.question_id,
          BOOL_OR(cs.status = 'accepted') AS solved,

@@ -161,6 +161,9 @@ export default function Dsa() {
     try {
       const result = await submitDsaCodeRequest({ problemId: selectedProblem.id, language: activeLang, code });
       setSubmission(result);
+      if (result?.dsaQuota) {
+        setProgress((prev) => ({ ...prev, dsaQuota: result.dsaQuota }));
+      }
       await refreshProgressAndHistory(selectedProblem.id);
     } catch (error) {
       const message = getApiErrorMessage(error, "Submission failed.");
@@ -168,7 +171,13 @@ export default function Dsa() {
       const errCode = data?.error?.code;
       const httpStatus = error?.response?.status;
       let errorHint = "";
-      if (errCode === "JUDGE0_QUOTA_EXCEEDED" || httpStatus === 429) {
+      if (errCode === "QUOTA_EXCEEDED") {
+        const remaining = data?.error?.details?.remaining;
+        errorHint =
+          typeof remaining === "number"
+            ? `Daily Judge0 limit reached (${remaining} submissions remaining today). Resets at 00:00 UTC.`
+            : "Daily Judge0 limit reached. Resets at 00:00 UTC.";
+      } else if (errCode === "JUDGE0_QUOTA_EXCEEDED" || httpStatus === 429) {
         errorHint = "RapidAPI Judge0 quota/rate limit reached. Wait ~60 seconds or check your RapidAPI Judge0 daily limit.";
       } else if (errCode === "JUDGE0_AUTH_FAILED" || httpStatus === 403 || httpStatus === 401) {
         errorHint = "Judge0 API key or RapidAPI subscription was rejected (401/403). Check JUDGE0_API_KEY and subscription status in backend/.env.";
@@ -226,6 +235,25 @@ export default function Dsa() {
           >
             {progress.executionReady ? "Live Code Runner Active" : "Code Runner Disabled (.env)"}
           </span>
+          {progress.dsaQuota && (
+            <span
+              style={{
+                padding: "0.32rem 0.85rem",
+                borderRadius: 999,
+                fontSize: "0.82rem",
+                fontWeight: 600,
+                background: progress.dsaQuota.remaining > 0
+                  ? (isLight ? "var(--teal-dim)" : "rgba(0, 245, 184, 0.1)")
+                  : (isLight ? "rgba(225, 29, 72, 0.1)" : "rgba(255, 110, 138, 0.12)"),
+                color: progress.dsaQuota.remaining > 0
+                  ? "var(--accent-mint)"
+                  : (isLight ? "var(--accent-coral)" : "#FF6E8A"),
+                border: `1px solid ${progress.dsaQuota.remaining > 0 ? "rgba(0, 245, 184, 0.25)" : "rgba(255, 110, 138, 0.3)"}`,
+              }}
+            >
+              Daily Judge0: {progress.dsaQuota.remaining} / {progress.dsaQuota.limit} left (UTC)
+            </span>
+          )}
         </div>
       </header>
 

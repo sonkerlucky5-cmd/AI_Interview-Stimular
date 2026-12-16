@@ -9,9 +9,12 @@ const { errorHandler } = require("../middleware/errorMiddleware");
 const Interview = require("../models/Interview");
 const Resume = require("../models/Resume");
 const ResumeDocument = require("../models/ResumeDocument");
+const Dsa = require("../models/Dsa");
 const { createInterviewHandlers } = require("../controllers/interviewController");
 const { createResumeHandlers } = require("../controllers/resumeController");
 const { createResumeBuilderHandlers } = require("../controllers/resumeBuilderController");
+const { createDsaService } = require("../services/dsaService");
+const { createDsaHandlers } = require("../controllers/dsaController");
 const { runMigrationsAll } = require("../scripts/run-migrations");
 const { TIERS } = require("../services/quotaService");
 const {
@@ -140,6 +143,7 @@ const run = async () => {
 
       let parseDuringTx = 0;
       let geminiDuringTx = 0;
+      let judgeDuringTx = 0;
       let activeTxCount = 0;
       let trackSingleOverlap = false;
 
@@ -167,6 +171,41 @@ const run = async () => {
         countMonthlyImportEvents: (uid, db = pool) => ResumeDocument.countMonthlyImportEvents(uid, db),
         recordUsageEvent: (evt, db = pool) => ResumeDocument.recordUsageEvent(evt, db),
       };
+      const boundDsaModel = {
+        listProblems: () => Dsa.listProblems(pool),
+        findProblemById: (id) => Dsa.findProblemById(id, pool),
+        createSubmission: (data, db = pool) => Dsa.createSubmission(data, db),
+        countDailyRunnerSubmissions: (uid, db = pool) => Dsa.countDailyRunnerSubmissions(uid, db),
+        finishSubmission: (data) => Dsa.finishSubmission(data, withTx),
+        getUserProgress: (uid) => Dsa.getUserProgress(uid, pool),
+        listUserSubmissions: (uid, qid) => Dsa.listUserSubmissions(uid, qid),
+      };
+
+      const dsaService = createDsaService({
+        model: boundDsaModel,
+        withTransactionFn: withTx,
+        config: {
+          DSA_EXECUTION_ENABLED: true,
+          DSA_SECURITY_REVIEW_APPROVED: true,
+          JUDGE0_API_URL: "https://judge.example",
+          JUDGE0_API_KEY: "test-key",
+        },
+        runner: async () => {
+          if (trackSingleOverlap && activeTxCount > 0) judgeDuringTx += 1;
+          await new Promise((r) => setTimeout(r, 15));
+          if (trackSingleOverlap && activeTxCount > 0) judgeDuringTx += 1;
+          return {
+            verdict: "accepted",
+            runnerReference: "judge-tok-1",
+            results: [{ case: 1, passed: true }],
+            passed: 1,
+            total: 1,
+            executionMs: 12,
+            memoryKb: 1024,
+          };
+        },
+      });
+      const dsaHandlers = createDsaHandlers(dsaService);
 
       const ivHandlers = createInterviewHandlers({
         withTransactionFn: withTx,
@@ -232,6 +271,8 @@ const run = async () => {
       app.post("/api/resumes", resHandlers.uploadResumeHandler);
       app.post("/api/resume-builder", rbHandlers.createDocumentHandler);
       app.post("/api/resume-builder/import-from-resume/:resumeId", rbHandlers.importFromUploadedResumeHandler);
+      app.post("/api/dsa/submit", dsaHandlers.submitCodeHandler);
+      app.get("/api/dsa/progress", dsaHandlers.getProgressHandler);
       app.use(errorHandler);
 
       await withServer(app, async (baseUrl) => {
@@ -263,10 +304,20 @@ const run = async () => {
           headers: { "x-test-user-id": slowUser.id },
         });
         assert.equal(slowImpRes.status, 201);
+        const { rows: problemRows } = await pool.query("SELECT id FROM coding_questions WHERE is_active = true LIMIT 1");
+        assert.ok(problemRows.length > 0, "Expected seeded active problem in coding_questions");
+        const sampleProblemId = problemRows[0].id;
+        const slowDsaRes = await fetch(`${baseUrl}/api/dsa/submit`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-test-user-id": slowUser.id },
+          body: JSON.stringify({ problemId: sampleProblemId, language: "javascript", code: "console.log(1)" }),
+        });
+        assert.equal(slowDsaRes.status, 200);
         assert.equal(parseDuringTx, 0, "File parsing must execute outside transaction");
         assert.equal(geminiDuringTx, 0, "Gemini call must execute outside transaction");
+        assert.equal(judgeDuringTx, 0, "Judge0 call must execute outside transaction");
         trackSingleOverlap = false;
-        pass("Verified slow file parsing and Gemini import never hold open DB transactions");
+        pass("Verified slow file parsing, Gemini import, and Judge0 call never hold open DB transactions");
 
         const ROUNDS = 3;
 
@@ -537,6 +588,50 @@ const run = async () => {
           }
         }
         pass(`Cross-user lock isolation verified across ${ROUNDS} rounds (userB unblocked while userA holds FOR UPDATE)`);
+
+        // 6. DSA Judge0 daily quota concurrency: 2 rounds x 22 concurrent creates (free limit = 15/day UTC)
+        for (let round = 1; round <= 2; round += 1) {
+          const user = await createUser(pool, `dsa_r${round}_${crypto.randomBytes(3).toString("hex")}`);
+          userRegistry.set(user.id, user);
+
+          // Seed non-counted submissions today: execution_disabled + not_dispatched + yesterday submission
+          await pool.query(
+            `INSERT INTO coding_submissions (question_id, user_id, language, source_code, status, runner_reference, created_at)
+             VALUES
+               ($1, $2, 'javascript', 'console.log(1)', 'execution_disabled', NULL, CURRENT_TIMESTAMP),
+               ($1, $2, 'javascript', 'console.log(1)', 'runner_error', 'not_dispatched', CURRENT_TIMESTAMP),
+               ($1, $2, 'javascript', 'console.log(1)', 'accepted', 'tok-old', (date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - INTERVAL '1 hour')`,
+            [sampleProblemId, user.id]
+          );
+
+          const responses = await Promise.all(
+            Array.from({ length: 22 }, (_, idx) =>
+              fetch(`${baseUrl}/api/dsa/submit`, {
+                method: "POST",
+                headers: {
+                  "content-type": "application/json",
+                  "x-test-user-id": user.id,
+                  "x-test-req-id": `dsa-r${round}-${idx}`,
+                },
+                body: JSON.stringify({ problemId: sampleProblemId, language: "javascript", code: `console.log(${idx})` }),
+              }).then(async (r) => ({ status: r.status, body: await r.json() }))
+            )
+          );
+
+          const ok = responses.filter((r) => r.status === 200);
+          const blocked = responses.filter((r) => r.status === 403 && r.body?.error?.code === "QUOTA_EXCEEDED");
+          const countRes = await pool.query(
+            `SELECT COUNT(*)::int AS cnt FROM coding_submissions
+             WHERE user_id = $1 AND status <> 'execution_disabled' AND runner_reference IS DISTINCT FROM 'not_dispatched'
+               AND created_at >= date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+            [user.id]
+          );
+
+          assert.equal(ok.length, 15, `DSA daily round ${round}: expected 15 created, got ${ok.length}`);
+          assert.equal(blocked.length, 7, `DSA daily round ${round}: expected 7 QUOTA_EXCEEDED, got ${blocked.length}`);
+          assert.equal(countRes.rows[0].cnt, 15, `DSA daily round ${round}: DB must persist strictly 15 counted runs today`);
+        }
+        pass("DSA Judge0 daily UTC quota concurrency passed 2 rounds (strictly 15/22 allowed under lock; excluded statuses preserved)");
       });
     } finally {
       await pool.end();

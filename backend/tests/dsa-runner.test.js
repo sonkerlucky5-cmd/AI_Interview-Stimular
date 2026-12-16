@@ -352,6 +352,87 @@ test("Judge0 adapter uses wait=true single call per case, stops on first failure
   );
 });
 
+test("Daily Judge0 quota blocks 16th free submission, counts non-dispatched config failures as excluded, and exposes remaining quota", async () => {
+  let storedCount = 14;
+  let runnerCalls = 0;
+  let lockActive = false;
+  let runnerSawLock = false;
+  let lastFinish = null;
+  let progressRows = [];
+
+  const service = createDsaService({
+    model: fakeModel({
+      getUserProgress: async () => progressRows,
+      countDailyRunnerSubmissions: async () => storedCount,
+      createSubmission: async ({ status }) => {
+        if (status === "running") {
+          storedCount += 1;
+        }
+        return { id: `sub-${storedCount}`, created_at: "2026-12-16T00:00:00Z", status };
+      },
+      finishSubmission: async (record) => {
+        lastFinish = record;
+        if (record.runnerReference === "not_dispatched") {
+          storedCount -= 1;
+        }
+      },
+    }),
+    withTransactionFn: async (cb) => {
+      lockActive = true;
+      try {
+        return await cb({ query: async () => ({ rows: [] }) });
+      } finally {
+        lockActive = false;
+      }
+    },
+    runner: async () => {
+      runnerCalls += 1;
+      if (lockActive) runnerSawLock = true;
+      return { verdict: "accepted", results: [{ case: 1, passed: true }], passed: 2, total: 2, executionMs: 5, memoryKb: 512 };
+    },
+    config: { DSA_EXECUTION_ENABLED: true, DSA_SECURITY_REVIEW_APPROVED: true, JUDGE0_API_URL: "https://judge.example", JUDGE0_API_KEY: "key" },
+  });
+
+  // 15th submission succeeds and releases transaction lock before calling Judge0
+  const okRes = await service.submit({ userId: "u-free", userTier: "free", problemId, language: "javascript", code: "console.log(2)" });
+  assert.equal(okRes.verdict, "accepted");
+  assert.equal(okRes.dsaQuota.used, 15);
+  assert.equal(okRes.dsaQuota.remaining, 0);
+  assert.equal(okRes.dsaQuota.limit, 15);
+  assert.equal(runnerSawLock, false, "Quota lock must be released before Judge0 HTTP call");
+
+  // 16th free submission is blocked atomically with 403 QUOTA_EXCEEDED without calling Judge0
+  await assert.rejects(
+    () => service.submit({ userId: "u-free", userTier: "free", problemId, language: "javascript", code: "console.log(2)" }),
+    (err) => err.statusCode === 403 && err.code === "QUOTA_EXCEEDED" && err.details.limit === 15 && err.details.remaining === 0
+  );
+  assert.equal(runnerCalls, 1);
+
+  // Validation errors and pro tier do not fail under free quota
+  await assert.rejects(
+    () => service.submit({ userId: "u-free", userTier: "free", problemId, language: "javascript", code: "   " }),
+    { code: "CODE_REQUIRED" }
+  );
+  const proProgress = await service.getUserProgress("u-pro", "pro");
+  assert.equal(proProgress.dsaQuota.limit, 100);
+
+  // Missing Judge0 credentials marks runnerReference = 'not_dispatched' so count excludes it in SQL
+  const unconfiguredService = createDsaService({
+    model: fakeModel({
+      countDailyRunnerSubmissions: async () => 0,
+      finishSubmission: async (record) => { lastFinish = record; },
+    }),
+    withTransactionFn: async (cb) => cb({ query: async () => ({ rows: [] }) }),
+    config: { DSA_EXECUTION_ENABLED: true, DSA_SECURITY_REVIEW_APPROVED: true, JUDGE0_API_URL: "", JUDGE0_API_KEY: "" },
+  });
+  await assert.rejects(
+    () => unconfiguredService.submit({ userId: "u-unconf", userTier: "free", problemId, language: "javascript", code: "console.log(1)" }),
+    { code: "JUDGE0_CONFIGURATION_MISSING" }
+  );
+  assert.equal(lastFinish.verdict, "runner_error");
+  assert.equal(lastFinish.runnerReference, "not_dispatched");
+});
+
 (async () => {
   let failed = 0;
   for (const item of tests) {
