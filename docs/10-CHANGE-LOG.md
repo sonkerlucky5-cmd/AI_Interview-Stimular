@@ -1,5 +1,31 @@
 # 10 — Change Log
 
+## [Batch 2: Mobile & Responsive QA Fixes, Modal/Reveal Polish & Accessibility] — 2026-12-16
+
+### Approved Scope
+- Fix the 6 verified mobile/responsive and accessibility defects from Chrome QA across approved frontend CSS/JSX files and docs only, preserving dark and light themes, existing desktop layouts, and all backend logic/migrations/tests untouched. No new packages, no commit/push, and no real secrets.
+
+### Added / Changed
+- **Resume Builder Mobile Sheet, Toggle & Toaster Offset (`frontend/src/css/responsive.css`, `frontend/src/css/pages.css`, `frontend/src/App.jsx`):**
+  - Scoped `container-type: inline-size` to `.dashboard-main:not(:has(.resume-builder__design-sheet))` and removed `container-type` from `.resume-builder__editor` so `position: fixed` pins `.resume-builder__design-sheet` to the viewport bottom instead of the scroll container end while keeping `@container` queries working for `.metrics-grid` and `.session-item`.
+  - Added mobile overrides (`button.resume-design__toggle`, `swatch`, `icon-btn`) + flex shrinking on `.resume-design__switch-row > div` so the `ATS-safe mode` switch is never stretched/clipped by global mobile `44px` button rules.
+  - Added `containerClassName="nexa-toaster"` on `<Toaster>` in `App.jsx` and positioned `.nexa-toaster` below the sticky navbar on `<= 768px` viewports so toasts never overlap the mobile hamburger toggle.
+- **Scroll Reveal for Tall Sections (`frontend/src/components/Reveal.jsx`):**
+  - Switched `IntersectionObserver` to `threshold: 0` with `rootMargin: "0px 0px -24px 0px"` so sections taller than narrow viewports (`320px`) reveal immediately upon entering view, while lazy state initialization + media-query listener render content immediately under `prefers-reduced-motion: reduce`.
+- **DSA Mobile Card Layout (`frontend/src/pages/Dsa.jsx`, `frontend/src/css/responsive.css`):**
+  - Added `dsa-table-card`, `dsa-problems-table`, and `data-label` attributes on `/dsa` table cells so viewports `<= 640px` render crisp stacked cards with zero sliced badges or clipped titles while keeping the desktop table untouched.
+- **Hero Floating Card Spacing (`frontend/src/components/HoloHero.css`, `frontend/src/css/responsive.css`):**
+  - Increased `.hero-3d-stage` width/spacing at `<= 992px` (`768px` tablet clearance above capability cards) and flowed the 4 telemetry cards into a responsive 2-column grid (`<= 640px`) and 1-column stack (`<= 400px`, including `320px`) below the 3D orb so `"92% Sample Readiness"` never overlaps or clips.
+- **Dashboard Chip Contrast & HeroDemoModal UX (`frontend/src/css/pages.css`, `frontend/src/components/HeroDemoModal.jsx`):**
+  - Updated `[data-theme="light"] .dashboard-user-meta strong` to `var(--title)` on `[data-theme="light"] .dashboard-user-chip` so user names are crisp and legible in Light Mode without altering Dark Mode.
+  - Added `flexShrink: 0`, explicit circle dimensions, `aria-label="Close demo modal"`, `role="dialog"`, `aria-modal="true"`, and `Escape` key handler to `HeroDemoModal.jsx`.
+- **Accessibility & Form Attributes (`frontend/src/pages/Home.jsx`, `Login.jsx`, `Register.jsx`, `pages.css`, `ResumeDesignPanel.jsx`, `Dashboard.jsx`, `Admin.jsx`, `Dsa.jsx`, `InterviewHistory.jsx`, `JobDescriptions.jsx`, `MatchResults.jsx`, `ResumeManager.jsx`, `ResumeBuilder.jsx`):**
+  - Added `aria-expanded`, `aria-controls`, `id`, and `role="region"` to FAQ accordion items on `Home.jsx`.
+  - Added visible light-mode borders/pills (`.auth-oauth-btn--disabled`, `.auth-oauth-badge--soon`) on disabled OAuth buttons in `Login.jsx` & `Register.jsx`.
+  - Added `id` and `name` attributes across all remaining JSX form controls (`0` missing across `frontend/src`).
+
+---
+
 ## [Batch A: Judge0 Daily Quotas, Honest Boundary ATS Matching, Code Splitting & Post-Parse Resume Cleanup] — 2026-12-16
 
 ### Approved Scope
