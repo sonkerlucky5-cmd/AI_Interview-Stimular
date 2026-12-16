@@ -4,35 +4,31 @@
 
 ---
 
-## 1. Required Environment Variables (Names Only)
+## 1. Environment Variables Placement (Backend vs Frontend, Local vs Production)
 
-### Backend (`backend/` — Render / Railway / Node Host)
-- **Core Runtime & Origins**
-  - `NODE_ENV`
-  - `PORT`
-  - `CLIENT_URLS`
-  - `CLIENT_URL`
-- **Database**
-  - `DATABASE_URL`
-  - `PGSSLMODE` *(optional; required only when connecting over a private VPC URL that does not use TLS)*
-- **Authentication & Sessions**
-  - `JWT_SECRET`
-  - `JWT_EXPIRES_IN`
-  - `COOKIE_NAME`
-  - `COOKIE_MAX_AGE_MS`
-- **Email Recovery & Verification (Resend)**
-  - `RESEND_API_KEY`
-  - `EMAIL_FROM`
-- **AI Interview & Resume Evaluation**
-  - `GEMINI_API_KEY`
-- **DSA Coding Runner (Judge0 via RapidAPI)**
-  - `DSA_EXECUTION_ENABLED`
-  - `DSA_SECURITY_REVIEW_APPROVED`
-  - `JUDGE0_API_URL`
-  - `JUDGE0_API_KEY`
+> Names and non-secret defaults only. Copy [backend/.env.example](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/backend/.env.example) to `backend/.env` and [frontend/.env.example](file:///C:/Users/HP/OneDrive/Desktop/AI_Interview%20Simulator/frontend/.env.example) to `frontend/.env` for local runs. Never place backend secrets in `frontend/.env` or any `VITE_*` variable (Vite embeds `VITE_*` variables into public browser bundles). Real `.env` files are git-ignored.
 
-### Frontend (`frontend/` — Vercel / Static Host)
-- `VITE_API_URL`
+| Variable | Where It Lives (Local) | Where It Lives (Production) | Purpose / Non-Secret Default |
+|---|---|---|---|
+| `NODE_ENV` | `backend/.env` (`development`) | Backend host (`production`) | Runtime mode & security gates |
+| `PORT` | `backend/.env` (`5000`) | Backend host (`10000` / host port) | Express server listen port |
+| `CLIENT_URLS` | `backend/.env` (`http://localhost:5173`) | Backend host (`https://<app-domain>`) | Comma-separated CORS + Origin allowlist |
+| `CLIENT_URL` | `backend/.env` (`http://localhost:5173`) | Backend host (`https://<app-domain>`) | Base URL used in reset & verify email links |
+| `DATABASE_URL` | `backend/.env` | Backend host (`?sslmode=require`) | PostgreSQL connection URL |
+| `PGSSLMODE` | *(optional / omitted locally)* | Backend host *(optional private-VPC override)* | TLS mode override for Postgres driver |
+| `JWT_SECRET` | `backend/.env` | Backend host (`>= 32` random chars) | HMAC signing secret (never reuse example placeholder) |
+| `JWT_EXPIRES_IN` | `backend/.env` (`7d`) | Backend host (`7d`) | JWT lifetime |
+| `COOKIE_NAME` | `backend/.env` (`rais_token`) | Backend host (`rais_token`) | Auth session cookie name |
+| `COOKIE_MAX_AGE_MS` | `backend/.env` (`604800000`) | Backend host (`604800000`) | Cookie expiry in milliseconds |
+| `RESEND_API_KEY` | `backend/.env` *(empty skips sends)* | Backend host (Resend secret) | Transactional password-reset & verification emails |
+| `EMAIL_FROM` | `backend/.env` (`NEXA AI <onboarding@resend.dev>`) | Backend host (`<verified Resend sender>`) | Verified sender identity for Resend |
+| `GEMINI_API_KEY` | `backend/.env` | Backend host (Google AI secret) | AI interviews, evaluations, roadmap & resume builder |
+| `DSA_EXECUTION_ENABLED` | `backend/.env` (`false`) | Backend host (`true` when approved) | Enables live DSA sandbox calls |
+| `DSA_SECURITY_REVIEW_APPROVED` | `backend/.env` (`false`) | Backend host (`true` when reviewed) | Secondary security gate for Judge0 runner |
+| `JUDGE0_API_URL` | `backend/.env` (`https://judge0-ce.p.rapidapi.com`) | Backend host (`https://judge0-ce.p.rapidapi.com`) | Judge0 RapidAPI base URL (no trailing slash) |
+| `JUDGE0_API_KEY` | `backend/.env` *(empty while disabled)* | Backend host (RapidAPI secret) | RapidAPI authentication key for Judge0 |
+| `VITE_API_URL` | `frontend/.env` (`http://localhost:5000/api`) | Frontend host (`https://<backend>/api` or `/api`) | Public API base URL consumed by Vite |
+| `NEXA_BACKEND_URL`, `NEXA_MCP_TIMEOUT_MS`, `NEXA_MCP_TOKEN` / `NEXA_MCP_EMAIL` + `NEXA_MCP_PASSWORD` | Shell / MCP client config | CI / Developer MCP client config | Optional MCP tool proxy settings (`mcp/server.js` only) |
 
 ---
 
