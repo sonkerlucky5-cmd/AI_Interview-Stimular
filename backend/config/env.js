@@ -10,6 +10,39 @@ const PLACEHOLDER_JWT_SECRETS = new Set([
   "secret",
 ]);
 
+const GEMINI_PLACEHOLDER_KEYS = new Set([
+  ...PLACEHOLDER_JWT_SECRETS,
+  "your_gemini_api_key_here",
+  "your-gemini-api-key-here",
+  "your-gemini-api-key",
+  "your_api_key_here",
+  "replace_with_db_password",
+  "postgresql://postgres:replace_with_db_password@localhost:5432/ai_interview_simulator",
+  "postgresql://postgres:postgres@localhost:5432/ai_interview_simulator",
+]);
+
+const normalizeGeminiApiKey = (rawKey) => {
+  if (typeof rawKey !== "string") return "";
+  let cleaned = rawKey.trim();
+  while (cleaned.length > 0 && (/^['"]/.test(cleaned) || /['"]$/.test(cleaned))) {
+    const next = cleaned.replace(/^['"]+|['"]+$/g, "").trim();
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned;
+};
+
+const isUsableGeminiKey = (rawKey) => {
+  const cleaned = normalizeGeminiApiKey(rawKey);
+  if (!cleaned) return false;
+  return !GEMINI_PLACEHOLDER_KEYS.has(cleaned.toLowerCase());
+};
+
+const getUsableGeminiKey = (rawKey) => {
+  const cleaned = normalizeGeminiApiKey(rawKey);
+  return isUsableGeminiKey(cleaned) ? cleaned : "";
+};
+
 const normalizeSingleOrigin = (rawOrigin) => {
   const trimmed = String(rawOrigin || "").trim();
   if (!trimmed) return "";
@@ -71,7 +104,7 @@ const env = {
   ),
   RESEND_API_KEY: process.env.RESEND_API_KEY || "",
   EMAIL_FROM: process.env.EMAIL_FROM || "NEXA AI <onboarding@resend.dev>",
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
+  GEMINI_API_KEY: getUsableGeminiKey(process.env.GEMINI_API_KEY),
   DSA_EXECUTION_ENABLED: process.env.DSA_EXECUTION_ENABLED === "true",
   DSA_SECURITY_REVIEW_APPROVED: process.env.DSA_SECURITY_REVIEW_APPROVED === "true",
   JUDGE0_API_URL: process.env.JUDGE0_API_URL || "",
@@ -152,4 +185,7 @@ module.exports = {
   parseOrigins,
   normalizeSingleOrigin,
   PLACEHOLDER_JWT_SECRETS,
+  normalizeGeminiApiKey,
+  isUsableGeminiKey,
+  getUsableGeminiKey,
 };

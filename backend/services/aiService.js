@@ -1,16 +1,34 @@
 const { GoogleGenerativeAI } = require("@google/generative-ai");
-const { env } = require("../config/env");
+const { env, isUsableGeminiKey, normalizeGeminiApiKey } = require("../config/env");
 const ResumeDocument = require("../models/ResumeDocument");
 const { generateContentWithTimeout, DEFAULT_GEMINI_TIMEOUT_MS } = require("../utils/geminiTimeout");
 
-let genAI = null;
-if (env.GEMINI_API_KEY) {
+let cachedGeminiKey = "";
+let cachedGenAI = null;
+
+const getDefaultGeminiClient = () => {
+  if (!isUsableGeminiKey(env.GEMINI_API_KEY)) {
+    cachedGenAI = null;
+    cachedGeminiKey = "";
+    return null;
+  }
+
+  const cleanKey = normalizeGeminiApiKey(env.GEMINI_API_KEY);
+  if (cachedGenAI && cachedGeminiKey === cleanKey) {
+    return cachedGenAI;
+  }
+
   try {
-    genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
+    cachedGenAI = new GoogleGenerativeAI(cleanKey);
+    cachedGeminiKey = cleanKey;
+    return cachedGenAI;
   } catch (err) {
     console.warn("Gemini AI initialization warning:", err.message);
+    cachedGenAI = null;
+    cachedGeminiKey = "";
+    return null;
   }
-}
+};
 
 const estimateTokens = (text) => Math.max(1, Math.ceil(String(text || "").length / 4));
 
@@ -152,7 +170,7 @@ const generateInterviewQuestion = async ({
   jobDescription = "",
   userId = null,
   requestId = null,
-  geminiClient = genAI && env.GEMINI_API_KEY ? genAI : null,
+  geminiClient = getDefaultGeminiClient(),
   recordUsage = ResumeDocument.recordUsageEvent,
   timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
 }) => {
@@ -269,7 +287,7 @@ const REQUIRED_RUBRIC_SCORE_KEYS = [
   "practical_tradeoffs",
 ];
 
-const isAiConfigured = () => Boolean(genAI && env.GEMINI_API_KEY);
+const isAiConfigured = () => Boolean(getDefaultGeminiClient());
 
 const isPlainObject = (value) =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -360,7 +378,7 @@ const evaluateAnswer = async ({
   durationSeconds = null,
   userId = null,
   requestId = null,
-  geminiClient = genAI && env.GEMINI_API_KEY ? genAI : null,
+  geminiClient = getDefaultGeminiClient(),
   recordUsage = ResumeDocument.recordUsageEvent,
   timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
 }) => {
@@ -560,6 +578,7 @@ module.exports = {
   evaluateAnswer,
   validateEvaluationPayload,
   isAiConfigured,
+  getDefaultGeminiClient,
   recordUsageSafe,
   estimateTokens,
 };

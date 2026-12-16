@@ -1,8 +1,11 @@
 const assert = require("assert");
+const { env, isUsableGeminiKey, normalizeGeminiApiKey, getUsableGeminiKey } = require("../config/env");
 const {
   generateInterviewQuestion,
   evaluateAnswer,
   validateEvaluationPayload,
+  isAiConfigured,
+  getDefaultGeminiClient,
 } = require("../services/aiService");
 const {
   normalizeQuestionLimit,
@@ -542,6 +545,85 @@ async function runAll() {
     assert.strictEqual(okPayload.data.summary.averageOverallScore, 88);
     assert.strictEqual(savedUpdates[0].evaluationSource, "ai");
     assert.strictEqual(savedUpdates[0].evaluationStatus, "completed");
+  });
+
+  // 10. Shared Gemini key usability helper: placeholder, empty, quoted, and valid-looking keys
+  await testAsync("isUsableGeminiKey rejects placeholders/empty/quotes-only, trims quotes/whitespace, and gates status + services", async () => {
+    const priorKey = env.GEMINI_API_KEY;
+    try {
+      for (const bad of [
+        undefined,
+        null,
+        "",
+        "   \t\n ",
+        '""',
+        "''",
+        '  "  "  ',
+        "your_gemini_api_key_here",
+        ' "your_gemini_api_key_here" ',
+        "replace-with-a-long-random-secret",
+        "replace_with_db_password",
+      ]) {
+        assert.strictEqual(isUsableGeminiKey(bad), false, `Expected false for ${JSON.stringify(bad)}`);
+        assert.strictEqual(getUsableGeminiKey(bad), "");
+      }
+
+      const quotedValid = '  "AIzaSyMockExampleValidKey1234567890"  ';
+      const plainValid = "AIzaSyMockExampleValidKey1234567890";
+      assert.strictEqual(isUsableGeminiKey(quotedValid), true);
+      assert.strictEqual(isUsableGeminiKey(plainValid), true);
+      assert.strictEqual(normalizeGeminiApiKey(quotedValid), plainValid);
+      assert.strictEqual(getUsableGeminiKey(quotedValid), plainValid);
+
+      const handlers = createInterviewHandlers();
+      for (const badEnv of ["", "   ", '""', '"your_gemini_api_key_here"', "your_gemini_api_key_here"]) {
+        env.GEMINI_API_KEY = badEnv;
+        assert.strictEqual(isAiConfigured(), false);
+        assert.strictEqual(getDefaultGeminiClient(), null);
+
+        let statusPayload = null;
+        await handlers.getInterviewStatusHandler(
+          { user: { id: "user-status" } },
+          { status: () => ({ json: (b) => { statusPayload = b; } }) },
+          (err) => { throw err; }
+        );
+        assert.strictEqual(statusPayload.data.aiConfigured, false);
+        assert.strictEqual(statusPayload.data.questionMode, "sample_only");
+
+        const q = await generateInterviewQuestion({
+          targetRole: "Backend Engineer",
+          interviewType: "technical",
+          difficulty: "intermediate",
+          position: 1,
+        });
+        assert.strictEqual(q.source, "curated_catalogue");
+
+        const evalRes = await evaluateAnswer({
+          questionText: "Explain indexes.",
+          answerText: "Indexes speed up reads using B-Trees.",
+        });
+        assert.strictEqual(evalRes.evaluationStatus, "unavailable");
+        assert.strictEqual(evalRes.evaluationSource, "practice_estimate");
+      }
+
+      env.GEMINI_API_KEY = quotedValid;
+      assert.strictEqual(isAiConfigured(), true);
+      const client = getDefaultGeminiClient();
+      assert.ok(client);
+      assert.strictEqual(client.apiKey, plainValid);
+
+      let validStatusPayload = null;
+      await handlers.getInterviewStatusHandler(
+        { user: { id: "user-status" } },
+        { status: () => ({ json: (b) => { validStatusPayload = b; } }) },
+        (err) => { throw err; }
+      );
+      assert.strictEqual(validStatusPayload.data.aiConfigured, true);
+      assert.strictEqual(validStatusPayload.data.questionMode, "ai");
+    } finally {
+      env.GEMINI_API_KEY = priorKey;
+      getDefaultGeminiClient();
+    }
   });
 
   console.log("--------------------------------------------------");

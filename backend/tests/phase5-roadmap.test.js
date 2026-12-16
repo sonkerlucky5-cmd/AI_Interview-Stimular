@@ -1,4 +1,6 @@
 const assert = require("assert");
+const { env, getUsableGeminiKey } = require("../config/env");
+const { getDefaultGeminiClient } = require("../services/aiService");
 const {
   generateDeterministicCurriculum,
   generateLearningRoadmap,
@@ -192,6 +194,35 @@ test("Validation guardrails enforce minutes bounds [15, 480] and targetRole", ()
     passed++;
   } catch (err) {
     console.error("[FAIL] roadmapService timeout fallback:", err.message);
+    failed++;
+  }
+
+  try {
+    const priorKey = env.GEMINI_API_KEY;
+    try {
+      for (const badEnv of ["your_gemini_api_key_here", ' "your_gemini_api_key_here" ', '""', "   "]) {
+        env.GEMINI_API_KEY = badEnv;
+        assert.strictEqual(getUsableGeminiKey(badEnv), "");
+        const events = [];
+        const items = await generateLearningRoadmap({
+          targetRole: "Backend Engineer",
+          skillGaps: ["SQL", "APIs"],
+          userId: "user-roadmap-placeholder",
+          recordUsage: async (evt) => events.push(evt),
+        });
+        assert.ok(Array.isArray(items) && items.length > 0);
+        assert.strictEqual(events.length, 1);
+        assert.strictEqual(events[0].provider, "fallback");
+        assert.strictEqual(events[0].model, "deterministic_curriculum_v1");
+      }
+      console.log("[PASS] roadmapService uses deterministic fallback for placeholder, empty, and quoted GEMINI_API_KEY");
+      passed++;
+    } finally {
+      env.GEMINI_API_KEY = priorKey;
+      getDefaultGeminiClient();
+    }
+  } catch (err) {
+    console.error("[FAIL] roadmapService placeholder key guard:", err.message);
     failed++;
   }
 

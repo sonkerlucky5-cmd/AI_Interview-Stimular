@@ -1,5 +1,17 @@
 # 10 — Change Log
 
+## [Shared Gemini Key Usability Guard (`isUsableGeminiKey`) & Honesty Gate] — 2026-12-16
+
+### Approved Scope
+- Add one shared helper rejecting empty, whitespace-only, quotes-only, and `.env.example` placeholder `GEMINI_API_KEY` values while trimming surrounding whitespace and quotes before use across `backend/config/env.js`, `backend/services/aiService.js` (including `isAiConfigured` / `/api/interviews/status`), `backend/services/roadmapService.js` (plus normalized boot `env.GEMINI_API_KEY` consumed by `resumeBuilderService.js`), tests, and docs. No commit/push, no packages, and no edits to `backend/.env`.
+
+### Added / Changed
+- **`backend/config/env.js`:** Added `normalizeGeminiApiKey`, `isUsableGeminiKey`, and `getUsableGeminiKey` rejecting empty strings, whitespace-only strings, bare surrounding quotes (`""`, `''`), `"your_gemini_api_key_here"`, and all other `.env.example` placeholder strings; normalized `env.GEMINI_API_KEY` through `getUsableGeminiKey(process.env.GEMINI_API_KEY)` at startup (which also protects `resumeBuilderService.js` cleanly without modifying it).
+- **`backend/services/aiService.js` & `backend/services/roadmapService.js`:** Added shared `getDefaultGeminiClient()` in `aiService.js` checking `isUsableGeminiKey(env.GEMINI_API_KEY)` dynamically and passing `normalizeGeminiApiKey(env.GEMINI_API_KEY)` to `GoogleGenerativeAI`, used across `generateInterviewQuestion`, `evaluateAnswer`, `isAiConfigured()` (for `/api/interviews/status` -> `aiConfigured` / `"Sample questions, not AI-generated"`), and reused via import inside `roadmapService.js` (`generateLearningRoadmap`).
+- **Tests (`phase3-interview.test.js`, `phase5-roadmap.test.js`):** Added tests for empty, whitespace, quotes-only, quoted/unquoted `.env.example` placeholders, and valid-looking quoted/unquoted keys across `isUsableGeminiKey`, `aiService`, `getInterviewStatusHandler`, and `roadmapService`.
+
+---
+
 ## [Browser QA Correctness & Honesty Batch: DSA Stub Cleanup, Honest Copy, Analytics Empty State, Router Nav & Privacy Formatting] — 2026-12-16
 
 ### Approved Scope

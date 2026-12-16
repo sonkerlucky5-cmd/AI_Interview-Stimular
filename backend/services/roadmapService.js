@@ -1,17 +1,6 @@
-const { GoogleGenerativeAI } = require("@google/generative-ai");
-const { env } = require("../config/env");
 const ResumeDocument = require("../models/ResumeDocument");
-const { recordUsageSafe, estimateTokens } = require("./aiService");
+const { recordUsageSafe, estimateTokens, getDefaultGeminiClient } = require("./aiService");
 const { generateContentWithTimeout, DEFAULT_GEMINI_TIMEOUT_MS } = require("../utils/geminiTimeout");
-
-let genAI = null;
-if (env.GEMINI_API_KEY) {
-  try {
-    genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
-  } catch (err) {
-    console.warn("Gemini AI initialization warning for roadmap:", err.message);
-  }
-}
 
 const VETTED_RESOURCES = {
   javascript: "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
@@ -155,7 +144,7 @@ const generateLearningRoadmap = async ({
   targetWeeks = 4,
   userId = null,
   requestId = null,
-  geminiClient = genAI,
+  geminiClient = getDefaultGeminiClient(),
   recordUsage = ResumeDocument.recordUsageEvent,
   timeoutMs = DEFAULT_GEMINI_TIMEOUT_MS,
 }) => {
