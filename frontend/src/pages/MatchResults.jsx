@@ -92,6 +92,7 @@ function MatchResults() {
   };
 
   const getScoreColor = (score) => {
+    if (score === null || score === undefined || Number.isNaN(score)) return "var(--text-muted)";
     if (score >= 80) return "var(--teal)";
     if (score >= 50) return "var(--blue)";
     return "var(--danger)";
@@ -254,27 +255,55 @@ function MatchResults() {
 
                       {/* Score Badge */}
                       <div style={{ textAlign: "center" }}>
-                        <div
-                          style={{
-                            fontSize: "2.75rem",
-                            fontWeight: 800,
-                            color: getScoreColor(activeMatch.match_data?.score),
-                            lineHeight: 1,
-                          }}
-                        >
-                          {activeMatch.match_data?.score}%
-                        </div>
-                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                          Skill Match Index
-                        </span>
+                        {activeMatch.match_data?.scoringStatus === "insufficient_data" ||
+                        typeof activeMatch.match_data?.score !== "number" ? (
+                          <>
+                            <div
+                              style={{
+                                fontSize: "1.15rem",
+                                fontWeight: 700,
+                                color: "var(--text-muted)",
+                                lineHeight: 1.2,
+                              }}
+                            >
+                              Insufficient Data
+                            </div>
+                            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                              No extractable JD skills
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <div
+                              style={{
+                                fontSize: "2.75rem",
+                                fontWeight: 800,
+                                color: getScoreColor(activeMatch.match_data?.score),
+                                lineHeight: 1,
+                              }}
+                            >
+                              {activeMatch.match_data?.score}%
+                            </div>
+                            <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                              Skill Match Index
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
 
-                    {/* Disclaimer */}
+                    {/* Disclaimer / Insufficient Data Notice */}
                     <div
                       style={{
-                        background: "rgba(98, 245, 160, 0.08)",
-                        borderLeft: "3px solid var(--accent-mint)",
+                        background:
+                          activeMatch.match_data?.scoringStatus === "insufficient_data"
+                            ? "rgba(255, 255, 255, 0.05)"
+                            : "rgba(98, 245, 160, 0.08)",
+                        borderLeft: `3px solid ${
+                          activeMatch.match_data?.scoringStatus === "insufficient_data"
+                            ? "var(--text-muted)"
+                            : "var(--accent-mint)"
+                        }`,
                         padding: "0.75rem 1rem",
                         borderRadius: "8px",
                         fontSize: "0.85rem",
@@ -282,7 +311,7 @@ function MatchResults() {
                         marginBottom: "1.5rem",
                       }}
                     >
-                      ℹ️ {activeMatch.match_data?.disclaimer}
+                      ℹ️ {activeMatch.match_data?.message || activeMatch.match_data?.disclaimer}
                     </div>
 
                     {/* Matched vs Missing Grid */}
@@ -441,15 +470,27 @@ function MatchResults() {
                         </div>
 
                         <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-                          <span
-                            style={{
-                              fontSize: "1.3rem",
-                              fontWeight: 700,
-                              color: getScoreColor(Number(m.score)),
-                            }}
-                          >
-                            {m.score}%
-                          </span>
+                          {m.score !== null && m.score !== undefined ? (
+                            <span
+                              style={{
+                                fontSize: "1.3rem",
+                                fontWeight: 700,
+                                color: getScoreColor(Number(m.score)),
+                              }}
+                            >
+                              {m.score}%
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                fontSize: "0.85rem",
+                                fontWeight: 600,
+                                color: "var(--text-muted)",
+                              }}
+                            >
+                              Insufficient data
+                            </span>
+                          )}
                           <span className="btn btn--outline" style={{ padding: "0.3rem 0.7rem", fontSize: "0.8rem" }}>
                             View Report
                           </span>

@@ -395,10 +395,10 @@ const run = async () => {
             assert.equal(fs.existsSync(rej.path), false, `Rejected upload temp file must be cleaned up: ${rej.path}`);
           }
           for (const win of ok) {
-            assert.equal(fs.existsSync(win.path), true, "Committed upload temp file remains on disk");
+            assert.equal(fs.existsSync(win.path), false, `Committed upload file must be deleted right after DB parse/insert: ${win.path}`);
           }
         }
-        pass(`Resume upload concurrency passed ${ROUNDS} rounds x 10 requests (strictly 3/10 created + 7 temp files cleaned each round)`);
+        pass(`Resume upload concurrency passed ${ROUNDS} rounds x 10 requests (strictly 3/10 created + all 10 temp/parsed files deleted each round)`);
 
         // 3. Builder document creation: 3 rounds x 10 concurrent creates (free limit = 2)
         for (let round = 1; round <= ROUNDS; round += 1) {

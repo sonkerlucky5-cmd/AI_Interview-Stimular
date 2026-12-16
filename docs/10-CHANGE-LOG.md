@@ -1,5 +1,32 @@
 # 10 — Change Log
 
+## [Batch A: Judge0 Daily Quotas, Honest Boundary ATS Matching, Code Splitting & Post-Parse Resume Cleanup] — 2026-12-16
+
+### Approved Scope
+- Implement 4 small targeted improvements: (1) UTC-day per-user Judge0 daily submission quota derived from `coding_submissions` under `FOR UPDATE` row lock before external HTTP dispatch, (2) honest `insufficient_data` ATS matching (`score: null`), boundary-safe skill matching, and editable synonym aliases, (3) `React.lazy` + `Suspense` route code splitting and `prefers-reduced-motion` static frame support for `ThreeSphereCanvas`, and (4) immediate post-parse deletion of uploaded resume files. No new packages, no new migrations, no commit/push, no production DB, and no real secrets.
+
+### Added / Changed
+- **Judge0 Per-User Daily Quotas (`backend/services/quotaService.js`, `backend/models/Dsa.js`, `backend/services/dsaService.js`, `backend/controllers/dsaController.js`, `frontend/src/pages/Dsa.jsx`):**
+  - Added `maxDailyDsaSubmissions` per tier (`free: 15`, `pro: 100`, `team: 500`), `assertDsaDailyQuota`, and `getDsaDailyQuotaStatus` in `quotaService.js`.
+  - Added `Dsa.countDailyRunnerSubmissions` counting UTC-day rows in `coding_submissions` where `status <> 'execution_disabled'` and `runner_reference IS DISTINCT FROM 'not_dispatched'` (deriving usage without adding migration `007`).
+  - Updated `dsaService.submit` to acquire `withUserQuotaLock` (`SELECT id FROM users WHERE id = $1 FOR UPDATE`) only when execution is enabled & approved, atomically count + assert + insert `'running'`, and release the transaction before calling Judge0; non-dispatched config/network failures (`JUDGE0_CONFIGURATION_MISSING`, `JUDGE0_FETCH_UNAVAILABLE`) mark `runnerReference = 'not_dispatched'` so they do not consume daily quota.
+  - Updated `Dsa.jsx` with a daily Judge0 remaining quota header badge and clear `QUOTA_EXCEEDED` remaining-limit UI hint.
+- **Honest ATS Matching, Word Boundaries & Synonyms (`backend/services/resumeService.js`, `backend/services/matchingService.js`, `backend/controllers/resumeBuilderController.js`, `frontend/src/pages/MatchResults.jsx`, `frontend/src/pages/ResumeBuilder.jsx`):**
+  - Removed the hardcoded `75` fallback in `calculateResumeMatch`; when a JD yields zero extractable skills, it returns `score: null`, `scoringStatus: "insufficient_data"`, `scoringVersion: "heuristic_v2"`, an explicit explanation `message`, and empty `matchedSkills`/`missingSkills` lists while preserving all existing response keys.
+  - Added editable `SKILL_ALIASES` map (`Kubernetes: ["k8s"]`, `React: ["reactjs", "react.js"]`, `JavaScript: ["js", ...]`, `PostgreSQL: ["postgres", "psql"]`, etc.) and boundary-safe `matchesSkillToken` in `resumeService.js` supporting symbol tokens (`C++`, `C#`, `.NET`, `Node.js`, `CI/CD`) while preventing false substring matches (`go` in `mongodb`, `java` in `javascript`, `c`/`r` inside words).
+  - Updated `MatchResults.jsx` (both active report and match history) and `ResumeBuilder.jsx` JD keyword check panel to display `"Insufficient Data"` instead of `%` when `score` is absent.
+- **Route Code Splitting & Reduced-Motion WebGL (`frontend/src/App.jsx`, `frontend/src/components/HoloHero.jsx`, `frontend/src/components/ThreeSphereCanvas.jsx`):**
+  - Converted heavy routes (`Home`, `Dashboard`, `Dsa`, `Admin`, `ResumeManager`, `ResumeBuilder`, `JobDescriptions`, `MatchResults`, `InterviewSetup`, `InterviewRoom`, `InterviewResult`, `InterviewHistory`, `Analytics`, `LearningRoadmap`) to `React.lazy` wrapped in `<Suspense fallback={<Loader fullscreen label="Loading page..." />}>`, keeping auth & layout components eager.
+  - Lazy-loaded `ThreeSphereCanvas` inside `HoloHero.jsx` with a matching static `.hero-orb-fallback` suspense placeholder, reducing the initial main JS bundle from `1,225.83 kB` (`318.88 kB` gzip) to `384.18 kB` (`116.58 kB` gzip).
+  - Updated `ThreeSphereCanvas.jsx` to respect `prefers-reduced-motion: reduce` by rendering a static frame without scheduling `requestAnimationFrame` loops while still repainting on theme/resize/preference changes.
+- **Immediate Uploaded Resume File Deletion (`backend/controllers/resumeController.js`, `frontend/src/pages/Legal.jsx`, `docs/DEPLOY-CHECKLIST.md`):**
+  - Verified via repo search that zero routes or pages read uploaded files back from `backend/uploads/resumes` after text extraction.
+  - Updated `uploadResumeHandler` to delete `req.file.path` in a `finally` block right after DB persistence completes (and on all error paths), preserving `storage_key` for quota counting and safe delete/account wipe even when files are absent.
+  - Updated `Legal.jsx` Privacy Policy draft and `docs/DEPLOY-CHECKLIST.md` to disclose immediate file deletion after text extraction.
+- **Tests:** Extended `dsa-runner.test.js` (`16/16`), `quota-concurrency.test.js` (`8/8` including 2x22 concurrent Judge0 daily limit races and post-parse file removal assertions), `phase2-matching.test.js` (`6/6`), `resume-builder.test.js` (`16/16`), `security-critical.test.js` (`14/14`), and `phase8-ui-audit.test.js` (`13/13`).
+
+---
+
 ## [Shared Gemini Key Usability Guard (`isUsableGeminiKey`) & Honesty Gate] — 2026-12-16
 
 ### Approved Scope

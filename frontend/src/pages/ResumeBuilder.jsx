@@ -1413,13 +1413,19 @@ export default function ResumeBuilder() {
                           >
                             <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
                               <strong style={{ color: "var(--title)", fontSize: "0.86rem" }}>
-                                JD Skill Match: {jdResult.score}%
+                                {jdResult.scoringStatus === "insufficient_data" || typeof jdResult.score !== "number"
+                                  ? "JD Skill Match: Insufficient data"
+                                  : `JD Skill Match: ${jdResult.score}%`}
                               </strong>
                               <span style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
                                 Matched {jdResult.summary?.matchedCount || 0} of {jdResult.summary?.totalJobSkillsRequired || 0}
                               </span>
                             </div>
-                            {jdResult.missingKeywords?.length > 0 ? (
+                            {jdResult.scoringStatus === "insufficient_data" || (jdResult.summary?.totalJobSkillsRequired || 0) === 0 ? (
+                              <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                                {jdResult.message || "No recognizable technical skills found in this job description."}
+                              </span>
+                            ) : jdResult.missingKeywords?.length > 0 ? (
                               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", alignItems: "center" }}>
                                 <span style={{ fontSize: "0.78rem", color: "var(--accent-coral)", fontWeight: 700 }}>
                                   Missing:

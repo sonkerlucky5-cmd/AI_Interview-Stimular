@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import useTypewriter from "../hooks/useTypewriter";
-import ThreeSphereCanvas from "./ThreeSphereCanvas";
 import HeroDemoModal from "./HeroDemoModal";
 import "./HoloHero.css";
+
+const ThreeSphereCanvas = lazy(() => import("./ThreeSphereCanvas"));
 
 // Honest, verified platform capability pillars (No fake student counts or partnerships)
 const VERIFIED_CAPABILITIES = [
@@ -137,8 +138,31 @@ export default function HoloHero() {
         {/* Right Column: 3D Faceted Neural Core & Reference-Inspired Telemetry Badges */}
         <div className="hero-saas__right">
           <div className="hero-3d-stage">
-            {/* Real Three.js Canvas: 3D faceted crystalline neural orb */}
-            <ThreeSphereCanvas />
+            {/* Real Three.js Canvas: 3D faceted crystalline neural orb (lazy-loaded) */}
+            <Suspense
+              fallback={
+                <div
+                  className="hero-3d-canvas-container"
+                  style={{
+                    position: "relative",
+                    width: "100%",
+                    height: "100%",
+                    minHeight: "460px",
+                    display: "grid",
+                    placeItems: "center",
+                    pointerEvents: "none",
+                  }}
+                  aria-hidden="true"
+                >
+                  <div className="hero-orb-fallback">
+                    <div className="hero-orb-fallback__sphere" />
+                    <div className="hero-orb-fallback__pedestal" />
+                  </div>
+                </div>
+              }
+            >
+              <ThreeSphereCanvas />
+            </Suspense>
 
             {/* Floating Telemetry Badge 1: Top-Left (Adaptive Questions) */}
             <div className="hero-floating-card hero-floating-card--tl">

@@ -76,7 +76,7 @@ All base schema and SQL migration files (`001` through `005`) are **idempotent**
   - **Recommended Production Topology:** Either place a **reverse-proxy rewrite** on Vercel (`/api/:path*` -> backend origin, setting `VITE_API_URL=/api`) OR host frontend + backend on **subdomains of the same parent domain** (so cookies stay first-party same-site and work reliably everywhere).
   - Ensure `CLIENT_URLS` and `CLIENT_URL` contain exact HTTPS origins with **no trailing slash** so both `cors` and `originCheckMiddleware` accept mutations.
 - **Uploaded Resume Storage (`backend/uploads/resumes`):**
-  - Free ephemeral container disks reset on restart/deploy. `resumes.parsed_text` stays in PostgreSQL, but physical PDF/DOCX files disappear and future downloads or clean unlinks will miss wiped files. Mount a **Persistent Disk** or move resume file storage to S3/R2 object storage before scaling.
+  - `uploadResumeHandler` extracts plain text into PostgreSQL (`resumes.parsed_text`) and immediately deletes the uploaded PDF/DOCX file from disk on both success and failure paths (no route or page reads stored files back). `storage_key` remains safe metadata for quota counting and idempotent cleanup during resume or account deletion. External object storage (S3/R2) is only needed later if raw original-file download is introduced.
 
 ---
 

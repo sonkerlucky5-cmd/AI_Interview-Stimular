@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { toast, Toaster } from "react-hot-toast";
 import useAuth from "./hooks/useAuth";
@@ -8,33 +8,34 @@ import ScrollToTop from "./components/ScrollToTop";
 import ScrollProgress from "./components/ScrollProgress";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
+import Loader from "./components/Loader";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import useSmoothScroll from "./hooks/useSmoothScroll";
 
-import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import VerifyEmail from "./pages/VerifyEmail";
-import Dashboard from "./pages/Dashboard";
-import Dsa from "./pages/Dsa";
 import Profile from "./pages/Profile";
-import Admin from "./pages/Admin";
 import Legal from "./pages/Legal";
 import NotFound from "./pages/NotFound";
 
-import ResumeManager from "./pages/ResumeManager";
-import ResumeBuilder from "./pages/ResumeBuilder";
-import JobDescriptions from "./pages/JobDescriptions";
-import MatchResults from "./pages/MatchResults";
-import InterviewSetup from "./pages/InterviewSetup";
-import InterviewRoom from "./pages/InterviewRoom";
-import InterviewResult from "./pages/InterviewResult";
-import InterviewHistory from "./pages/InterviewHistory";
-import Analytics from "./pages/Analytics";
-import LearningRoadmap from "./pages/LearningRoadmap";
+const Home = lazy(() => import("./pages/Home"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Dsa = lazy(() => import("./pages/Dsa"));
+const Admin = lazy(() => import("./pages/Admin"));
+const ResumeManager = lazy(() => import("./pages/ResumeManager"));
+const ResumeBuilder = lazy(() => import("./pages/ResumeBuilder"));
+const JobDescriptions = lazy(() => import("./pages/JobDescriptions"));
+const MatchResults = lazy(() => import("./pages/MatchResults"));
+const InterviewSetup = lazy(() => import("./pages/InterviewSetup"));
+const InterviewRoom = lazy(() => import("./pages/InterviewRoom"));
+const InterviewResult = lazy(() => import("./pages/InterviewResult"));
+const InterviewHistory = lazy(() => import("./pages/InterviewHistory"));
+const Analytics = lazy(() => import("./pages/Analytics"));
+const LearningRoadmap = lazy(() => import("./pages/LearningRoadmap"));
 
 function AppContent() {
   useSmoothScroll();
@@ -111,7 +112,8 @@ function AppContent() {
       )}
 
       <main className="app-main">
-        <Routes>
+        <Suspense fallback={<Loader fullscreen label="Loading page..." />}>
+          <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -146,6 +148,7 @@ function AppContent() {
 
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </main>
     </div>
   );

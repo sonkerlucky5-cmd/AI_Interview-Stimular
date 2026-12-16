@@ -279,11 +279,14 @@ const createResumeBuilderHandlers = ({
       success: true,
       data: {
         score: match.score,
+        scoringStatus: match.scoringStatus,
+        message: match.message || null,
         summary: match.summary,
         matchedKeywords: match.matchedSkills,
         missingKeywords: match.missingSkills,
         suggestions: match.suggestions,
         scoringVersion: match.scoringVersion,
+        disclaimer: match.disclaimer || null,
       },
     });
   });

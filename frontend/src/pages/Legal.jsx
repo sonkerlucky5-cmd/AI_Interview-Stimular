@@ -47,9 +47,10 @@ export default function Legal({ section = "privacy" }) {
               <section>
                 <h2 style={{ fontSize: "1.1rem", color: "var(--title)", margin: "0 0 0.45rem" }}>1. Account &amp; Workspace Data</h2>
                 <p style={{ color: "var(--text-muted)", margin: 0, lineHeight: 1.65 }}>
-                  Account authentication uses hashed passwords and HTTP-only session cookies. Resumes you upload (PDF/DOCX),
-                  Resume Builder drafts, job descriptions, interview answers, evaluations, learning plans, and DSA code
-                  submissions stay scoped strictly to your account.
+                  Account authentication uses hashed passwords and HTTP-only session cookies. When you upload a PDF or DOCX resume,
+                  its extracted plain text and skill metadata are stored in PostgreSQL, and the original uploaded file is deleted
+                  from server disk immediately after extraction (nothing reads the original file back). Resume Builder drafts, job
+                  descriptions, interview answers, evaluations, learning plans, and DSA code submissions stay scoped strictly to your account.
                 </p>
               </section>
               <section>
@@ -68,7 +69,7 @@ export default function Legal({ section = "privacy" }) {
                 <p style={{ color: "var(--text-muted)", margin: 0, lineHeight: 1.65 }}>
                   Feature usage telemetry rows (<code>ai_usage_events</code>) are linked to your user account until account deletion (they are
                   not anonymous) so monthly quotas can be enforced accurately. You may permanently delete your account, usage
-                  telemetry rows, auth tokens, all workspace records, and uploaded resume files at any time from{" "}
+                  telemetry rows, auth tokens, and all workspace records (plus any residual temporary files) at any time from{" "}
                   <Link to="/profile" style={{ color: "var(--accent-mint)", fontWeight: 600 }}>Profile &amp; Settings</Link>.
                 </p>
               </section>

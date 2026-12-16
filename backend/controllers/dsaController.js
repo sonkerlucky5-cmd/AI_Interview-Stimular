@@ -33,7 +33,7 @@ const createDsaHandlers = (service = dsaService) => ({
       language: body.language,
       code: body.code,
       userId: req.user.id,
-      userTier: req.user.tier,
+      ...(req.user.tier ? { userTier: req.user.tier } : {}),
     });
     res.status(200).json({ success: true, message: "Submission evaluated.", data: result });
   }),
@@ -73,7 +73,7 @@ const createSubmitCodeHandler = (submit = (input) => dsaService.submit(input)) =
     language: body.language,
     code: body.code,
     userId: req.user.id,
-    userTier: req.user.tier,
+    ...(req.user.tier ? { userTier: req.user.tier } : {}),
   });
   res.status(200).json({ success: true, message: "Submission evaluated.", data: result });
 });

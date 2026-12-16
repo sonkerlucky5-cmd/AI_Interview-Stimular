@@ -258,47 +258,7 @@ export default function ThreeSphereCanvas() {
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
 
     // ── Dynamic Theme Observer ──
-    const applyThemeLighting = () => {
-      const light = isThemeLight();
-      if (light) {
-        renderer.toneMappingExposure = 1.1;
-        ambientLight.intensity = 3.6;
-        ambientLight.color.setHex(0xe0f2eb);
-        mainLight.intensity = 2.8;
-        crystalMat.color.setHex(0x1a4035);
-        crystalMat.emissive.setHex(0x0a2820);
-        crystalMat.opacity = 0.92;
-        wireframeMat.opacity = 0.55;
-        baseDiscMat.color.setHex(0x0e241c);
-      } else {
-        renderer.toneMappingExposure = 1.35;
-        ambientLight.intensity = 2.8;
-        ambientLight.color.setHex(0x061e18);
-        mainLight.intensity = 2.4;
-        crystalMat.color.setHex(0x052a20);
-        crystalMat.emissive.setHex(0x012419);
-        crystalMat.opacity = 0.88;
-        wireframeMat.opacity = 0.72;
-        baseDiscMat.color.setHex(0x061611);
-      }
-    };
-
-    applyThemeLighting();
-    const themeObserver = new MutationObserver(() => applyThemeLighting());
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-
-    // ── Animation Loop ──
-    let animId;
-    const startTime = performance.now();
-
-    const animate = () => {
-      animId = requestAnimationFrame(animate);
-      const elapsed = (performance.now() - startTime) * 0.001;
-
-      // Inertia mouse parallax interpolation
-      currentMouseX += (targetMouseX - currentMouseX) * 0.05;
-      currentMouseY += (targetMouseY - currentMouseY) * 0.05;
-
+    const renderSceneAt = (elapsed = 0) => {
       // Central core floating & rotation
       coreGroup.position.y = 0.25 + Math.sin(elapsed * 1.5) * 0.09;
       coreGroup.rotation.y = elapsed * 0.38 + currentMouseX;
@@ -332,7 +292,90 @@ export default function ThreeSphereCanvas() {
       renderer.render(scene, camera);
     };
 
-    animate();
+    const motionQuery =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReducedMotion = Boolean(motionQuery?.matches);
+    let animId = null;
+    const startTime = performance.now();
+
+    const applyThemeLighting = () => {
+      const light = isThemeLight();
+      if (light) {
+        renderer.toneMappingExposure = 1.1;
+        ambientLight.intensity = 3.6;
+        ambientLight.color.setHex(0xe0f2eb);
+        mainLight.intensity = 2.8;
+        crystalMat.color.setHex(0x1a4035);
+        crystalMat.emissive.setHex(0x0a2820);
+        crystalMat.opacity = 0.92;
+        wireframeMat.opacity = 0.55;
+        baseDiscMat.color.setHex(0x0e241c);
+      } else {
+        renderer.toneMappingExposure = 1.35;
+        ambientLight.intensity = 2.8;
+        ambientLight.color.setHex(0x061e18);
+        mainLight.intensity = 2.4;
+        crystalMat.color.setHex(0x052a20);
+        crystalMat.emissive.setHex(0x012419);
+        crystalMat.opacity = 0.88;
+        wireframeMat.opacity = 0.72;
+        baseDiscMat.color.setHex(0x061611);
+      }
+      if (prefersReducedMotion) {
+        renderer.render(scene, camera);
+      }
+    };
+
+    applyThemeLighting();
+    const themeObserver = new MutationObserver(() => applyThemeLighting());
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+    // ── Animation Loop (respects prefers-reduced-motion with a static frame) ──
+    const animate = () => {
+      if (prefersReducedMotion) {
+        animId = null;
+        return;
+      }
+      animId = requestAnimationFrame(animate);
+      const elapsed = (performance.now() - startTime) * 0.001;
+
+      // Inertia mouse parallax interpolation
+      currentMouseX += (targetMouseX - currentMouseX) * 0.05;
+      currentMouseY += (targetMouseY - currentMouseY) * 0.05;
+
+      renderSceneAt(elapsed);
+    };
+
+    const startOrRenderStatic = () => {
+      if (prefersReducedMotion) {
+        if (animId !== null) {
+          cancelAnimationFrame(animId);
+          animId = null;
+        }
+        currentMouseX = 0;
+        currentMouseY = 0;
+        renderSceneAt(0);
+      } else if (animId === null) {
+        animate();
+      }
+    };
+
+    const handleMotionPreferenceChange = (event) => {
+      prefersReducedMotion = Boolean(event.matches);
+      startOrRenderStatic();
+    };
+
+    if (motionQuery) {
+      if (typeof motionQuery.addEventListener === "function") {
+        motionQuery.addEventListener("change", handleMotionPreferenceChange);
+      } else if (typeof motionQuery.addListener === "function") {
+        motionQuery.addListener(handleMotionPreferenceChange);
+      }
+    }
+
+    startOrRenderStatic();
 
     // ── Resize Observer ──
     const handleResize = () => {
@@ -342,15 +385,27 @@ export default function ThreeSphereCanvas() {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (prefersReducedMotion) {
+        renderer.render(scene, camera);
+      }
     };
 
     window.addEventListener("resize", handleResize);
 
     // ── Cleanup ──
     return () => {
-      cancelAnimationFrame(animId);
+      if (animId !== null) {
+        cancelAnimationFrame(animId);
+      }
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("mousemove", handleMouseMove);
+      if (motionQuery) {
+        if (typeof motionQuery.removeEventListener === "function") {
+          motionQuery.removeEventListener("change", handleMotionPreferenceChange);
+        } else if (typeof motionQuery.removeListener === "function") {
+          motionQuery.removeListener(handleMotionPreferenceChange);
+        }
+      }
       themeObserver.disconnect();
 
       if (renderer.domElement && renderer.domElement.parentNode) {

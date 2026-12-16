@@ -1,5 +1,9 @@
 const assert = require("assert");
-const { extractSkillsAndEntities } = require("../services/resumeService");
+const {
+  extractSkillsAndEntities,
+  matchesSkillToken,
+  SKILL_ALIASES,
+} = require("../services/resumeService");
 const { calculateResumeMatch } = require("../services/matchingService");
 const ApiError = require("../utils/ApiError");
 
@@ -62,6 +66,7 @@ test("calculateResumeMatch calculates accurate score, matched skills & evidence"
   };
 
   const match = calculateResumeMatch(resumeText, resumeSkills, job);
+  assert.strictEqual(match.scoringStatus, "scored");
   assert.ok(typeof match.score === "number", "Score must be numeric");
   assert.ok(match.score >= 0 && match.score <= 100, "Score must be within [0, 100]");
   assert.ok(match.matchedSkills.includes("React"), "React should be matched");
@@ -71,20 +76,92 @@ test("calculateResumeMatch calculates accurate score, matched skills & evidence"
   assert.ok(match.disclaimer.includes("algorithmic keyword heuristic"), "Disclaimer must be included");
 });
 
-// 4. calculateResumeMatch handles zero requirements gracefully
-test("calculateResumeMatch handles empty job requirements without crashing", () => {
+// 4. calculateResumeMatch returns explicit insufficient_data with null score (no hardcoded 75)
+test("calculateResumeMatch returns insufficient_data with no fake score when JD yields no extractable skills", () => {
   const resumeText = "Software engineer proficient in Python and Django.";
   const resumeSkills = ["Python", "Django"];
   const job = {
     title: "General Software Developer",
-    description: "General role without specific keywords.",
+    description: "General role focused on collaboration and timely product delivery.",
     requirements: [],
   };
 
   const match = calculateResumeMatch(resumeText, resumeSkills, job);
-  assert.ok(typeof match.score === "number", "Score should still be calculated");
-  assert.ok(match.score >= 0 && match.score <= 100, "Score must be within [0, 100]");
-  assert.ok(Array.isArray(match.suggestions), "Suggestions array must exist");
+  assert.strictEqual(match.score, null, "Score must be null instead of hardcoded 75");
+  assert.strictEqual(match.scoringStatus, "insufficient_data");
+  assert.ok(typeof match.message === "string" && match.message.length > 10, "Clear insufficient-data message required");
+  assert.deepStrictEqual(match.matchedSkills, []);
+  assert.deepStrictEqual(match.missingSkills, []);
+  assert.deepStrictEqual(match.evidence, []);
+  assert.strictEqual(match.summary.totalJobSkillsRequired, 0);
+  assert.ok(Array.isArray(match.suggestions) && match.suggestions.length > 0, "Suggestions array must exist");
+});
+
+// 5. Word-boundary matching prevents substring bugs (go in mongodb, java in javascript, c/r inside words)
+test("Boundary matching eliminates substring false positives while handling C++, C#, .NET, Node.js", () => {
+  assert.strictEqual(matchesSkillToken("Built MongoDB schemas", "Go"), false);
+  assert.strictEqual(matchesSkillToken("Frontend JavaScript UI", "Java"), false);
+  assert.strictEqual(matchesSkillToken("Built React and Docker services", "C"), false);
+  assert.strictEqual(matchesSkillToken("PostgreSQL and Express apps", "R"), false);
+  assert.strictEqual(matchesSkillToken("C++ and C# experience", "C"), false);
+
+  assert.strictEqual(matchesSkillToken("Systems engineer using C, C++, C#, .NET, and Node.js.", "C"), true);
+  assert.strictEqual(matchesSkillToken("Systems engineer using C, C++, C#, .NET, and Node.js.", "C++"), true);
+  assert.strictEqual(matchesSkillToken("Systems engineer using C, C++, C#, .NET, and Node.js.", "C#"), true);
+  assert.strictEqual(matchesSkillToken("Systems engineer using C, C++, C#, .NET, and Node.js.", ".NET"), true);
+  assert.strictEqual(matchesSkillToken("Systems engineer using C, C++, C#, .NET, and Node.js.", "Node.js"), true);
+  assert.strictEqual(matchesSkillToken("Statistician proficient in R and Python.", "R"), true);
+
+  const falsePosMatch = calculateResumeMatch(
+    "Frontend JavaScript and MongoDB developer using React.",
+    ["JavaScript", "MongoDB", "React"],
+    {
+      title: "Backend Developer",
+      description: "Requires C, R, Go, and Java.",
+      requirements: ["Go", "Java", "C", "R"],
+    }
+  );
+  assert.deepStrictEqual(falsePosMatch.matchedSkills, []);
+  assert.deepStrictEqual(falsePosMatch.missingSkills, ["Go", "Java", "C", "R"]);
+
+  const symbolsMatch = calculateResumeMatch(
+    "Engineered services with C++, C#, ASP.NET, CI/CD, and R.",
+    [],
+    {
+      title: "Platform Engineer",
+      description: "Looking for C++, C#, .NET, and CI/CD.",
+      requirements: ["C++", "C#", ".NET", "CI/CD", "R"],
+    }
+  );
+  assert.deepStrictEqual(symbolsMatch.matchedSkills, ["C++", "C#", ".NET", "CI/CD", "R"]);
+  assert.deepStrictEqual(symbolsMatch.missingSkills, []);
+});
+
+// 6. Editable synonym/alias map handles k8s/kubernetes, reactjs/react, js/javascript, postgres/postgresql
+test("Synonym/alias map normalizes and matches equivalent tech skills in both directions", () => {
+  assert.ok(SKILL_ALIASES.Kubernetes.includes("k8s"));
+  assert.ok(SKILL_ALIASES.React.includes("reactjs"));
+  assert.ok(SKILL_ALIASES.JavaScript.includes("js"));
+  assert.ok(SKILL_ALIASES.PostgreSQL.includes("postgres"));
+
+  const extracted = extractSkillsAndEntities("Built apps with ReactJS, JS, Postgres, and K8s.");
+  assert.ok(extracted.skills.includes("React"));
+  assert.ok(extracted.skills.includes("JavaScript"));
+  assert.ok(extracted.skills.includes("PostgreSQL"));
+  assert.ok(extracted.skills.includes("Kubernetes"));
+
+  const match = calculateResumeMatch(
+    "Built scalable services with ReactJS, JS, Postgres, and K8s.",
+    ["ReactJS", "JS", "Postgres", "K8s"],
+    {
+      title: "Full Stack Engineer",
+      description: "Seeking React, JavaScript, PostgreSQL, and Kubernetes expertise.",
+      requirements: ["React", "JavaScript", "PostgreSQL", "Kubernetes"],
+    }
+  );
+  assert.deepStrictEqual(match.matchedSkills, ["React", "JavaScript", "PostgreSQL", "Kubernetes"]);
+  assert.deepStrictEqual(match.missingSkills, []);
+  assert.strictEqual(match.score, 85);
 });
 
 console.log("--------------------------------------------------");

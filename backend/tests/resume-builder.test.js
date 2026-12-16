@@ -624,14 +624,29 @@ test("Keyword check endpoint deterministically reports matched and missing JD ke
     const okRes = await fetch(`${baseUrl}/api/resume-builder/${docId}/keyword-check`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jobDescription: "Looking for Node.js, PostgreSQL, Docker, and Kubernetes." }),
+      body: JSON.stringify({ jobDescription: "Looking for NodeJS, Postgres, Docker, and K8s." }),
     });
     const body = await okRes.json();
     assert.equal(okRes.status, 200);
+    assert.equal(body.data.scoringStatus, "scored");
     assert.ok(body.data.matchedKeywords.includes("Node.js"));
     assert.ok(body.data.matchedKeywords.includes("PostgreSQL"));
     assert.ok(body.data.missingKeywords.includes("Docker"));
     assert.ok(body.data.missingKeywords.includes("Kubernetes"));
+
+    // Insufficient-data state when JD contains zero extractable skills
+    const insufficientRes = await fetch(`${baseUrl}/api/resume-builder/${docId}/keyword-check`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jobDescription: "Seeking collaborative problem solver for general delivery." }),
+    });
+    const insufficientBody = await insufficientRes.json();
+    assert.equal(insufficientRes.status, 200);
+    assert.equal(insufficientBody.data.score, null);
+    assert.equal(insufficientBody.data.scoringStatus, "insufficient_data");
+    assert.deepEqual(insufficientBody.data.matchedKeywords, []);
+    assert.deepEqual(insufficientBody.data.missingKeywords, []);
+    assert.ok(insufficientBody.data.message);
   });
 });
 

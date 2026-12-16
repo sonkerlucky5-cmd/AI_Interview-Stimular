@@ -636,10 +636,75 @@ test("Resume deleteResumeHandler reuses removeUploadedResumeFiles path containme
     });
     assert.equal(okRes.status, 200);
     assert.equal(fs.existsSync(safeFile), false, "Valid file inside uploadDir must be unlinked");
+
+    // Deleting a resume after physical file was already deleted right after parse must still succeed cleanly
+    const alreadyGoneRes = await invoke({
+      handler: handlers.deleteResumeHandler,
+      method: "delete",
+      path: "/res-1",
+      user: { id: "user-A" },
+    });
+    assert.equal(alreadyGoneRes.status, 200);
   } finally {
     await fs.promises.unlink(outsideFile).catch(() => {});
     await fs.promises.unlink(safeFile).catch(() => {});
     await fs.promises.rmdir(insideDir).catch(() => {});
+  }
+});
+
+test("uploadResumeHandler deletes original uploaded file immediately after DB insert while keeping storage_key for delete safety", async () => {
+  const tmpDir = await fs.promises.mkdtemp(path.join(uploadDir, "post-parse-unlink-"));
+  const uploadedFile = path.join(tmpDir, "candidate_cv.pdf");
+  await fs.promises.writeFile(uploadedFile, "%PDF-1.4\nNode.js PostgreSQL React", "utf8");
+  let deletedRow = false;
+
+  const handlers = createResumeHandlers({
+    resumeModel: {
+      countMonthlyUploadsByUser: async () => 0,
+      create: async (record) => ({ id: "res-ephemeral-1", storage_key: record.storageKey, ...record }),
+      findByIdAndUser: async () => ({ id: "res-ephemeral-1", storage_key: "candidate_cv.pdf" }),
+      hardDelete: async () => { deletedRow = true; return { id: "res-ephemeral-1" }; },
+    },
+    validateSigFn: async () => true,
+    extractTextFn: async () => "Candidate CV\nBuilt APIs with Node.js and PostgreSQL.",
+    withTransactionFn: async (cb) => cb({ query: async () => ({ rows: [] }) }),
+    baseUploadDir: tmpDir,
+  });
+
+  try {
+    const res = await new Promise((resolve, reject) => {
+      const req = {
+        user: { id: "user-A", tier: "free" },
+        file: {
+          originalname: "candidate_cv.pdf",
+          filename: "candidate_cv.pdf",
+          path: uploadedFile,
+          mimetype: "application/pdf",
+          size: 32,
+        },
+      };
+      const out = { statusCode: 200, body: null };
+      const r = {
+        status(code) { out.statusCode = code; return this; },
+        json(payload) { out.body = payload; resolve(out); return this; },
+      };
+      handlers.uploadResumeHandler(req, r, reject);
+    });
+
+    assert.equal(res.statusCode, 201);
+    assert.equal(fs.existsSync(uploadedFile), false, "Original uploaded file must be removed immediately after parsing and DB insert");
+    assert.equal(res.body.data.storageKey, "candidate_cv.pdf");
+
+    const delRes = await invoke({
+      handler: handlers.deleteResumeHandler,
+      method: "delete",
+      path: "/res-ephemeral-1",
+      user: { id: "user-A" },
+    });
+    assert.equal(delRes.status, 200);
+    assert.equal(deletedRow, true);
+  } finally {
+    await fs.promises.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 });
 

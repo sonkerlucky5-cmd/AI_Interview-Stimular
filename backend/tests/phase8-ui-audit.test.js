@@ -150,6 +150,21 @@ test("Navbar & Footer navigation: router-aware /#section links, no dead #testimo
   assert.equal(footerSrc.includes('to="/admin"'), false);
 });
 
+test("Route-level code splitting & reduced-motion Three.js guard plus uploaded-file non-retention notice", () => {
+  const appSrc = fs.readFileSync(path.join(frontendPath, "App.jsx"), "utf8");
+  const heroSrc = fs.readFileSync(path.join(frontendPath, "components/HoloHero.jsx"), "utf8");
+  const canvasSrc = fs.readFileSync(path.join(frontendPath, "components/ThreeSphereCanvas.jsx"), "utf8");
+  const legalSrc = fs.readFileSync(path.join(frontendPath, "pages/Legal.jsx"), "utf8");
+
+  assert.ok(appSrc.includes("lazy(() => import(\"./pages/Home\"))"));
+  assert.ok(appSrc.includes("lazy(() => import(\"./pages/ResumeBuilder\"))"));
+  assert.ok(appSrc.includes("lazy(() => import(\"./pages/Dsa\"))"));
+  assert.ok(appSrc.includes("<Suspense fallback={<Loader"));
+  assert.ok(heroSrc.includes("lazy(() => import(\"./ThreeSphereCanvas\"))"));
+  assert.ok(canvasSrc.includes("prefers-reduced-motion: reduce"));
+  assert.ok(legalSrc.includes("original uploaded file is deleted"));
+});
+
 console.log("--------------------------------------------------");
 console.log(`Phase 8 Tests Finished: ${passed} passed, ${failed} failed`);
 console.log("--------------------------------------------------");
