@@ -1,5 +1,38 @@
 # 10 — Change Log
 
+## [Batch 3A: Live Browser QA Defect Fixes] — 2026-12-17
+
+### Approved Scope
+- Fix the 6 defects identified during live Chrome QA (`Patch roadmap checkbox`, `Lazy route chunk boundary`, `Idempotent interview start`, `Analytics IANA timezone bucketing + real-Postgres integration test`, `Line-level match evidence & roadmap role CTA`, `Production error sanitization & development relative stack paths`), plus unit/integration tests and docs only. No new npm packages, no migrations edited or added, no `.env` edits, and no git commit/push.
+
+### Added / Changed
+- **1. Roadmap Task Checkbox Partial Update (`backend/models/LearningPlan.js`, `backend/controllers/learningPlanController.js`, `frontend/src/pages/LearningRoadmap.jsx`, `backend/tests/phase5-roadmap.test.js`):**
+  - Updated `LearningPlan.update` and `LearningPlan.updateItem` to omit `undefined` keys when building `SET` clauses so `PATCH /api/learning-plans/:id/items/:itemId` with `{"status":"completed"}` never binds `task = NULL` (`23502`).
+  - Updated `updatePlanItemHandler` to validate only provided partial fields (`status`, non-empty `task`, `notes`, `estimatedMinutes`, `targetDate`), enforce ownership (`404 ITEM_NOT_FOUND`), and return updated `planSummary`.
+  - Updated `LearningRoadmap.jsx` to guard duplicate in-flight toggles per item, sync server `progressPercentage`/`completedItems` across active plan & plan list, and display both a toast and an inline `role="alert"` banner on failure.
+- **2. Lazy Route Chunk Error Boundary (`frontend/src/components/ChunkErrorBoundary.jsx`, `frontend/src/App.jsx`, `backend/tests/phase8-ui-audit.test.js`):**
+  - Added `ChunkErrorBoundary` wrapping `<Suspense fallback={<Loader fullscreen label="Loading page..." />}>` around lazy `<Routes>`, performing at most one `sessionStorage`-guarded (`nexa_chunk_reload_attempted`) automatic `window.location.reload()` on dynamic import / chunk failures and rendering an accessible fallback card with a `"Reload page"` button when recovery cannot proceed.
+- **3. Idempotent Interview Start (`backend/models/InterviewQuestion.js`, `backend/controllers/interviewController.js`, `frontend/src/services/interviewService.js`, `frontend/src/pages/InterviewRoom.jsx`, `backend/tests/phase3-interview.test.js`):**
+  - Added `InterviewQuestion.createOrFind` (`ON CONFLICT (interview_id, position) DO NOTHING`) and updated `startInterviewHandler` with in-flight request deduplication (`inFlightStarts`), `200` idempotent replay for `in_progress` sessions + `23505` fallback recovery, and explicit `409` errors (`INTERVIEW_ALREADY_COMPLETED` / `INTERVIEW_ABANDONED`) for finished interviews.
+  - Added `cancelled` cleanup guards in `InterviewRoom.jsx` and in-flight deduplication (`createStartInterviewRequester`) in `interviewService.js` so React StrictMode double-mounts no longer fire concurrent `POST /start` races.
+- **4. Analytics Local Timezone Grouping (`backend/controllers/analyticsController.js`, `frontend/src/services/analyticsService.js`, `backend/tests/phase4-analytics.test.js`, `backend/tests/analytics-integration.test.js`):**
+  - Added `resolveTimeZone` (validated against safe pattern + `Intl.DateTimeFormat` + `Intl.supportedValuesOf`, defaulting cleanly to `"UTC"` if missing or invalid) and `buildWeeklyDateWindow`, querying `(created_at AT TIME ZONE $2)::date` formatted via `to_char` in `getAnalyticsOverview`.
+  - Updated `getAnalyticsOverviewRequest` to send the browser's IANA timezone via `?tz=...` using `Intl.DateTimeFormat().resolvedOptions().timeZone`.
+  - Added unit tests (`phase4-analytics.test.js`) and real PostgreSQL throwaway-DB integration tests (`analytics-integration.test.js`) verifying `01:00 IST` and `23:30 IST` Thursday sessions both bucket onto `Thu` under `Asia/Kolkata` and split cleanly across `Wed`/`Thu` under `UTC`.
+- **5. Match Evidence Excerpts & Roadmap Role CTA (`backend/services/matchingService.js`, `frontend/src/pages/MatchResults.jsx`, `backend/tests/phase2-matching.test.js`):**
+  - Added `extractSkillEvidence` in `matchingService.js` to extract short resume line/sentence excerpts mentioning each matched skill or alias (clipping centered around the match for long lines and omitting unmentioned skills instead of falling back to the top 200 characters).
+  - Updated `MatchResults.jsx` to pass `activeMatch.job_role || activeMatch.job_title || ""` in the `/roadmap?role=...&gaps=...` CTA and load full match details when selecting historical match entries.
+- **6. Error Response Sanitization (`backend/middleware/errorMiddleware.js`, `backend/tests/security-critical.test.js`):**
+  - Updated `errorHandler` to resolve `NODE_ENV` dynamically, suppress `stack`, filesystem paths, and internal messages for `4xx` and `5xx` in `production`, and retain `stack` with absolute filesystem paths converted to repo-relative / scrubbed `<external>` paths in `development`.
+
+### Verification
+- **All 18 Backend Suites Passed from BOTH `backend/` AND Repo Root:**
+  - `admin.test.js` (4/4), `analytics-integration.test.js` (3/3), `auth-recovery.test.js` (5/5), `dsa-runner.test.js` (16/16), `migrations-integration.test.js` (20/20), `migrations-runner.test.js` (6/6), `phase2-matching.test.js` (7/7), `phase3-interview.test.js` (15/15), `phase4-analytics.test.js` (7/7), `phase5-roadmap.test.js` (8/8), `phase6-voice.test.js` (3/3), `phase7-dsa.test.js` (3/3), `phase8-ui-audit.test.js` (14/14), `phase9-release-hardening.test.js` (11/11), `problems-seed.test.js` (10/10), `quota-concurrency.test.js` (8/8), `resume-builder.test.js` (16/16), `security-critical.test.js` (15/15).
+- **Frontend ESLint & Production Build:** `npx eslint src --max-warnings=0` (`0` errors, `0` warnings) and `vite build` (`152` modules, built in `2.32s`).
+- **GitHub Push / Commit:** **NOT PERFORMED.**
+
+---
+
 ## [Batch 2: Mobile & Responsive QA Fixes, Modal/Reveal Polish & Accessibility] — 2026-12-16
 
 ### Approved Scope
