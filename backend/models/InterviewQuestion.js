@@ -27,6 +27,36 @@ class InterviewQuestion {
     return rows[0];
   }
 
+  static async createOrFind({
+    interviewId,
+    position,
+    questionText,
+    category = "General",
+    difficulty = "intermediate",
+    metadata = {},
+  }) {
+    const query = `
+      INSERT INTO interview_questions (
+        interview_id, position, question_text, category, difficulty, metadata
+      ) VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (interview_id, position) DO NOTHING
+      RETURNING *;
+    `;
+    const values = [
+      interviewId,
+      position,
+      questionText,
+      category,
+      difficulty,
+      JSON.stringify(metadata),
+    ];
+    const { rows } = await pool.query(query, values);
+    if (rows[0]) {
+      return rows[0];
+    }
+    return this.findByInterviewAndPosition(interviewId, position);
+  }
+
   static async findByInterviewAndPosition(interviewId, position) {
     const query = `
       SELECT *

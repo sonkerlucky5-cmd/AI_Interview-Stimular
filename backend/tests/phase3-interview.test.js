@@ -1,4 +1,8 @@
 const assert = require("assert");
+const express = require("express");
+const fs = require("fs");
+const path = require("path");
+const { errorHandler } = require("../middleware/errorMiddleware");
 const { env, isUsableGeminiKey, normalizeGeminiApiKey, getUsableGeminiKey } = require("../config/env");
 const {
   generateInterviewQuestion,
@@ -626,8 +630,426 @@ async function runAll() {
     }
   });
 
+  // 11. Idempotent startInterviewHandler + StrictMode concurrent race + frontend dedupe guard
+  await testAsync("startInterviewHandler handles concurrent starts and in_progress sessions idempotently with 200 while rejecting completed/abandoned with 409", async () => {
+    const dbState = {
+      interview: {
+        id: "iv-start-1",
+        user_id: "user-start-1",
+        target_role: "Backend Engineer",
+        interview_type: "technical",
+        difficulty: "intermediate",
+        status: "pending",
+        question_limit: 3,
+      },
+      questions: [],
+    };
+    let generateCalls = 0;
+
+    const handlers = createInterviewHandlers({
+      interviewModel: {
+        findByIdAndUser: async (id, userId) =>
+          id === dbState.interview.id && userId === dbState.interview.user_id ? { ...dbState.interview } : null,
+        updateStatus: async (id, userId, nextStatus) => {
+          dbState.interview.status = nextStatus;
+          return { ...dbState.interview };
+        },
+        getFullSessionDetails: async (id, userId) => {
+          if (id !== dbState.interview.id || userId !== dbState.interview.user_id) return null;
+          return {
+            interview: { ...dbState.interview },
+            items: dbState.questions.map((q) => ({
+              question_id: q.id,
+              position: q.position,
+              question_text: q.question_text,
+              category: q.category,
+              difficulty: q.difficulty,
+              question_metadata: q.metadata,
+              question_created_at: q.created_at,
+              answer_text: q.answer_text || null,
+            })),
+          };
+        },
+      },
+      questionModel: {
+        findByInterviewAndPosition: async (_id, pos) =>
+          dbState.questions.find((q) => q.position === pos) || null,
+        createOrFind: async ({ interviewId, position, questionText, category, difficulty, metadata }) => {
+          const existing = dbState.questions.find((q) => q.position === position);
+          if (existing) return existing;
+          const row = {
+            id: `q-${position}`,
+            interview_id: interviewId,
+            position,
+            question_text: questionText,
+            category,
+            difficulty,
+            metadata,
+            created_at: "2026-12-17T12:00:00Z",
+          };
+          dbState.questions.push(row);
+          return row;
+        },
+      },
+      generateQuestionFn: async ({ position }) => {
+        generateCalls += 1;
+        await new Promise((r) => setTimeout(r, 20));
+        return {
+          questionText: `Generated question ${position}`,
+          category: "Architecture",
+          difficulty: "intermediate",
+          source: "gemini-2.5-flash",
+        };
+      },
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      req.user = { id: "user-start-1" };
+      next();
+    });
+    app.post("/api/interviews/:id/start", handlers.startInterviewHandler);
+    app.use(errorHandler);
+
+    const server = await new Promise((resolve) => {
+      const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+    });
+    try {
+      const baseUrl = `http://127.0.0.1:${server.address().port}`;
+      // Simulate concurrent StrictMode double POST /start
+      const [res1, res2] = await Promise.all([
+        fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" }),
+        fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" }),
+      ]);
+      assert.strictEqual(res1.status, 200);
+      assert.strictEqual(res2.status, 200);
+      const [b1, b2] = await Promise.all([res1.json(), res2.json()]);
+      assert.strictEqual(generateCalls, 1, "Concurrent starts must generate Q1 only once");
+      assert.strictEqual(b1.data.interview.status, "in_progress");
+      assert.strictEqual(b1.data.currentQuestion.id, b2.data.currentQuestion.id);
+
+      // Simulate already in_progress session moving to Q2 and calling /start again
+      dbState.questions[0].answer_text = "My Q1 answer";
+      dbState.questions.push({
+        id: "q-2",
+        interview_id: "iv-start-1",
+        position: 2,
+        question_text: "Generated question 2",
+        category: "Databases",
+        difficulty: "intermediate",
+        metadata: { source: "gemini-2.5-flash" },
+      });
+      const replayRes = await fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" });
+      const replayBody = await replayRes.json();
+      assert.strictEqual(replayRes.status, 200);
+      assert.strictEqual(replayBody.data.currentQuestion.id, "q-2");
+      assert.strictEqual(generateCalls, 1);
+
+      // Completed and abandoned sessions return 409 instead of starting
+      dbState.interview.status = "completed";
+      const completedRes = await fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" });
+      assert.strictEqual(completedRes.status, 409);
+
+      dbState.interview.status = "abandoned";
+      const abandonedRes = await fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" });
+      assert.strictEqual(abandonedRes.status, 409);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+
+    // 23505 recovery path when another worker inserts position 1 between check & insert
+    let createdFallbackUsed = false;
+    const recoveryHandlers = createInterviewHandlers({
+      interviewModel: {
+        findByIdAndUser: async () => ({
+          id: "iv-race-2",
+          user_id: "u1",
+          target_role: "Backend Engineer",
+          interview_type: "technical",
+          difficulty: "intermediate",
+          status: "in_progress",
+        }),
+        getFullSessionDetails: async () => ({ interview: { id: "iv-race-2", status: "in_progress" }, items: [] }),
+      },
+      questionModel: {
+        findByInterviewAndPosition: async () =>
+          createdFallbackUsed ? { id: "q-existing-race", position: 1, question_text: "Existing Q1" } : null,
+        create: async () => {
+          createdFallbackUsed = true;
+          throw Object.assign(new Error("duplicate key"), { code: "23505", constraint: "uq_interview_question_pos" });
+        },
+      },
+      generateQuestionFn: async () => ({
+        questionText: "Race question",
+        category: "Backend",
+        difficulty: "intermediate",
+        source: "gemini-2.5-flash",
+      }),
+    });
+    let racePayload = null;
+    await recoveryHandlers.startInterviewHandler(
+      { params: { id: "iv-race-2" }, user: { id: "u1" } },
+      { status: (code) => ({ json: (body) => { racePayload = { code, body }; } }) },
+      (err) => { throw err; }
+    );
+    assert.strictEqual(racePayload.code, 200);
+    assert.strictEqual(racePayload.body.data.currentQuestion.id, "q-existing-race");
+  });
+
+  await testAsync("Frontend InterviewRoom cancels stale StrictMode effects and interviewService deduplicates concurrent start calls", async () => {
+    const roomSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../frontend/src/pages/InterviewRoom.jsx"),
+      "utf8"
+    );
+    const serviceSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../frontend/src/services/interviewService.js"),
+      "utf8"
+    );
+    assert.ok(roomSrc.includes("let cancelled = false;"));
+    assert.ok(roomSrc.includes("if (cancelled) return;"));
+    assert.ok(serviceSrc.includes("inFlightStartRequests"));
+
+    // Run actual createStartInterviewRequester deduction logic cleanly with mocked postFn
+    const fnStart = serviceSrc.indexOf("export const createStartInterviewRequester");
+    const nextExport = serviceSrc.indexOf("export const createInterviewRequest");
+    const fnBody = serviceSrc
+      .slice(fnStart, nextExport)
+      .replace("export const createStartInterviewRequester", "const createStartInterviewRequester");
+    const inFlightMap = new Map();
+    const createStartInterviewRequester = new Function(
+      "inFlightStartRequests",
+      `${fnBody}\nreturn createStartInterviewRequester;`
+    )(inFlightMap);
+
+    let postCalls = 0;
+    const fakeStart = createStartInterviewRequester(async (url) => {
+      postCalls += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return { data: { success: true, url, call: postCalls } };
+    });
+
+    const [a, b] = await Promise.all([fakeStart("sess-1"), fakeStart("sess-1")]);
+    assert.strictEqual(postCalls, 1, "Concurrent calls for same interview id must send 1 HTTP POST");
+    assert.strictEqual(a.call, 1);
+    assert.strictEqual(b.call, 1);
+
+    const c = await fakeStart("sess-1");
+    assert.strictEqual(postCalls, 2, "Subsequent call after promise settles sends fresh request");
+    assert.strictEqual(c.call, 2);
+  });
+
   console.log("--------------------------------------------------");
   console.log(`Phase 3 Tests Finished: ${passed} passed, ${failed} failed`);
+  // 11. Idempotent startInterviewHandler + StrictMode concurrent race + frontend dedupe guard
+  await testAsync("startInterviewHandler handles concurrent starts and in_progress sessions idempotently with 200 while rejecting completed/abandoned with 409", async () => {
+    const dbState = {
+      interview: {
+        id: "iv-start-1",
+        user_id: "user-start-1",
+        target_role: "Backend Engineer",
+        interview_type: "technical",
+        difficulty: "intermediate",
+        status: "pending",
+        question_limit: 3,
+      },
+      questions: [],
+    };
+    let generateCalls = 0;
+
+    const handlers = createInterviewHandlers({
+      interviewModel: {
+        findByIdAndUser: async (id, userId) =>
+          id === dbState.interview.id && userId === dbState.interview.user_id ? { ...dbState.interview } : null,
+        updateStatus: async (id, userId, nextStatus) => {
+          dbState.interview.status = nextStatus;
+          return { ...dbState.interview };
+        },
+        getFullSessionDetails: async (id, userId) => {
+          if (id !== dbState.interview.id || userId !== dbState.interview.user_id) return null;
+          return {
+            interview: { ...dbState.interview },
+            items: dbState.questions.map((q) => ({
+              question_id: q.id,
+              position: q.position,
+              question_text: q.question_text,
+              category: q.category,
+              difficulty: q.difficulty,
+              question_metadata: q.metadata,
+              question_created_at: q.created_at,
+              answer_text: q.answer_text || null,
+            })),
+          };
+        },
+      },
+      questionModel: {
+        findByInterviewAndPosition: async (_id, pos) =>
+          dbState.questions.find((q) => q.position === pos) || null,
+        createOrFind: async ({ interviewId, position, questionText, category, difficulty, metadata }) => {
+          const existing = dbState.questions.find((q) => q.position === position);
+          if (existing) return existing;
+          const row = {
+            id: `q-${position}`,
+            interview_id: interviewId,
+            position,
+            question_text: questionText,
+            category,
+            difficulty,
+            metadata,
+            created_at: "2026-12-17T12:00:00Z",
+          };
+          dbState.questions.push(row);
+          return row;
+        },
+      },
+      generateQuestionFn: async ({ position }) => {
+        generateCalls += 1;
+        await new Promise((r) => setTimeout(r, 20));
+        return {
+          questionText: `Generated question ${position}`,
+          category: "Architecture",
+          difficulty: "intermediate",
+          source: "gemini-2.5-flash",
+        };
+      },
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      req.user = { id: "user-start-1" };
+      next();
+    });
+    app.post("/api/interviews/:id/start", handlers.startInterviewHandler);
+    app.use(errorHandler);
+
+    const server = await new Promise((resolve) => {
+      const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+    });
+    try {
+      const baseUrl = `http://127.0.0.1:${server.address().port}`;
+      // Simulate concurrent StrictMode double POST /start
+      const [res1, res2] = await Promise.all([
+        fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" }),
+        fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" }),
+      ]);
+      assert.strictEqual(res1.status, 200);
+      assert.strictEqual(res2.status, 200);
+      const [b1, b2] = await Promise.all([res1.json(), res2.json()]);
+      assert.strictEqual(generateCalls, 1, "Concurrent starts must generate Q1 only once");
+      assert.strictEqual(b1.data.interview.status, "in_progress");
+      assert.strictEqual(b1.data.currentQuestion.id, b2.data.currentQuestion.id);
+
+      // Simulate already in_progress session moving to Q2 and calling /start again
+      dbState.questions[0].answer_text = "My Q1 answer";
+      dbState.questions.push({
+        id: "q-2",
+        interview_id: "iv-start-1",
+        position: 2,
+        question_text: "Generated question 2",
+        category: "Databases",
+        difficulty: "intermediate",
+        metadata: { source: "gemini-2.5-flash" },
+      });
+      const replayRes = await fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" });
+      const replayBody = await replayRes.json();
+      assert.strictEqual(replayRes.status, 200);
+      assert.strictEqual(replayBody.data.currentQuestion.id, "q-2");
+      assert.strictEqual(generateCalls, 1);
+
+      // Completed and abandoned sessions return 409 instead of starting
+      dbState.interview.status = "completed";
+      const completedRes = await fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" });
+      assert.strictEqual(completedRes.status, 409);
+
+      dbState.interview.status = "abandoned";
+      const abandonedRes = await fetch(`${baseUrl}/api/interviews/iv-start-1/start`, { method: "POST" });
+      assert.strictEqual(abandonedRes.status, 409);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+
+    // 23505 recovery path when another worker inserts position 1 between check & insert
+    let createdFallbackUsed = false;
+    const recoveryHandlers = createInterviewHandlers({
+      interviewModel: {
+        findByIdAndUser: async () => ({
+          id: "iv-race-2",
+          user_id: "u1",
+          target_role: "Backend Engineer",
+          interview_type: "technical",
+          difficulty: "intermediate",
+          status: "in_progress",
+        }),
+        getFullSessionDetails: async () => ({ interview: { id: "iv-race-2", status: "in_progress" }, items: [] }),
+      },
+      questionModel: {
+        findByInterviewAndPosition: async () =>
+          createdFallbackUsed ? { id: "q-existing-race", position: 1, question_text: "Existing Q1" } : null,
+        create: async () => {
+          createdFallbackUsed = true;
+          throw Object.assign(new Error("duplicate key"), { code: "23505", constraint: "uq_interview_question_pos" });
+        },
+      },
+      generateQuestionFn: async () => ({
+        questionText: "Race question",
+        category: "Backend",
+        difficulty: "intermediate",
+        source: "gemini-2.5-flash",
+      }),
+    });
+    let racePayload = null;
+    await recoveryHandlers.startInterviewHandler(
+      { params: { id: "iv-race-2" }, user: { id: "u1" } },
+      { status: (code) => ({ json: (body) => { racePayload = { code, body }; } }) },
+      (err) => { throw err; }
+    );
+    assert.strictEqual(racePayload.code, 200);
+    assert.strictEqual(racePayload.body.data.currentQuestion.id, "q-existing-race");
+  });
+
+  await testAsync("Frontend InterviewRoom cancels stale StrictMode effects and interviewService deduplicates concurrent start calls", async () => {
+    const roomSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../frontend/src/pages/InterviewRoom.jsx"),
+      "utf8"
+    );
+    const serviceSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../frontend/src/services/interviewService.js"),
+      "utf8"
+    );
+    assert.ok(roomSrc.includes("let cancelled = false;"));
+    assert.ok(roomSrc.includes("if (cancelled) return;"));
+    assert.ok(serviceSrc.includes("inFlightStartRequests"));
+
+    // Run actual createStartInterviewRequester deduction logic cleanly with mocked postFn
+    const fnStart = serviceSrc.indexOf("export const createStartInterviewRequester");
+    const nextExport = serviceSrc.indexOf("export const createInterviewRequest");
+    const fnBody = serviceSrc
+      .slice(fnStart, nextExport)
+      .replace("export const createStartInterviewRequester", "const createStartInterviewRequester");
+    const inFlightMap = new Map();
+    const createStartInterviewRequester = new Function(
+      "inFlightStartRequests",
+      `${fnBody}\nreturn createStartInterviewRequester;`
+    )(inFlightMap);
+
+    let postCalls = 0;
+    const fakeStart = createStartInterviewRequester(async (url) => {
+      postCalls += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return { data: { success: true, url, call: postCalls } };
+    });
+
+    const [a, b] = await Promise.all([fakeStart("sess-1"), fakeStart("sess-1")]);
+    assert.strictEqual(postCalls, 1, "Concurrent calls for same interview id must send 1 HTTP POST");
+    assert.strictEqual(a.call, 1);
+    assert.strictEqual(b.call, 1);
+
+    const c = await fakeStart("sess-1");
+    assert.strictEqual(postCalls, 2, "Subsequent call after promise settles sends fresh request");
+    assert.strictEqual(c.call, 2);
+  });
+
   console.log("--------------------------------------------------");
 
   if (failed > 0) {

@@ -9,6 +9,106 @@ const {
   getEquivalentSkillTerms,
 } = require("./resumeService");
 
+const MAX_EVIDENCE_SNIPPET_LENGTH = 180;
+
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const buildResumeSegments = (resumeText = "") => {
+  const lines = String(resumeText || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const segments = [];
+  for (const line of lines) {
+    if (line.length <= MAX_EVIDENCE_SNIPPET_LENGTH) {
+      segments.push(line);
+      continue;
+    }
+    const sentences = line
+      .split(/(?<=[.?!])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (sentences.length > 1) {
+      segments.push(...sentences);
+    } else {
+      segments.push(line);
+    }
+  }
+  return segments;
+};
+
+const clipExcerptAroundMatch = (segment, terms) => {
+  const clean = String(segment || "").trim();
+  if (!clean) return "";
+  if (clean.length <= MAX_EVIDENCE_SNIPPET_LENGTH) {
+    return clean;
+  }
+
+  let matchIndex = -1;
+  for (const term of terms) {
+    const escaped = escapeRegExp(String(term || "").trim());
+    if (!escaped) continue;
+    const match = new RegExp(`(?<![a-z0-9_+.#-])${escaped}(?![a-z0-9_+#-])(?!\\.[a-z0-9])`, "i").exec(clean);
+    if (match) {
+      matchIndex = match.index;
+      break;
+    }
+  }
+
+  if (matchIndex < 0) {
+    return `${clean.slice(0, MAX_EVIDENCE_SNIPPET_LENGTH - 3).trimEnd()}...`;
+  }
+
+  const half = Math.floor((MAX_EVIDENCE_SNIPPET_LENGTH - 20) / 2);
+  let start = Math.max(0, matchIndex - half);
+  let end = Math.min(clean.length, start + MAX_EVIDENCE_SNIPPET_LENGTH - 6);
+  if (end === clean.length) {
+    start = Math.max(0, end - (MAX_EVIDENCE_SNIPPET_LENGTH - 6));
+  }
+
+  const prefix = start > 0 ? "..." : "";
+  const suffix = end < clean.length ? "..." : "";
+  return `${prefix}${clean.slice(start, end).trim()}${suffix}`;
+};
+
+const extractSkillEvidence = (resumeText = "", matchedSkills = []) => {
+  const segments = buildResumeSegments(resumeText);
+  if (segments.length === 0) return [];
+
+  const evidence = [];
+  const usedIndices = new Set();
+
+  matchedSkills.slice(0, 5).forEach((skill) => {
+    const terms = getEquivalentSkillTerms(skill);
+    const matchingIndices = [];
+    for (let i = 0; i < segments.length; i += 1) {
+      if (terms.some((term) => matchesSkillToken(segments[i], term))) {
+        matchingIndices.push(i);
+      }
+    }
+
+    if (matchingIndices.length === 0) {
+      return;
+    }
+
+    // Prefer a line/segment not already used by a prior skill, falling back to the first match
+    const preferredIdx =
+      matchingIndices.find((idx) => !usedIndices.has(idx)) ?? matchingIndices[0];
+    usedIndices.add(preferredIdx);
+
+    const snippet = clipExcerptAroundMatch(segments[preferredIdx], terms);
+    if (snippet) {
+      evidence.push({
+        skill,
+        snippet,
+      });
+    }
+  });
+
+  return evidence;
+};
+
 const calculateResumeMatch = (resumeText = "", resumeSkills = [], job = {}) => {
   const safeResumeText = String(resumeText || "");
   const safeResumeSkills = Array.isArray(resumeSkills) ? resumeSkills : [];
@@ -89,22 +189,8 @@ const calculateResumeMatch = (resumeText = "", resumeSkills = [], job = {}) => {
 
   score = Math.min(100, Math.max(0, score));
 
-  // Extract evidence snippets for up to 5 matched skills using boundary-safe token matching
-  const evidence = [];
-  const sentences = safeResumeText.split(/(?<=[.?!])\s+/);
-
-  matchedSkills.slice(0, 5).forEach((skill) => {
-    const terms = getEquivalentSkillTerms(skill);
-    const foundSentence = sentences.find((sentence) =>
-      terms.some((term) => matchesSkillToken(sentence, term))
-    );
-    if (foundSentence) {
-      evidence.push({
-        skill,
-        snippet: foundSentence.trim().slice(0, 200),
-      });
-    }
-  });
+  // Extract line-level evidence excerpts mentioning each matched skill (or alias), omitting unmentioned skills
+  const evidence = extractSkillEvidence(safeResumeText, matchedSkills);
 
   // Generate actionable suggestions
   const suggestions = [];
@@ -140,4 +226,5 @@ const calculateResumeMatch = (resumeText = "", resumeSkills = [], job = {}) => {
 
 module.exports = {
   calculateResumeMatch,
+  extractSkillEvidence,
 };

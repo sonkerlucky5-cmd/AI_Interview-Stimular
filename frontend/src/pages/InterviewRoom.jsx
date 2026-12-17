@@ -171,12 +171,16 @@ function InterviewRoom() {
     return () => clearInterval(timerRef.current);
   }, []);
 
-  // Fetch / Resume Session
+  // Fetch / Resume Session (StrictMode-safe cleanup + deduped start)
   useEffect(() => {
+    let cancelled = false;
+
     const initSession = async () => {
       try {
         setIsLoading(true);
         const res = await getInterviewByIdRequest(id);
+        if (cancelled) return;
+
         if (!res.success || !res.data) {
           toast.error("Interview session not found.");
           navigate("/dashboard");
@@ -215,22 +219,33 @@ function InterviewRoom() {
           navigate(`/interviews/${id}/result`);
           return;
         } else {
-          // If pending or starting next question
+          if (cancelled) return;
           const startRes = await startInterviewRequest(id);
+          if (cancelled) return;
           if (startRes.success && startRes.data?.currentQuestion) {
+            if (startRes.data.interview) {
+              setSession(startRes.data.interview);
+            }
             setCurrentQuestion(startRes.data.currentQuestion);
             setAnswerText(readSessionDraft(id, startRes.data.currentQuestion.position));
           }
         }
       } catch (err) {
-        toast.error(getApiErrorMessage(err, "Failed to load interview room."));
-        navigate("/dashboard");
+        if (!cancelled) {
+          toast.error(getApiErrorMessage(err, "Failed to load interview room."));
+          navigate("/dashboard");
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) {
+          setIsLoading(false);
+        }
       }
     };
 
     initSession();
+    return () => {
+      cancelled = true;
+    };
   }, [id, navigate]);
 
   const handleSubmitAnswer = async (e) => {

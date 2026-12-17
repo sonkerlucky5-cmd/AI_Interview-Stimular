@@ -1,5 +1,27 @@
 import api from "./api";
 
+const inFlightStartRequests = new Map();
+
+export const createStartInterviewRequester = (postFn = api.post) => async (id) => {
+  const key = String(id || "");
+  if (key && inFlightStartRequests.has(key)) {
+    return inFlightStartRequests.get(key);
+  }
+  const requestPromise = (async () => {
+    const { data } = await postFn(`/interviews/${id}/start`);
+    return data;
+  })().finally(() => {
+    if (key) {
+      inFlightStartRequests.delete(key);
+    }
+  });
+
+  if (key) {
+    inFlightStartRequests.set(key, requestPromise);
+  }
+  return requestPromise;
+};
+
 export const createInterviewRequest = async (payload) => {
   const { data } = await api.post("/interviews", payload);
   return data;
@@ -15,10 +37,7 @@ export const getInterviewByIdRequest = async (id) => {
   return data;
 };
 
-export const startInterviewRequest = async (id) => {
-  const { data } = await api.post(`/interviews/${id}/start`);
-  return data;
-};
+export const startInterviewRequest = createStartInterviewRequester((url) => api.post(url));
 
 export const submitAnswerRequest = async (id, payload) => {
   const { data } = await api.post(`/interviews/${id}/answers`, payload);

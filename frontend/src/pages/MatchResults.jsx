@@ -5,7 +5,7 @@ import Sidebar from "../components/Sidebar";
 import Loader from "../components/Loader";
 import { getResumesRequest } from "../services/resumeService";
 import { getJobsRequest } from "../services/jobService";
-import { createMatchRequest, getMatchesRequest } from "../services/matchService";
+import { createMatchRequest, getMatchesRequest, getMatchByIdRequest } from "../services/matchService";
 import { getApiErrorMessage } from "../services/api";
 
 function MatchResults() {
@@ -88,6 +88,21 @@ function MatchResults() {
       toast.error(getApiErrorMessage(err, "Failed to compute match."));
     } finally {
       setIsComputing(false);
+    }
+  };
+
+  const handleSelectHistoryMatch = async (matchRow) => {
+    if (matchRow?.match_data && typeof matchRow.match_data === "object") {
+      setActiveMatch(matchRow);
+      return;
+    }
+    try {
+      const res = await getMatchByIdRequest(matchRow.id);
+      if (res.success && res.data) {
+        setActiveMatch(res.data);
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to load match report details."));
     }
   };
 
@@ -392,7 +407,7 @@ function MatchResults() {
                         {activeMatch.match_data?.missingSkills?.length > 0 && (
                           <div style={{ marginTop: "1rem" }}>
                             <Link
-                              to={`/roadmap?role=${encodeURIComponent(activeMatch.job_role || "")}&gaps=${encodeURIComponent((activeMatch.match_data?.missingSkills || []).join(","))}`}
+                              to={`/roadmap?role=${encodeURIComponent(activeMatch.job_role || activeMatch.job_title || "")}&gaps=${encodeURIComponent((activeMatch.match_data?.missingSkills || []).join(","))}`}
                               className="btn btn--outline"
                               style={{ fontSize: "0.82rem", padding: "0.35rem 0.75rem" }}
                             >
@@ -464,7 +479,7 @@ function MatchResults() {
                           alignItems: "center",
                           cursor: "pointer",
                         }}
-                        onClick={() => setActiveMatch(m)}
+                        onClick={() => handleSelectHistoryMatch(m)}
                       >
                         <div>
                           <strong style={{ color: "var(--title)", fontSize: "1.05rem" }}>

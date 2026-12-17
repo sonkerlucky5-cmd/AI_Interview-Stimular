@@ -125,6 +125,7 @@ const runWithUserLock = createUserQuotaLockRunner({
   withTransactionFn,
   useRealDbDefault: interviewModel === Interview,
 });
+const inFlightStarts = new Map();
 const getInterviewStatusHandler = async (req, res, next) => {
   try {
     const aiConfigured = Boolean(isAiConfiguredFn());
@@ -247,48 +248,122 @@ const getInterviewByIdHandler = async (req, res, next) => {
 
 const startInterviewHandler = async (req, res, next) => {
   try {
-    const interview = await interviewModel.findByIdAndUser(req.params.id, req.user.id);
-    if (!interview) {
-      throw new ApiError(404, "Interview session not found.", "INTERVIEW_NOT_FOUND");
-    }
-
-    // Transition state
-    let activeInterview = interview;
-    if (interview.status === "pending") {
-      activeInterview = await interviewModel.updateStatus(interview.id, req.user.id, "in_progress");
-    }
-
-    // Check if Question 1 exists
-    let firstQuestion = await questionModel.findByInterviewAndPosition(interview.id, 1);
-    if (!firstQuestion) {
-      const generated = await generateQuestionFn({
-        targetRole: interview.target_role,
-        interviewType: interview.interview_type,
-        difficulty: interview.difficulty,
-        position: 1,
-        resumeText: interview.resume_parsed_text || "",
-        jobDescription: interview.job_description || "",
-        userId: req.user.id,
-        requestId: req.id || null,
-      });
-
-      firstQuestion = await questionModel.create({
-        interviewId: interview.id,
-        position: 1,
-        questionText: generated.questionText,
-        category: generated.category,
-        difficulty: generated.difficulty,
-        metadata: { source: generated.source },
+    const startKey = `${req.user.id}:${req.params.id}`;
+    if (inFlightStarts.has(startKey)) {
+      const sharedData = await inFlightStarts.get(startKey);
+      return res.status(200).json({
+        success: true,
+        data: sharedData,
       });
     }
 
-    res.status(200).json({
-      success: true,
-      data: {
+    const startPromise = (async () => {
+      const interview = await interviewModel.findByIdAndUser(req.params.id, req.user.id);
+      if (!interview) {
+        throw new ApiError(404, "Interview session not found.", "INTERVIEW_NOT_FOUND");
+      }
+
+      if (interview.status === "completed") {
+        throw new ApiError(
+          409,
+          "Cannot start an interview that has already been completed.",
+          "INTERVIEW_ALREADY_COMPLETED"
+        );
+      }
+
+      if (interview.status === "abandoned") {
+        throw new ApiError(
+          409,
+          "Cannot start an interview that was abandoned.",
+          "INTERVIEW_ABANDONED"
+        );
+      }
+
+      // Transition state only from pending -> in_progress
+      let activeInterview = interview;
+      if (interview.status === "pending") {
+        activeInterview = await interviewModel.updateStatus(interview.id, req.user.id, "in_progress");
+      }
+
+      // Reuse active unanswered (or latest existing) question if already started
+      let currentQuestion = null;
+      if (typeof interviewModel.getFullSessionDetails === "function") {
+        const details = await interviewModel.getFullSessionDetails(interview.id, req.user.id);
+        const items = details?.items || [];
+        const activeItem = items.find((item) => !item.answer_text) || items[items.length - 1];
+        if (activeItem) {
+          currentQuestion = {
+            id: activeItem.question_id,
+            interview_id: interview.id,
+            position: activeItem.position,
+            question_text: activeItem.question_text,
+            category: activeItem.category,
+            difficulty: activeItem.difficulty,
+            metadata: activeItem.question_metadata || null,
+            created_at: activeItem.question_created_at || null,
+          };
+        }
+      }
+
+      if (!currentQuestion) {
+        currentQuestion = await questionModel.findByInterviewAndPosition(interview.id, 1);
+      }
+
+      if (!currentQuestion) {
+        const generated = await generateQuestionFn({
+          targetRole: interview.target_role,
+          interviewType: interview.interview_type,
+          difficulty: interview.difficulty,
+          position: 1,
+          resumeText: interview.resume_parsed_text || "",
+          jobDescription: interview.job_description || "",
+          userId: req.user.id,
+          requestId: req.id || null,
+        });
+
+        const payload = {
+          interviewId: interview.id,
+          position: 1,
+          questionText: generated.questionText,
+          category: generated.category,
+          difficulty: generated.difficulty,
+          metadata: { source: generated.source },
+        };
+
+        try {
+          if (typeof questionModel.createOrFind === "function") {
+            currentQuestion = await questionModel.createOrFind(payload);
+          } else {
+            currentQuestion = await questionModel.create(payload);
+          }
+        } catch (err) {
+          if (err?.code === "23505") {
+            currentQuestion = await questionModel.findByInterviewAndPosition(interview.id, 1);
+            if (!currentQuestion) {
+              throw err;
+            }
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      return {
         interview: activeInterview,
-        currentQuestion: firstQuestion,
-      },
-    });
+        currentQuestion,
+      };
+    })();
+
+    inFlightStarts.set(startKey, startPromise);
+    try {
+      const resultData = await startPromise;
+      return res.status(200).json({
+        success: true,
+        data: resultData,
+      });
+    } finally {
+      inFlightStarts.delete(startKey);
+    }
   } catch (error) {
     next(error);
   }

@@ -1,7 +1,14 @@
 const assert = require("assert");
 const Interview = require("../models/Interview");
+const fs = require("fs");
+const path = require("path");
 const { generateReportSummary, getPrintableHtmlHandler } = require("../controllers/reportController");
-const { computeProgressionAndAverages, createAnalyticsHandlers } = require("../controllers/analyticsController");
+const {
+  resolveTimeZone,
+  buildWeeklyDateWindow,
+  computeProgressionAndAverages,
+  createAnalyticsHandlers,
+} = require("../controllers/analyticsController");
 
 console.log("--------------------------------------------------");
 console.log("Running Phase 4 Analytics & Reports Tests...");
@@ -406,6 +413,81 @@ async function runAll() {
     assert.deepStrictEqual(skRes.data.topStrengths, []);
     assert.deepStrictEqual(skRes.data.practiceGaps, []);
     assert.strictEqual(skRes.data.excludedCount, 2);
+  });
+
+  // 7. Timezone validation & local weekly bucket computation + frontend tz param check
+  await testAsync("resolveTimeZone validates IANA zones, falls back to UTC on invalid input, and analyticsController computes local date windows", async () => {
+    assert.strictEqual(resolveTimeZone("Asia/Kolkata"), "Asia/Kolkata");
+    assert.strictEqual(resolveTimeZone("America/New_York"), "America/New_York");
+    assert.strictEqual(resolveTimeZone("UTC"), "UTC");
+    assert.strictEqual(resolveTimeZone("utc"), "UTC");
+    assert.strictEqual(resolveTimeZone(""), "UTC");
+    assert.strictEqual(resolveTimeZone(null), "UTC");
+    assert.strictEqual(resolveTimeZone("Mars/Olympus"), "UTC");
+    assert.strictEqual(resolveTimeZone("Asia/Kolkata'; DROP TABLE interviews;--"), "UTC");
+
+    // 2026-12-17T18:15:00Z is Thu 2026-12-17 23:45 in IST and Thu 2026-12-17 18:15 in UTC;
+    // whereas 2026-12-17T19:00:00Z is Fri 2026-12-18 00:30 in IST and Thu 2026-12-17 19:00 in UTC.
+    const dec18IstInstant = new Date("2026-12-17T19:00:00Z");
+    const istWin = buildWeeklyDateWindow(dec18IstInstant, "Asia/Kolkata");
+    const utcWin = buildWeeklyDateWindow(dec18IstInstant, "UTC");
+    assert.strictEqual(istWin[6].date, "2026-12-18");
+    assert.strictEqual(istWin[6].day, "Fri");
+    assert.strictEqual(utcWin[6].date, "2026-12-17");
+    assert.strictEqual(utcWin[6].day, "Thu");
+
+    const capturedParams = [];
+    const mockDb = {
+      query: async (sql, params) => {
+        capturedParams.push({ sql, params });
+        if (sql.includes("total_interviews")) {
+          return { rows: [{ total_interviews: "2", completed_count: "2", in_progress_count: "0", abandoned_count: "0", pending_count: "0" }] };
+        }
+        if (sql.includes("weekly_activity")) {
+          return { rows: [{ day: "2026-12-18", count: 2 }] };
+        }
+        if (sql.includes("excluded_answer_count")) {
+          return { rows: [{ ai_evaluated_answer_count: 0, excluded_answer_count: 0 }] };
+        }
+        return { rows: [] };
+      },
+    };
+
+    const handlers = createAnalyticsHandlers({
+      db: mockDb,
+      getNow: () => dec18IstInstant.getTime(),
+    });
+
+    let body = null;
+    await handlers.getAnalyticsOverview(
+      { user: { id: "u-tz" }, query: { tz: "Asia/Kolkata" } },
+      { status: () => ({ json: (b) => { body = b; } }) },
+      (err) => { throw err; }
+    );
+    const weeklyCall = capturedParams.find((c) => c.sql.includes("weekly_activity"));
+    assert.strictEqual(weeklyCall.params[1], "Asia/Kolkata");
+    assert.strictEqual(weeklyCall.params[3], "2026-12-18");
+    assert.strictEqual(body.data.metrics.timezone, "Asia/Kolkata");
+    assert.strictEqual(body.data.weeklyActivity[6].date, "2026-12-18");
+    assert.strictEqual(body.data.weeklyActivity[6].count, 2);
+
+    // Invalid tz defaults safely to UTC
+    let fallbackBody = null;
+    await handlers.getAnalyticsOverview(
+      { user: { id: "u-tz" }, query: { tz: "Invalid/Timezone" } },
+      { status: () => ({ json: (b) => { fallbackBody = b; } }) },
+      (err) => { throw err; }
+    );
+    assert.strictEqual(fallbackBody.data.metrics.timezone, "UTC");
+    assert.strictEqual(fallbackBody.data.weeklyActivity[6].date, "2026-12-17");
+
+    // Verify frontend analyticsService sends tz query parameter from Intl
+    const analyticsServiceSrc = fs.readFileSync(
+      path.resolve(__dirname, "../../frontend/src/services/analyticsService.js"),
+      "utf8"
+    );
+    assert.ok(analyticsServiceSrc.includes("Intl.DateTimeFormat().resolvedOptions().timeZone"));
+    assert.ok(analyticsServiceSrc.includes("params: tz ? { tz } : undefined"));
   });
 
   console.log("--------------------------------------------------");

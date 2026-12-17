@@ -813,6 +813,71 @@ test("errorMiddleware limits duplicate-email message to email constraint and for
   }
 });
 
+test("errorMiddleware strips stacks, file paths, and internal messages in production for 4xx/5xx and relativizes paths in development", async () => {
+  const priorProcEnv = process.env.NODE_ENV;
+  const repoRoot = path.resolve(__dirname, "../..");
+  const absBackendFile = path.join(repoRoot, "backend", "controllers", "reportController.js");
+
+  // 1. Production mode: no stack, no file paths, no internal messages for 4xx or 5xx
+  process.env.NODE_ENV = "production";
+  try {
+    const err500Res = await invoke({
+      handler: (_req, _res, next) => {
+        const dbErr = new Error(`ECONNREFUSED 10.0.0.9:5432 while reading ${absBackendFile}:42`);
+        dbErr.stack = `Error: ${dbErr.message}\n    at loadReport (${absBackendFile}:42:11)`;
+        next(dbErr);
+      },
+    });
+    const err500Text = await err500Res.text();
+    const err500Json = JSON.parse(err500Text);
+    assert.equal(err500Res.status, 500);
+    assert.equal("stack" in err500Json, false, "Production 500 JSON must not expose stack");
+    assert.equal(err500Json.message, "Internal server error.");
+    assert.equal(err500Text.includes("ECONNREFUSED"), false);
+    assert.equal(err500Text.includes(repoRoot), false);
+    assert.equal(err500Text.includes("reportController.js"), false);
+
+    const err400Res = await invoke({
+      handler: (_req, _res, next) => {
+        const bad400 = new ApiError(400, `ENOENT: failed to read ${absBackendFile}`, "BAD_INPUT", {
+          trace: `at ${absBackendFile}:19:3`,
+          stack: "should-be-redacted",
+        });
+        next(bad400);
+      },
+    });
+    const err400Text = await err400Res.text();
+    const err400Json = JSON.parse(err400Text);
+    assert.equal(err400Res.status, 400);
+    assert.equal("stack" in err400Json, false, "Production 4xx JSON must not expose stack");
+    assert.equal(err400Text.includes(repoRoot), false, "Production 4xx must not leak repo path");
+    assert.equal(err400Text.includes("ENOENT"), false, "Production 4xx must not expose internal FS message");
+    assert.equal(err400Text.includes("reportController.js"), false);
+  } finally {
+    process.env.NODE_ENV = priorProcEnv;
+  }
+
+  // 2. Development mode: keep stack, replace absolute filesystem paths with relative paths
+  process.env.NODE_ENV = "development";
+  try {
+    const devRes = await invoke({
+      handler: (_req, _res, next) => {
+        const err = new ApiError(404, "Interview session not found.", "INTERVIEW_NOT_FOUND");
+        err.stack = `Error: Interview session not found.\n    at getPrintableHtmlHandler (${absBackendFile}:121:13)\n    at Layer.handle (C:\\Users\\DemoUser\\outside\\router.js:55:9)`;
+        next(err);
+      },
+    });
+    const devJson = await devRes.json();
+    assert.equal(devRes.status, 404);
+    assert.equal(typeof devJson.stack, "string", "Development mode must preserve stack");
+    assert.equal(devJson.stack.includes("backend/controllers/reportController.js:121:13"), true);
+    assert.equal(devJson.stack.includes(repoRoot), false, "Development stack must not include absolute repo root");
+    assert.equal(devJson.stack.includes("C:\\Users\\DemoUser"), false, "Development stack must strip external absolute paths");
+  } finally {
+    process.env.NODE_ENV = priorProcEnv;
+  }
+});
+
 (async () => {
   let failed = 0;
   for (const item of tests) {

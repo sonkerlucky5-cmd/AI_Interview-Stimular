@@ -1,4 +1,6 @@
 const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
 const {
   extractSkillsAndEntities,
   matchesSkillToken,
@@ -162,6 +164,78 @@ test("Synonym/alias map normalizes and matches equivalent tech skills in both di
   assert.deepStrictEqual(match.matchedSkills, ["React", "JavaScript", "PostgreSQL", "Kubernetes"]);
   assert.deepStrictEqual(match.missingSkills, []);
   assert.strictEqual(match.score, 85);
+});
+
+// 7. Evidence snippets must extract resume lines mentioning each skill/alias, omit missing excerpts, and pass JD role to roadmap CTA
+test("Evidence extraction cites skill-specific resume lines (and aliases) instead of repeating header and omits unmentioned skills", () => {
+  const sampleResumeText = [
+    "Jordan Patel",
+    "Software Engineer @ CloudScale Systems | Austin, TX",
+    "SUMMARY",
+    "Software Engineer focusing on modular web systems and reliable delivery",
+    "SKILLS",
+    "Programming Languages: TypeScript, Python",
+    "Libraries & Frameworks: ReactJS, Node.js, Express",
+    "Databases & Cloud: Postgres, Docker, AWS",
+    "EXPERIENCE",
+    "Built high-throughput REST APIs in Node.js backed by PostgreSQL clusters and Redis.",
+    "Containerized background workers with Docker for consistent CI staging.",
+  ].join("\n");
+
+  const match = calculateResumeMatch(
+    sampleResumeText,
+    ["React", "TypeScript", "Node.js", "PostgreSQL", "Docker", "GraphQL"],
+    {
+      title: "Senior Fullstack Engineer",
+      description: "Need React, TypeScript, Node.js, PostgreSQL, Docker, GraphQL, and Kubernetes.",
+      requirements: ["React", "TypeScript", "Node.js", "PostgreSQL", "Docker", "GraphQL"],
+    }
+  );
+
+  // First 5 matched skills (React, TypeScript, Node.js, PostgreSQL, Docker) each get an excerpt mentioning the skill/alias
+  assert.strictEqual(match.evidence.length, 5);
+  for (const item of match.evidence) {
+    assert.strictEqual(item.snippet.startsWith("Jordan Patel"), false, `Snippet for ${item.skill} must not fall back to header`);
+  }
+  const bySkill = Object.fromEntries(match.evidence.map((e) => [e.skill, e.snippet]));
+  assert.ok(bySkill.React.includes("ReactJS"), "React evidence must match alias ReactJS line");
+  assert.ok(bySkill.TypeScript.includes("TypeScript"));
+  assert.ok(bySkill["Node.js"].includes("Node.js"));
+  assert.ok(bySkill.PostgreSQL.includes("Postgres") || bySkill.PostgreSQL.includes("PostgreSQL"));
+  assert.ok(bySkill.Docker.includes("Docker"));
+
+  // Skill present only in resumeSkills metadata but absent from resumeText must be omitted from evidence
+  const skillOnlyMatch = calculateResumeMatch(
+    "Built TypeScript services for analytics.",
+    ["TypeScript", "GraphQL"],
+    {
+      title: "API Engineer",
+      description: "GraphQL and TypeScript",
+      requirements: ["GraphQL", "TypeScript"],
+    }
+  );
+  assert.deepStrictEqual(skillOnlyMatch.matchedSkills, ["GraphQL", "TypeScript"]);
+  assert.strictEqual(skillOnlyMatch.evidence.length, 1, "GraphQL without resume text mention must be omitted");
+  assert.strictEqual(skillOnlyMatch.evidence[0].skill, "TypeScript");
+
+  // Long single-line paragraph clips around matched term instead of taking leading chars
+  const longResume = `${"Intro header text ".repeat(20)} Deployed Kubernetes operators for multi-region failover.`;
+  const longMatch = calculateResumeMatch(longResume, ["Kubernetes"], {
+    title: "Platform Engineer",
+    description: "Kubernetes",
+    requirements: ["Kubernetes"],
+  });
+  assert.strictEqual(longMatch.evidence.length, 1);
+  assert.ok(longMatch.evidence[0].snippet.includes("Kubernetes"));
+  assert.ok(longMatch.evidence[0].snippet.length <= 185);
+
+  // Verify MatchResults.jsx passes JD job_title in the roadmap CTA query param
+  const matchResultsSrc = fs.readFileSync(
+    path.resolve(__dirname, "../../frontend/src/pages/MatchResults.jsx"),
+    "utf8"
+  );
+  assert.ok(matchResultsSrc.includes("activeMatch.job_role || activeMatch.job_title"));
+  assert.ok(matchResultsSrc.includes("/roadmap?role="));
 });
 
 console.log("--------------------------------------------------");

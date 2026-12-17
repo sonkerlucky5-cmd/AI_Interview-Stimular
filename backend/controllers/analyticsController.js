@@ -1,5 +1,60 @@
 const { pool } = require("../config/db");
 
+const SAFE_TZ_RE = /^(?:UTC|GMT|Etc\/GMT(?:[+-]\d{1,2})?|Etc\/UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){1,2})$/;
+const SUPPORTED_TIMEZONES =
+  typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function"
+    ? new Set(Intl.supportedValuesOf("timeZone").map((z) => z.toLowerCase()))
+    : null;
+
+const resolveTimeZone = (rawTz) => {
+  if (typeof rawTz !== "string") return "UTC";
+  const candidate = rawTz.trim();
+  if (!candidate || candidate.length > 64 || !SAFE_TZ_RE.test(candidate)) {
+    return "UTC";
+  }
+  const upper = candidate.toUpperCase();
+  if (upper === "UTC" || upper === "GMT" || upper === "ETC/UTC") {
+    return "UTC";
+  }
+  try {
+    const formatter = new Intl.DateTimeFormat("en-US", { timeZone: candidate });
+    const resolved = formatter.resolvedOptions()?.timeZone;
+    if (!resolved) return "UTC";
+    if (
+      SUPPORTED_TIMEZONES &&
+      !SUPPORTED_TIMEZONES.has(resolved.toLowerCase()) &&
+      !SUPPORTED_TIMEZONES.has(candidate.toLowerCase())
+    ) {
+      return "UTC";
+    }
+    return candidate;
+  } catch {
+    return "UTC";
+  }
+};
+
+const buildWeeklyDateWindow = (nowDate = new Date(), timeZone = "UTC") => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(nowDate);
+  const year = Number(parts.find((p) => p.type === "year")?.value || 0);
+  const month = Number(parts.find((p) => p.type === "month")?.value || 0);
+  const day = Number(parts.find((p) => p.type === "day")?.value || 0);
+
+  const days = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const calDate = new Date(Date.UTC(year, month - 1, day - offset));
+    days.push({
+      date: calDate.toISOString().slice(0, 10),
+      day: calDate.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
+    });
+  }
+  return days;
+};
+
 const computeProgressionAndAverages = (rows = [], provenanceCounts = {}) => {
   const history = [];
   let completedExcludedCount = 0;
@@ -66,10 +121,11 @@ const computeProgressionAndAverages = (rows = [], provenanceCounts = {}) => {
   };
 };
 
-const createAnalyticsHandlers = ({ db = pool } = {}) => {
+const createAnalyticsHandlers = ({ db = pool, getNow = () => Date.now() } = {}) => {
 const getAnalyticsOverview = async (req, res, next) => {
   try {
     const userId = req.user.id;
+    let timeZone = resolveTimeZone(req.query?.tz || req.headers?.["x-timezone"]);
 
     // 1. Session status counts
     const statusCountsQuery = `
@@ -184,35 +240,53 @@ const getAnalyticsOverview = async (req, res, next) => {
       excludedAnswerCount,
     } = computeProgressionAndAverages(scoresRes.rows, provenanceRes.rows[0] || {});
 
-    const weeklyRes = await db.query(
-      `
-        SELECT timezone('UTC', created_at)::date AS day, COUNT(*)::int AS count
-        FROM interviews
-        WHERE user_id = $1
-          AND created_at >= (CURRENT_TIMESTAMP - INTERVAL '6 days')
-        GROUP BY day
-      `,
-      [userId]
-    );
+    const nowDate = new Date(getNow());
+    let weeklyWindow = buildWeeklyDateWindow(nowDate, timeZone);
+
+    let weeklyRes;
+    const weeklySql = `
+      /* weekly_activity */
+      SELECT to_char((created_at AT TIME ZONE $2)::date, 'YYYY-MM-DD') AS day, COUNT(*)::int AS count
+      FROM interviews
+      WHERE user_id = $1
+        AND (created_at AT TIME ZONE $2)::date >= $3::date
+        AND (created_at AT TIME ZONE $2)::date <= $4::date
+      GROUP BY 1
+    `;
+    try {
+      weeklyRes = await db.query(weeklySql, [
+        userId,
+        timeZone,
+        weeklyWindow[0].date,
+        weeklyWindow[weeklyWindow.length - 1].date,
+      ]);
+    } catch (tzErr) {
+      if (tzErr?.code === "22023" && timeZone !== "UTC") {
+        timeZone = "UTC";
+        weeklyWindow = buildWeeklyDateWindow(nowDate, "UTC");
+        weeklyRes = await db.query(weeklySql, [
+          userId,
+          "UTC",
+          weeklyWindow[0].date,
+          weeklyWindow[weeklyWindow.length - 1].date,
+        ]);
+      } else {
+        throw tzErr;
+      }
+    }
+
     const weeklyMap = new Map(
-      weeklyRes.rows.map((row) => {
+      (weeklyRes.rows || []).map((row) => {
         const raw = row.day;
         const key = raw instanceof Date ? raw.toISOString().slice(0, 10) : String(raw).slice(0, 10);
         return [key, Number(row.count)];
       })
     );
-    const weeklyActivity = [];
-    for (let offset = 6; offset >= 0; offset -= 1) {
-      const date = new Date();
-      date.setUTCHours(0, 0, 0, 0);
-      date.setUTCDate(date.getUTCDate() - offset);
-      const key = date.toISOString().slice(0, 10);
-      weeklyActivity.push({
-        date: key,
-        day: date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
-        count: weeklyMap.get(key) || 0,
-      });
-    }
+    const weeklyActivity = weeklyWindow.map((entry) => ({
+      date: entry.date,
+      day: entry.day,
+      count: weeklyMap.get(entry.date) || 0,
+    }));
 
     res.status(200).json({
       success: true,
@@ -227,6 +301,7 @@ const getAnalyticsOverview = async (req, res, next) => {
           aiScoredSessionCount,
           aiEvaluatedAnswerCount,
           excludedAnswerCount,
+          timezone: timeZone,
           isSmallSample: aiScoredSessionCount < 3,
           sampleNotice:
             aiScoredSessionCount < 3
@@ -309,6 +384,8 @@ const getSkillsAnalytics = async (req, res, next) => {
 };
 
 module.exports = {
+  resolveTimeZone,
+  buildWeeklyDateWindow,
   computeProgressionAndAverages,
   createAnalyticsHandlers,
   ...createAnalyticsHandlers(),
