@@ -159,10 +159,88 @@ test("Route-level code splitting & reduced-motion Three.js guard plus uploaded-f
   assert.ok(appSrc.includes("lazy(() => import(\"./pages/Home\"))"));
   assert.ok(appSrc.includes("lazy(() => import(\"./pages/ResumeBuilder\"))"));
   assert.ok(appSrc.includes("lazy(() => import(\"./pages/Dsa\"))"));
+  assert.ok(appSrc.includes("<ChunkErrorBoundary resetKey={location.pathname}>"));
   assert.ok(appSrc.includes("<Suspense fallback={<Loader"));
   assert.ok(heroSrc.includes("lazy(() => import(\"./ThreeSphereCanvas\"))"));
   assert.ok(canvasSrc.includes("prefers-reduced-motion: reduce"));
   assert.ok(legalSrc.includes("original uploaded file is deleted"));
+});
+
+test("ChunkErrorBoundary detects chunk errors, performs single sessionStorage-guarded reload, and renders Reload page fallback", () => {
+  const boundarySrc = fs.readFileSync(path.join(frontendPath, "components/ChunkErrorBoundary.jsx"), "utf8");
+  const appSrc = fs.readFileSync(path.join(frontendPath, "App.jsx"), "utf8");
+
+  // Ensure ChunkErrorBoundary wraps Suspense around lazy <Routes> and preserves Loader fallback
+  const boundaryIdx = appSrc.indexOf("<ChunkErrorBoundary");
+  const suspenseIdx = appSrc.indexOf("<Suspense fallback={<Loader");
+  const routesIdx = appSrc.indexOf("<Routes>");
+  assert.ok(boundaryIdx !== -1 && suspenseIdx !== -1 && routesIdx !== -1);
+  assert.ok(boundaryIdx < suspenseIdx && suspenseIdx < routesIdx);
+  assert.ok(boundarySrc.includes("Reload page"));
+
+  // Execute the static chunk detection and sessionStorage guard methods directly
+  const staticStart = boundarySrc.indexOf("const CHUNK_RELOAD_STORAGE_KEY");
+  const ctorStart = boundarySrc.indexOf("  constructor(props)");
+  assert.ok(staticStart !== -1 && ctorStart !== -1 && staticStart < ctorStart);
+  const helperCode = `${boundarySrc.slice(staticStart, ctorStart)}\n}\nreturn ChunkErrorBoundary;`;
+  const ChunkErrorBoundaryStatic = new Function("Component", helperCode)(class {});
+
+  assert.strictEqual(
+    ChunkErrorBoundaryStatic.isChunkLoadError(
+      new TypeError("Failed to fetch dynamically imported module: http://localhost:5173/src/pages/Analytics.jsx")
+    ),
+    true
+  );
+  assert.strictEqual(
+    ChunkErrorBoundaryStatic.isChunkLoadError(
+      Object.assign(new Error("Loading chunk 12 failed."), { name: "ChunkLoadError" })
+    ),
+    true
+  );
+  assert.strictEqual(
+    ChunkErrorBoundaryStatic.isChunkLoadError(new Error("Cannot read properties of undefined")),
+    false
+  );
+
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  };
+  let reloadCount = 0;
+
+  // Non-chunk error must never trigger auto-reload
+  assert.strictEqual(
+    ChunkErrorBoundaryStatic.attemptSingleChunkReload(
+      new Error("Render bug"),
+      mockStorage,
+      () => {
+        reloadCount += 1;
+      }
+    ),
+    false
+  );
+  assert.strictEqual(reloadCount, 0);
+
+  // First chunk error triggers exactly 1 auto-reload and marks sessionStorage
+  const chunkErr = new TypeError("Failed to fetch dynamically imported module");
+  assert.strictEqual(
+    ChunkErrorBoundaryStatic.attemptSingleChunkReload(chunkErr, mockStorage, () => {
+      reloadCount += 1;
+    }),
+    true
+  );
+  assert.strictEqual(reloadCount, 1);
+  assert.strictEqual(mockStorage.getItem(ChunkErrorBoundaryStatic.CHUNK_RELOAD_STORAGE_KEY), "1");
+
+  // Second chunk error in same session is blocked from looping
+  assert.strictEqual(
+    ChunkErrorBoundaryStatic.attemptSingleChunkReload(chunkErr, mockStorage, () => {
+      reloadCount += 1;
+    }),
+    false
+  );
+  assert.strictEqual(reloadCount, 1);
 });
 
 console.log("--------------------------------------------------");

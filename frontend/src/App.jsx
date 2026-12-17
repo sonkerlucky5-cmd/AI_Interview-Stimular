@@ -9,6 +9,7 @@ import ScrollProgress from "./components/ScrollProgress";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import Loader from "./components/Loader";
+import ChunkErrorBoundary from "./components/ChunkErrorBoundary";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import useSmoothScroll from "./hooks/useSmoothScroll";
@@ -112,8 +113,9 @@ function AppContent() {
       )}
 
       <main className="app-main">
-        <Suspense fallback={<Loader fullscreen label="Loading page..." />}>
-          <Routes>
+        <ChunkErrorBoundary resetKey={location.pathname}>
+          <Suspense fallback={<Loader fullscreen label="Loading page..." />}>
+            <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -147,8 +149,9 @@ function AppContent() {
           </Route>
 
           <Route path="*" element={<NotFound />} />
-        </Routes>
-        </Suspense>
+            </Routes>
+          </Suspense>
+        </ChunkErrorBoundary>
       </main>
     </div>
   );
