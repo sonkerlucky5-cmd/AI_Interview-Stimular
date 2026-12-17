@@ -26,6 +26,8 @@ function LearningRoadmap() {
   const [isLoading, setIsLoading] = useState(true);
   const [isPlanLoading, setIsPlanLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [togglingItemIds, setTogglingItemIds] = useState(() => new Set());
+  const [toggleError, setToggleError] = useState("");
 
   // Generator Modal state
   const [showCreateModal, setShowCreateModal] = useState(() => Boolean(searchParams.get("role")));
@@ -146,33 +148,81 @@ function LearningRoadmap() {
 
   // Toggle item completion
   const handleToggleItem = async (item) => {
+    if (!activePlan?.id || togglingItemIds.has(item.id)) return;
     const newStatus = item.status === "completed" ? "pending" : "completed";
+    setToggleError("");
+    setTogglingItemIds((prev) => {
+      const next = new Set(prev);
+      next.add(item.id);
+      return next;
+    });
+
     try {
       const res = await updateLearningPlanItemRequest(activePlan.id, item.id, {
         status: newStatus,
       });
       if (res.success) {
+        const serverItem = res.data?.item;
+        const summary = res.data?.planSummary;
         toast.success(newStatus === "completed" ? "🎉 Task completed!" : "Task marked pending.");
-        // Update local state optimistically
-        setActivePlan((prev) => {
-          if (!prev) return prev;
-          const updatedItems = prev.items.map((it) =>
-            it.id === item.id ? { ...it, status: newStatus } : it
-          );
-          const completedCount = updatedItems.filter((it) => it.status === "completed").length;
-          return {
-            ...prev,
-            items: updatedItems,
-            completedItems: completedCount,
-            progressPercentage:
-              updatedItems.length > 0
-                ? Math.round((completedCount / updatedItems.length) * 100)
-                : 0,
-          };
-        });
+
+        const currentItems = activePlan.items || [];
+        const updatedItems = currentItems.map((it) =>
+          it.id === item.id
+            ? { ...it, ...(serverItem || {}), status: serverItem?.status || newStatus }
+            : it
+        );
+        const totalItems = summary?.totalItems ?? updatedItems.length;
+        const completedItems =
+          summary?.completedItems ??
+          updatedItems.filter((it) => it.status === "completed").length;
+        const progressPercentage =
+          summary?.progressPercentage ??
+          (totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0);
+
+        setActivePlan((prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.map((it) =>
+                  it.id === item.id
+                    ? { ...it, ...(serverItem || {}), status: serverItem?.status || newStatus }
+                    : it
+                ),
+                totalItems,
+                completedItems,
+                progressPercentage,
+              }
+            : prev
+        );
+
+        setPlans((prevPlans) =>
+          prevPlans.map((plan) =>
+            plan.id === activePlan.id
+              ? {
+                  ...plan,
+                  totalItems,
+                  completedItems,
+                  progressPercentage,
+                }
+              : plan
+          )
+        );
+      } else {
+        const errMsg = res.message || "Failed to update task status.";
+        setToggleError(errMsg);
+        toast.error(errMsg);
       }
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to update task status."));
+      const errMsg = getApiErrorMessage(err, "Failed to update task status.");
+      setToggleError(errMsg);
+      toast.error(errMsg);
+    } finally {
+      setTogglingItemIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     }
   };
 
@@ -542,6 +592,41 @@ function LearningRoadmap() {
                     )}
                   </div>
 
+                  {toggleError && (
+                    <div
+                      role="alert"
+                      style={{
+                        padding: "0.85rem 1.1rem",
+                        borderRadius: "10px",
+                        background: "rgba(255, 77, 109, 0.12)",
+                        border: "1px solid rgba(255, 77, 109, 0.35)",
+                        color: "var(--danger)",
+                        marginBottom: "1rem",
+                        fontSize: "0.9rem",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "0.75rem",
+                      }}
+                    >
+                      <span>{toggleError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setToggleError("")}
+                        aria-label="Dismiss roadmap update error"
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "inherit",
+                          cursor: "pointer",
+                          fontWeight: 700,
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
+
                   {/* Filter Tabs */}
                   <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.25rem", flexWrap: "wrap" }}>
                     {[
@@ -633,13 +718,14 @@ function LearningRoadmap() {
                                   <input
                                     type="checkbox"
                                     checked={isDone}
+                                    disabled={togglingItemIds.has(taskItem.id)}
                                     onChange={() => handleToggleItem(taskItem)}
                                     style={{
                                       marginTop: "0.3rem",
                                       width: "18px",
                                       height: "18px",
                                       accentColor: "var(--accent-mint)",
-                                      cursor: "pointer",
+                                      cursor: togglingItemIds.has(taskItem.id) ? "wait" : "pointer",
                                     }}
                                     id={`task-${taskItem.id}`}
                                   />

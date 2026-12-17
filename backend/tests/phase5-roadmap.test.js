@@ -1,4 +1,8 @@
 const assert = require("assert");
+const express = require("express");
+const LearningPlan = require("../models/LearningPlan");
+const { createLearningPlanHandlers } = require("../controllers/learningPlanController");
+const { errorHandler } = require("../middleware/errorMiddleware");
 const { env, getUsableGeminiKey } = require("../config/env");
 const { getDefaultGeminiClient } = require("../services/aiService");
 const {
@@ -226,8 +230,280 @@ test("Validation guardrails enforce minutes bounds [15, 480] and targetRole", ()
     failed++;
   }
 
+  try {
+    // Verify LearningPlan.updateItem SQL omits undefined columns so status-only PATCH never sends task=NULL
+    const sqlQueries = [];
+    const mockDbQuery = async (sql, params) => {
+      sqlQueries.push({ sql: String(sql), params });
+      if (String(sql).includes("SELECT id FROM learning_plans")) {
+        return { rows: params[1] === "owner-1" ? [{ id: params[0] }] : [] };
+      }
+      return {
+        rows: [
+          {
+            id: params[0],
+            plan_id: params[1],
+            task: "Practice Kubernetes deployments",
+            status: params[2],
+            completed_at: "2026-12-17T12:00:00Z",
+          },
+        ],
+      };
+    };
+
+    const sqlRow = await LearningPlan.updateItem(
+      "item-1",
+      "plan-1",
+      "owner-1",
+      { status: "completed", task: undefined, notes: undefined },
+      mockDbQuery
+    );
+    assert.strictEqual(sqlRow.status, "completed");
+    const updateSqlCall = sqlQueries.find((q) => q.sql.includes("UPDATE learning_plan_items"));
+    assert.ok(updateSqlCall, "Should issue UPDATE learning_plan_items query");
+    assert.strictEqual(updateSqlCall.sql.includes("task ="), false, "Partial update must never overwrite task with undefined/NULL");
+    assert.ok(updateSqlCall.sql.includes("completed_at = CURRENT_TIMESTAMP"));
+    assert.deepStrictEqual(updateSqlCall.params, ["item-1", "plan-1", "completed"]);
+
+    const deniedRow = await LearningPlan.updateItem(
+      "item-1",
+      "plan-1",
+      "attacker-2",
+      { status: "completed" },
+      mockDbQuery
+    );
+    assert.strictEqual(deniedRow, null, "Non-owner update must be rejected");
+
+    // End-to-end HTTP controller test for PATCH /api/learning-plans/:id/items/:itemId
+    const planState = {
+      id: "plan-1",
+      user_id: "owner-1",
+      items: [
+        { id: "item-1", plan_id: "plan-1", task: "Task 1", status: "pending", completed_at: null },
+        { id: "item-2", plan_id: "plan-1", task: "Task 2", status: "pending", completed_at: null },
+      ],
+    };
+    const fakePlanModel = {
+      updateItem: async (itemId, planId, userId, updates) => {
+        if (planId !== planState.id || userId !== planState.user_id) return null;
+        if ("task" in updates && updates.task === undefined) {
+          throw new Error("Controller must strip undefined task from partial updates");
+        }
+        const target = planState.items.find((it) => it.id === itemId);
+        if (!target) return null;
+        Object.assign(target, updates);
+        target.completed_at = target.status === "completed" ? "2026-12-17T12:00:00Z" : null;
+        return { ...target };
+      },
+      findById: async (planId, userId) => {
+        if (planId !== planState.id || userId !== planState.user_id) return null;
+        const total = planState.items.length;
+        const completed = planState.items.filter((it) => it.status === "completed").length;
+        return {
+          ...planState,
+          totalItems: total,
+          completedItems: completed,
+          progressPercentage: Math.round((completed / total) * 100),
+        };
+      },
+    };
+
+    const handlers = createLearningPlanHandlers({ planModel: fakePlanModel });
+    const app = express();
+    app.use(express.json());
+    let activeUserId = "owner-1";
+    app.use((req, _res, next) => {
+      req.user = { id: activeUserId };
+      next();
+    });
+    app.patch("/api/learning-plans/:id/items/:itemId", handlers.updatePlanItemHandler);
+    app.use(errorHandler);
+
+    const server = await new Promise((resolve) => {
+      const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+    });
+    try {
+      const baseUrl = `http://127.0.0.1:${server.address().port}`;
+      const okRes = await fetch(`${baseUrl}/api/learning-plans/plan-1/items/item-1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "completed" }),
+      });
+      const okBody = await okRes.json();
+      assert.strictEqual(okRes.status, 200);
+      assert.strictEqual(okBody.data.item.status, "completed");
+      assert.strictEqual(okBody.data.planSummary.completedItems, 1);
+      assert.strictEqual(okBody.data.planSummary.progressPercentage, 50);
+
+      const badStatusRes = await fetch(`${baseUrl}/api/learning-plans/plan-1/items/item-1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "done" }),
+      });
+      assert.strictEqual(badStatusRes.status, 400);
+
+      const emptyRes = await fetch(`${baseUrl}/api/learning-plans/plan-1/items/item-1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      assert.strictEqual(emptyRes.status, 400);
+
+      activeUserId = "other-user-2";
+      const otherRes = await fetch(`${baseUrl}/api/learning-plans/plan-1/items/item-1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "pending" }),
+      });
+      assert.strictEqual(otherRes.status, 404);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    console.log("[PASS] updatePlanItemHandler & LearningPlan.updateItem support partial status updates, validation, progress %, and ownership");
+    passed++;
+  } catch (err) {
+    console.error("[FAIL] updatePlanItemHandler partial update:", err.message);
+    failed++;
+  }
+
   console.log("--------------------------------------------------");
   console.log(`Phase 5 Tests Finished: ${passed} passed, ${failed} failed`);
+  try {
+    // Verify LearningPlan.updateItem SQL omits undefined columns so status-only PATCH never sends task=NULL
+    const sqlQueries = [];
+    const mockDbQuery = async (sql, params) => {
+      sqlQueries.push({ sql: String(sql), params });
+      if (String(sql).includes("SELECT id FROM learning_plans")) {
+        return { rows: params[1] === "owner-1" ? [{ id: params[0] }] : [] };
+      }
+      return {
+        rows: [
+          {
+            id: params[0],
+            plan_id: params[1],
+            task: "Practice Kubernetes deployments",
+            status: params[2],
+            completed_at: "2026-12-17T12:00:00Z",
+          },
+        ],
+      };
+    };
+
+    const sqlRow = await LearningPlan.updateItem(
+      "item-1",
+      "plan-1",
+      "owner-1",
+      { status: "completed", task: undefined, notes: undefined },
+      mockDbQuery
+    );
+    assert.strictEqual(sqlRow.status, "completed");
+    const updateSqlCall = sqlQueries.find((q) => q.sql.includes("UPDATE learning_plan_items"));
+    assert.ok(updateSqlCall, "Should issue UPDATE learning_plan_items query");
+    assert.strictEqual(updateSqlCall.sql.includes("task ="), false, "Partial update must never overwrite task with undefined/NULL");
+    assert.ok(updateSqlCall.sql.includes("completed_at = CURRENT_TIMESTAMP"));
+    assert.deepStrictEqual(updateSqlCall.params, ["item-1", "plan-1", "completed"]);
+
+    const deniedRow = await LearningPlan.updateItem(
+      "item-1",
+      "plan-1",
+      "attacker-2",
+      { status: "completed" },
+      mockDbQuery
+    );
+    assert.strictEqual(deniedRow, null, "Non-owner update must be rejected");
+
+    // End-to-end HTTP controller test for PATCH /api/learning-plans/:id/items/:itemId
+    const planState = {
+      id: "plan-1",
+      user_id: "owner-1",
+      items: [
+        { id: "item-1", plan_id: "plan-1", task: "Task 1", status: "pending", completed_at: null },
+        { id: "item-2", plan_id: "plan-1", task: "Task 2", status: "pending", completed_at: null },
+      ],
+    };
+    const fakePlanModel = {
+      updateItem: async (itemId, planId, userId, updates) => {
+        if (planId !== planState.id || userId !== planState.user_id) return null;
+        if ("task" in updates && updates.task === undefined) {
+          throw new Error("Controller must strip undefined task from partial updates");
+        }
+        const target = planState.items.find((it) => it.id === itemId);
+        if (!target) return null;
+        Object.assign(target, updates);
+        target.completed_at = target.status === "completed" ? "2026-12-17T12:00:00Z" : null;
+        return { ...target };
+      },
+      findById: async (planId, userId) => {
+        if (planId !== planState.id || userId !== planState.user_id) return null;
+        const total = planState.items.length;
+        const completed = planState.items.filter((it) => it.status === "completed").length;
+        return {
+          ...planState,
+          totalItems: total,
+          completedItems: completed,
+          progressPercentage: Math.round((completed / total) * 100),
+        };
+      },
+    };
+
+    const handlers = createLearningPlanHandlers({ planModel: fakePlanModel });
+    const app = express();
+    app.use(express.json());
+    let activeUserId = "owner-1";
+    app.use((req, _res, next) => {
+      req.user = { id: activeUserId };
+      next();
+    });
+    app.patch("/api/learning-plans/:id/items/:itemId", handlers.updatePlanItemHandler);
+    app.use(errorHandler);
+
+    const server = await new Promise((resolve) => {
+      const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+    });
+    try {
+      const baseUrl = `http://127.0.0.1:${server.address().port}`;
+      const okRes = await fetch(`${baseUrl}/api/learning-plans/plan-1/items/item-1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "completed" }),
+      });
+      const okBody = await okRes.json();
+      assert.strictEqual(okRes.status, 200);
+      assert.strictEqual(okBody.data.item.status, "completed");
+      assert.strictEqual(okBody.data.planSummary.completedItems, 1);
+      assert.strictEqual(okBody.data.planSummary.progressPercentage, 50);
+
+      const badStatusRes = await fetch(`${baseUrl}/api/learning-plans/plan-1/items/item-1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "done" }),
+      });
+      assert.strictEqual(badStatusRes.status, 400);
+
+      const emptyRes = await fetch(`${baseUrl}/api/learning-plans/plan-1/items/item-1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      assert.strictEqual(emptyRes.status, 400);
+
+      activeUserId = "other-user-2";
+      const otherRes = await fetch(`${baseUrl}/api/learning-plans/plan-1/items/item-1`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "pending" }),
+      });
+      assert.strictEqual(otherRes.status, 404);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    console.log("[PASS] updatePlanItemHandler & LearningPlan.updateItem support partial status updates, validation, progress %, and ownership");
+    passed++;
+  } catch (err) {
+    console.error("[FAIL] updatePlanItemHandler partial update:", err.message);
+    failed++;
+  }
+
   console.log("--------------------------------------------------");
 
   if (failed > 0) {

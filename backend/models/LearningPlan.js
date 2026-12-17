@@ -122,13 +122,13 @@ class LearningPlan {
     return plan;
   }
 
-  static async update(id, userId, updates = {}) {
+  static async update(id, userId, updates = {}, dbQuery = query) {
     const allowed = ["title", "target_date", "available_minutes_per_day", "status"];
     const setClauses = [];
     const values = [id, userId];
 
     Object.keys(updates).forEach((key) => {
-      if (allowed.includes(key)) {
+      if (allowed.includes(key) && updates[key] !== undefined) {
         values.push(updates[key]);
         setClauses.push(`${key} = $${values.length}`);
       }
@@ -145,7 +145,7 @@ class LearningPlan {
       RETURNING *;
     `;
 
-    const result = await query(sql, values);
+    const result = await dbQuery(sql, values);
     return result.rows[0] || null;
   }
 
@@ -159,9 +159,9 @@ class LearningPlan {
     return result.rowCount > 0;
   }
 
-  static async updateItem(itemId, planId, userId, updates = {}) {
+  static async updateItem(itemId, planId, userId, updates = {}, dbQuery = query) {
     // Verify plan ownership first
-    const ownerCheck = await query(
+    const ownerCheck = await dbQuery(
       "SELECT id FROM learning_plans WHERE id = $1 AND user_id = $2",
       [planId, userId]
     );
@@ -172,7 +172,7 @@ class LearningPlan {
     const values = [itemId, planId];
 
     Object.keys(updates).forEach((key) => {
-      if (allowed.includes(key)) {
+      if (allowed.includes(key) && updates[key] !== undefined) {
         values.push(updates[key]);
         setClauses.push(`${key} = $${values.length}`);
       }
@@ -180,7 +180,7 @@ class LearningPlan {
 
     if (updates.status === "completed") {
       setClauses.push("completed_at = CURRENT_TIMESTAMP");
-    } else if (updates.status && updates.status !== "completed") {
+    } else if (updates.status !== undefined) {
       setClauses.push("completed_at = NULL");
     }
 
@@ -193,7 +193,7 @@ class LearningPlan {
       RETURNING *;
     `;
 
-    const result = await query(sql, values);
+    const result = await dbQuery(sql, values);
     return result.rows[0] || null;
   }
 

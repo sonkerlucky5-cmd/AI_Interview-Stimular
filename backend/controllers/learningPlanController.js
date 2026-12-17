@@ -95,7 +95,7 @@ const createPlanHandler = catchAsync(async (req, res) => {
 });
 
 const getPlansHandler = catchAsync(async (req, res) => {
-  const plans = await LearningPlan.findByUser(req.user.id);
+  const plans = await planModel.findByUser(req.user.id);
 
   const formattedPlans = plans.map((plan) => {
     const total = parseInt(plan.total_items, 10) || 0;
@@ -116,7 +116,7 @@ const getPlansHandler = catchAsync(async (req, res) => {
 });
 
 const getPlanHandler = catchAsync(async (req, res) => {
-  const plan = await LearningPlan.findById(req.params.id, req.user.id);
+  const plan = await planModel.findById(req.params.id, req.user.id);
 
   if (!plan) {
     throw new ApiError(404, "Learning plan not found or access denied.", "PLAN_NOT_FOUND");
@@ -132,22 +132,27 @@ const updatePlanHandler = catchAsync(async (req, res) => {
   const { title, status, availableMinutesPerDay, targetDate } = req.body;
 
   const validStatuses = ["active", "paused", "completed", "archived"];
-  if (status && !validStatuses.includes(status)) {
+  if (status !== undefined && !validStatuses.includes(status)) {
     throw new ApiError(400, `Invalid status. Must be one of: ${validStatuses.join(", ")}`);
   }
 
-  const updated = await LearningPlan.update(req.params.id, req.user.id, {
-    title,
-    status,
-    available_minutes_per_day: availableMinutesPerDay,
-    target_date: targetDate,
-  });
+  const updates = {};
+  if (title !== undefined) updates.title = title;
+  if (status !== undefined) updates.status = status;
+  if (availableMinutesPerDay !== undefined) updates.available_minutes_per_day = availableMinutesPerDay;
+  if (targetDate !== undefined) updates.target_date = targetDate;
+
+  if (Object.keys(updates).length === 0) {
+    throw new ApiError(400, "Provide at least one field to update.", "MISSING_UPDATE_FIELDS");
+  }
+
+  const updated = await planModel.update(req.params.id, req.user.id, updates);
 
   if (!updated) {
     throw new ApiError(404, "Learning plan not found or access denied.", "PLAN_NOT_FOUND");
   }
 
-  const fullPlan = await LearningPlan.findById(req.params.id, req.user.id);
+  const fullPlan = await planModel.findById(req.params.id, req.user.id);
 
   return res.status(200).json({
     success: true,
@@ -157,7 +162,7 @@ const updatePlanHandler = catchAsync(async (req, res) => {
 });
 
 const deletePlanHandler = catchAsync(async (req, res) => {
-  const deleted = await LearningPlan.delete(req.params.id, req.user.id);
+  const deleted = await planModel.delete(req.params.id, req.user.id);
 
   if (!deleted) {
     throw new ApiError(404, "Learning plan not found or access denied.", "PLAN_NOT_FOUND");
@@ -171,26 +176,69 @@ const deletePlanHandler = catchAsync(async (req, res) => {
 
 const updatePlanItemHandler = catchAsync(async (req, res) => {
   const { id: planId, itemId } = req.params;
-  const { status, notes, task, estimatedMinutes, targetDate } = req.body;
+  const { status, notes, task, estimatedMinutes, targetDate } = req.body || {};
 
   const validStatuses = ["pending", "in_progress", "completed"];
-  if (status && !validStatuses.includes(status)) {
-    throw new ApiError(400, `Invalid item status. Must be one of: ${validStatuses.join(", ")}`);
+  const updates = {};
+
+  if (status !== undefined) {
+    if (typeof status !== "string" || !validStatuses.includes(status)) {
+      throw new ApiError(
+        400,
+        `Invalid item status. Must be one of: ${validStatuses.join(", ")}`,
+        "INVALID_ITEM_STATUS"
+      );
+    }
+    updates.status = status;
   }
 
-  const updated = await LearningPlan.updateItem(itemId, planId, req.user.id, {
-    status,
-    notes,
-    task,
-    estimated_minutes: estimatedMinutes,
-    target_date: targetDate,
-  });
+  if (task !== undefined) {
+    if (typeof task !== "string" || !task.trim()) {
+      throw new ApiError(400, "Task text cannot be empty.", "INVALID_TASK_TEXT");
+    }
+    updates.task = task.trim();
+  }
+
+  if (notes !== undefined) {
+    if (notes !== null && typeof notes !== "string") {
+      throw new ApiError(400, "Notes must be text or null.", "INVALID_ITEM_NOTES");
+    }
+    updates.notes = notes === null ? null : notes.slice(0, 2000);
+  }
+
+  if (estimatedMinutes !== undefined) {
+    const mins = Number(estimatedMinutes);
+    if (!Number.isFinite(mins) || mins < 5 || mins > 480) {
+      throw new ApiError(
+        400,
+        "estimatedMinutes must be between 5 and 480 minutes.",
+        "INVALID_ESTIMATED_MINUTES"
+      );
+    }
+    updates.estimated_minutes = Math.round(mins);
+  }
+
+  if (targetDate !== undefined) {
+    if (targetDate === null || targetDate === "") {
+      updates.target_date = null;
+    } else if (typeof targetDate !== "string" || Number.isNaN(Date.parse(targetDate))) {
+      throw new ApiError(400, "targetDate must be a valid date string.", "INVALID_TARGET_DATE");
+    } else {
+      updates.target_date = targetDate;
+    }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    throw new ApiError(400, "Provide at least one field to update.", "MISSING_UPDATE_FIELDS");
+  }
+
+  const updated = await planModel.updateItem(itemId, planId, req.user.id, updates);
 
   if (!updated) {
     throw new ApiError(404, "Plan item not found or unauthorized.", "ITEM_NOT_FOUND");
   }
 
-  const fullPlan = await LearningPlan.findById(planId, req.user.id);
+  const fullPlan = await planModel.findById(planId, req.user.id);
 
   return res.status(200).json({
     success: true,
@@ -214,7 +262,7 @@ const addPlanItemHandler = catchAsync(async (req, res) => {
     throw new ApiError(400, "Both topic and task are required to add a custom task.", "MISSING_TASK_DATA");
   }
 
-  const item = await LearningPlan.addItem(planId, req.user.id, {
+  const item = await planModel.addItem(planId, req.user.id, {
     topic,
     task,
     estimatedMinutes: parseInt(estimatedMinutes, 10) || 30,
@@ -238,7 +286,7 @@ const addPlanItemHandler = catchAsync(async (req, res) => {
 const deletePlanItemHandler = catchAsync(async (req, res) => {
   const { id: planId, itemId } = req.params;
 
-  const deleted = await LearningPlan.deleteItem(itemId, planId, req.user.id);
+  const deleted = await planModel.deleteItem(itemId, planId, req.user.id);
   if (!deleted) {
     throw new ApiError(404, "Plan item not found or unauthorized.", "ITEM_NOT_FOUND");
   }
@@ -252,7 +300,7 @@ const deletePlanItemHandler = catchAsync(async (req, res) => {
 const regeneratePlanHandler = catchAsync(async (req, res) => {
   const { id: planId } = req.params;
 
-  const existingPlan = await LearningPlan.findById(planId, req.user.id);
+  const existingPlan = await planModel.findById(planId, req.user.id);
   if (!existingPlan) {
     throw new ApiError(404, "Learning plan not found or unauthorized.", "PLAN_NOT_FOUND");
   }
