@@ -496,7 +496,7 @@ function InterviewResult() {
               </div>
 
               {/* Stack of 5 Real Horizontal Skill Progress Bars */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "1.2rem", marginTop: "auto", marginBottom: "auto" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "1.2rem" }}>
                 {rubricDimensions.map((dim) => (
                   <div key={dim.label} style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -578,11 +578,12 @@ function InterviewResult() {
                   onClick={() => setActiveFeedbackTab("strengths")}
                   style={{
                     flex: 1,
+                    minWidth: 0,
                     minHeight: "44px",
                     border: "none",
                     borderRadius: "9999px",
-                    padding: "0.5rem 0.85rem",
-                    fontSize: "0.82rem",
+                    padding: "0.45rem 0.5rem",
+                    fontSize: "clamp(0.72rem, 2.5vw, 0.82rem)",
                     fontWeight: activeFeedbackTab === "strengths" ? 700 : 500,
                     color: activeFeedbackTab === "strengths" ? "var(--btn-primary-text, #030907)" : "var(--text-muted)",
                     background: activeFeedbackTab === "strengths" ? "var(--accent-mint)" : "transparent",
@@ -598,11 +599,12 @@ function InterviewResult() {
                   onClick={() => setActiveFeedbackTab("improvements")}
                   style={{
                     flex: 1,
+                    minWidth: 0,
                     minHeight: "44px",
                     border: "none",
                     borderRadius: "9999px",
-                    padding: "0.5rem 0.85rem",
-                    fontSize: "0.82rem",
+                    padding: "0.45rem 0.5rem",
+                    fontSize: "clamp(0.72rem, 2.5vw, 0.82rem)",
                     fontWeight: activeFeedbackTab === "improvements" ? 700 : 500,
                     color: activeFeedbackTab === "improvements" ? "var(--btn-primary-text, #030907)" : "var(--text-muted)",
                     background: activeFeedbackTab === "improvements" ? "var(--accent-amber)" : "transparent",

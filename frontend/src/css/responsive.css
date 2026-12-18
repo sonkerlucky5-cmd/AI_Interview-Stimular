@@ -294,6 +294,7 @@
       padding-right: 1rem !important;
     }
 
+    #features > div[style*="minmax"],
     #features > div > div[style*="minmax"],
     #how-it-works div[style*="minmax"],
     #pricing div[style*="minmax"],
@@ -302,6 +303,16 @@
     .page [style*="minmax(280px"] {
       grid-template-columns: minmax(0, 1fr) !important;
       gap: 1.25rem !important;
+    }
+
+    .recent-sessions-card,
+    .page--dashboard .glass-card {
+      padding: 1.15rem 1rem !important;
+    }
+
+    .btn {
+      white-space: normal;
+      text-align: center;
     }
 
     #rubric-methodology .glass-panel,
@@ -543,8 +554,13 @@
     }
 
     .page [style*="minmax(240px"],
-    .page [style*="minmax(230px"] {
+    .page [style*="minmax(230px"],
+    .page [style*="minmax(min(240px"] {
       grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    .dashboard-hero__widgets {
+      padding-inline: 0;
     }
 
     .navbar__inner {

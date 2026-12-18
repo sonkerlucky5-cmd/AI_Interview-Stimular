@@ -399,7 +399,7 @@ function InterviewRoom() {
           </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "1.5rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.85rem", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
             <span style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>Elapsed:</span>
             <strong style={{ fontSize: "1.2rem", fontFamily: "monospace", color: "var(--accent-mint)", letterSpacing: "0.05em" }}>
@@ -517,7 +517,7 @@ function InterviewRoom() {
           <div
             className="glass-card glass-card--static"
             style={{
-              padding: "1.8rem 2rem",
+              padding: "clamp(1.1rem, 3vw, 1.8rem) clamp(1rem, 3vw, 2rem)",
               borderRadius: "24px",
               border: "1px solid rgba(0, 245, 184, 0.22)",
               background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
@@ -532,7 +532,7 @@ function InterviewRoom() {
                 </label>
 
                 {/* Voice & Audio Controls */}
-                <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}>
                   {hasVoiceSupport ? (
                     <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
                       <AudioWaveform isRecording={isRecording} />
@@ -611,10 +611,13 @@ function InterviewRoom() {
                   className="button button--primary pill-btn-primary"
                   disabled={isSubmitting || !answerText.trim()}
                   style={{
-                    padding: "0.85rem 2.2rem",
+                    padding: "0.78rem clamp(1rem, 3.5vw, 2.2rem)",
                     fontSize: "1rem",
                     borderRadius: "999px",
                     fontWeight: 800,
+                    maxWidth: "100%",
+                    whiteSpace: "normal",
+                    textAlign: "center",
                     cursor: isSubmitting || !answerText.trim() ? "not-allowed" : "pointer",
                     boxShadow: !answerText.trim() ? "none" : "0 4px 25px rgba(0, 245, 184, 0.4)",
                     opacity: !answerText.trim() ? 0.5 : 1,
