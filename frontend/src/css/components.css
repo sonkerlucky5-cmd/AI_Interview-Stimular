@@ -954,20 +954,22 @@ select.form-input option {
 [data-theme="light"] .field textarea,
 [data-theme="light"] .auth-input {
   background: #ffffff;
-  border: 1px solid rgba(5, 150, 105, 0.22);
+  border: 1px solid rgba(5, 150, 105, 0.36);
   color: var(--text-primary);
 }
 
 [data-theme="light"] .field input:hover,
 [data-theme="light"] .field select:hover,
-[data-theme="light"] .field textarea:hover {
-  border-color: rgba(5, 150, 105, 0.4);
+[data-theme="light"] .field textarea:hover,
+[data-theme="light"] .auth-input:hover {
+  border-color: rgba(5, 150, 105, 0.55);
   background: #ffffff;
 }
 
 [data-theme="light"] .field input:focus,
 [data-theme="light"] .field select:focus,
-[data-theme="light"] .field textarea:focus {
+[data-theme="light"] .field textarea:focus,
+[data-theme="light"] .auth-input:focus {
   border-color: var(--accent-mint);
   box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.12);
   background: #ffffff;
@@ -1074,14 +1076,32 @@ select.form-input option {
 }
 
 [data-theme="light"] .btn--danger {
-  color: #be123c;
-  background: rgba(225, 29, 72, 0.08);
-  border-color: rgba(225, 29, 72, 0.24);
+  color: #9f1239;
+  background: rgba(225, 29, 72, 0.09);
+  border-color: rgba(225, 29, 72, 0.34);
 }
 
 [data-theme="light"] .btn--danger:hover:not(:disabled) {
-  background: rgba(225, 29, 72, 0.14);
-  border-color: rgba(225, 29, 72, 0.4);
+  color: #881337;
+  background: rgba(225, 29, 72, 0.15);
+  border-color: rgba(225, 29, 72, 0.5);
+}
+
+[data-theme="light"] .btn:disabled,
+[data-theme="light"] .button:disabled,
+[data-theme="light"] .pill-btn-primary:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+[data-theme="light"] .btn--primary:disabled,
+[data-theme="light"] .button--primary:disabled,
+[data-theme="light"] .pill-btn-primary:disabled {
+  background: var(--bg-surface, #ebf4f0);
+  color: var(--text-muted, #4b685e);
+  border: 1px solid rgba(5, 150, 105, 0.3);
 }
 
 [data-theme="light"] .form-input {

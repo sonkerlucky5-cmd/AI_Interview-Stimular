@@ -121,7 +121,7 @@ export default function Register() {
           margin: "0 auto",
           padding: "clamp(1.75rem, 4vw, 2.5rem) clamp(1.25rem, 3.5vw, 2.25rem)",
           background: "var(--bg-card, rgba(10, 30, 26, 0.85))",
-          border: "1px solid var(--border-glass, rgba(0, 245, 184, 0.25))",
+          border: "var(--border-glass)",
           borderRadius: "var(--radius-lg)",
           boxShadow: "var(--shadow-glass), 0 0 50px rgba(0, 245, 184, 0.12)",
           backdropFilter: "blur(20px)",
@@ -288,9 +288,7 @@ export default function Register() {
               style={{
                 minHeight: "44px",
                 borderRadius: "var(--radius-sm)",
-                background: "var(--bg-surface, rgba(6, 18, 15, 0.8))",
-                border: errors.name ? "1px solid var(--accent-coral)" : "1px solid var(--border-glass, rgba(0, 245, 184, 0.2))",
-                color: "var(--text-main, #FFFFFF)",
+                borderColor: errors.name ? "var(--accent-coral)" : undefined,
               }}
             />
             {errors.name && (
@@ -321,9 +319,7 @@ export default function Register() {
               style={{
                 minHeight: "44px",
                 borderRadius: "var(--radius-sm)",
-                background: "var(--bg-surface, rgba(6, 18, 15, 0.8))",
-                border: errors.email ? "1px solid var(--accent-coral)" : "1px solid var(--border-glass, rgba(0, 245, 184, 0.2))",
-                color: "var(--text-main, #FFFFFF)",
+                borderColor: errors.email ? "var(--accent-coral)" : undefined,
               }}
             />
             {errors.email && (
@@ -345,20 +341,8 @@ export default function Register() {
                   <button
                     key={r.id}
                     type="button"
+                    className={`auth-track-btn${isSelected ? " is-selected" : ""}`}
                     onClick={() => setFormData({ ...formData, targetRole: r.id })}
-                    style={{
-                      minHeight: "44px",
-                      padding: "0.45rem 0.75rem",
-                      borderRadius: "var(--radius-sm)",
-                      border: isSelected ? "1px solid var(--accent-mint)" : "1px solid rgba(0, 245, 184, 0.15)",
-                      background: isSelected ? "rgba(0, 245, 184, 0.15)" : "rgba(255, 255, 255, 0.02)",
-                      color: isSelected ? "var(--accent-mint)" : "var(--text-muted)",
-                      fontWeight: isSelected ? 700 : 500,
-                      fontSize: "0.82rem",
-                      cursor: "pointer",
-                      transition: "all 0.18s ease",
-                      textAlign: "center",
-                    }}
                   >
                     {r.label}
                   </button>
@@ -389,9 +373,7 @@ export default function Register() {
                 style={{
                   minHeight: "44px",
                   borderRadius: "var(--radius-sm)",
-                  background: "var(--bg-surface, rgba(6, 18, 15, 0.8))",
-                  border: errors.password ? "1px solid var(--accent-coral)" : "1px solid var(--border-glass, rgba(0, 245, 184, 0.2))",
-                  color: "var(--text-main, #FFFFFF)",
+                  borderColor: errors.password ? "var(--accent-coral)" : undefined,
                   paddingRight: "3rem",
                   width: "100%",
                 }}
@@ -459,9 +441,7 @@ export default function Register() {
                 style={{
                   minHeight: "44px",
                   borderRadius: "var(--radius-sm)",
-                  background: "var(--bg-surface, rgba(6, 18, 15, 0.8))",
-                  border: errors.confirmPassword ? "1px solid var(--accent-coral)" : "1px solid var(--border-glass, rgba(0, 245, 184, 0.2))",
-                  color: "var(--text-main, #FFFFFF)",
+                  borderColor: errors.confirmPassword ? "var(--accent-coral)" : undefined,
                   paddingRight: "3rem",
                   width: "100%",
                 }}
@@ -507,9 +487,17 @@ export default function Register() {
             )}
           </label>
 
-          {/* Plain Text Terms & Privacy Notice (Decision 3 - No dead links/checkbox) */}
-          <p style={{ fontSize: "0.78rem", color: "var(--text-dim)", margin: "0.2rem 0", lineHeight: 1.5 }}>
-            By creating an account, you agree to our standard platform Terms of Service & Privacy Policy.
+          {/* Terms & Privacy Policy Links */}
+          <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", margin: "0.2rem 0", lineHeight: 1.55 }}>
+            By creating an account, you agree to our platform{" "}
+            <Link to="/terms" style={{ color: "var(--accent-mint)", textDecoration: "underline", fontWeight: 600 }}>
+              Terms of Service
+            </Link>{" "}
+            &amp;{" "}
+            <Link to="/privacy" style={{ color: "var(--accent-mint)", textDecoration: "underline", fontWeight: 600 }}>
+              Privacy Policy
+            </Link>
+            .
           </p>
 
           {/* Backend Error Alert */}

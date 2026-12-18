@@ -37,6 +37,8 @@ const SIMULATION_TRACKS = [
     label: "Backend Systems",
     level: "Senior Systems Engineer (L5 / IC4)",
     timer: "04:18",
+    artifactName: "xfetch_cache_guard.js",
+    artifactMeta: "Sample · JavaScript (ES2024)",
     question:
       "How would you prevent cache stampede in a high-traffic microservices cluster, and what are the trade-offs between mutex locking and probabilistic early expiration (XFetch)?",
     transcript:
@@ -62,6 +64,8 @@ function shouldRegenerate(key, ttlSeconds, beta = 1.0) {
     label: "DSA & Algorithms",
     level: "Full-Stack / Algorithms Track",
     timer: "08:42",
+    artifactName: "lru_cache_linked.js",
+    artifactMeta: "Sample · JavaScript (ES2024)",
     question:
       "Design an LRU Cache with O(1) get and put operations, and explain how doubly linked list nodes are managed concurrently under thread contention.",
     transcript:
@@ -91,6 +95,8 @@ function shouldRegenerate(key, ttlSeconds, beta = 1.0) {
     label: "Frontend Architecture",
     level: "Staff Frontend Architect",
     timer: "06:05",
+    artifactName: "raf_tick_batcher.js",
+    artifactMeta: "Sample · JavaScript (ES2024)",
     question:
       "How would you optimize Interaction to Next Paint (INP) on a dashboard rendering 10,000 live streaming price ticks per second?",
     transcript:
@@ -119,6 +125,8 @@ function onWebSocketTick(tick) {
     icon: "🤝",
     level: "Engineering Management & Leadership",
     timer: "05:30",
+    artifactName: "star_decision_matrix.md",
+    artifactMeta: "Sample · Structured STAR Brief",
     question:
       "Describe a situation where engineering priorities conflicted with tight marketing deadlines. How did you resolve the trade-off without incurring catastrophic tech debt?",
     transcript:
@@ -128,10 +136,10 @@ function onWebSocketTick(tick) {
 // Phase 2 (Hard-scheduled sprint N+1): Schema normalization, load testing
 // Decision: Feature-flagged rollback with 99.95% error budget threshold`,
     scores: [
-      { name: "STAR Method Structure", val: 95, color: "#94FF00" },
-      { name: "Stakeholder Alignment", val: 92, color: "#00F5B8" },
+      { name: "STAR Method Structure", val: 96, color: "#94FF00" },
+      { name: "Stakeholder Alignment", val: 95, color: "#00F5B8" },
       { name: "Risk Management", val: 94, color: "#10B981" },
-      { name: "Empathy & Leadership", val: 91, color: "#94FF00" },
+      { name: "Empathy & Leadership", val: 95, color: "#94FF00" },
     ],
     aiInsight:
       "Clear STAR structure with quantifiable risk management. Great emphasis on constructive cross-functional negotiation rather than defensive engineering silos.",
@@ -143,6 +151,9 @@ export default function InterviewSimulationPreview() {
   const { theme } = useTheme();
   const isLight = theme === "light";
   const current = SIMULATION_TRACKS.find((t) => t.id === activeTab) || SIMULATION_TRACKS[0];
+  const sampleOverallScore = Math.round(
+    current.scores.reduce((sum, item) => sum + item.val, 0) / Math.max(1, current.scores.length)
+  );
 
   return (
     <section
@@ -491,9 +502,9 @@ export default function InterviewSimulationPreview() {
                   overflowX: "auto",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", color: "#64748B", fontSize: "0.74rem", marginBottom: "0.8rem" }}>
-                  <span>candidate_response.js</span>
-                  <span>JavaScript (ES2024)</span>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.4rem", color: "#94A3B8", fontSize: "0.74rem", marginBottom: "0.8rem" }}>
+                  <span>{current.artifactName}</span>
+                  <span>{current.artifactMeta}</span>
                 </div>
                 <pre style={{ margin: 0, color: "#E2E8F0" }}>
                   <code>{current.codeSnippet}</code>
@@ -509,17 +520,19 @@ export default function InterviewSimulationPreview() {
                   border: "1px solid rgba(0, 245, 184, 0.25)",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.2rem" }}>
-                  <strong style={{ fontSize: "0.92rem", color: "#FFFFFF" }}>Instant Rubric Scorecard</strong>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.2rem" }}>
+                  <strong style={{ fontSize: "0.92rem", color: "#FFFFFF" }}>
+                    Sample Rubric Scorecard ({current.label})
+                  </strong>
                   <span
                     style={{
                       fontFamily: "var(--font-heading)",
-                      fontSize: "1.15rem",
+                      fontSize: "1.1rem",
                       fontWeight: 800,
                       color: "#94FF00",
                     }}
                   >
-                    93% Overall
+                    {sampleOverallScore}% Sample Score
                   </span>
                 </div>
 

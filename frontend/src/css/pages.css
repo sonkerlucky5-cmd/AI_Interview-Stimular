@@ -786,6 +786,50 @@
   color: var(--text-muted);
 }
 
+.auth-track-btn {
+  min-height: 44px;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(0, 245, 184, 0.15);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: center;
+}
+
+.auth-track-btn:hover {
+  border-color: rgba(0, 245, 184, 0.35);
+  color: var(--title);
+}
+
+.auth-track-btn.is-selected {
+  border-color: var(--accent-mint);
+  background: rgba(0, 245, 184, 0.15);
+  color: var(--accent-mint);
+  font-weight: 700;
+}
+
+[data-theme="light"] .auth-track-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-secondary, #ffffff);
+  color: var(--text-secondary);
+}
+
+[data-theme="light"] .auth-track-btn:hover {
+  border-color: var(--accent-mint);
+  color: var(--title);
+}
+
+[data-theme="light"] .auth-track-btn.is-selected {
+  border-color: var(--accent-mint);
+  background: var(--teal-dim);
+  color: var(--accent-mint);
+  font-weight: 700;
+}
+
 [data-theme="light"] .ai-assistant-card {
   background: rgba(5, 150, 105, 0.06);
   border: 1px solid rgba(5, 150, 105, 0.18);

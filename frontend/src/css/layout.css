@@ -437,6 +437,17 @@
   background: rgba(98, 245, 160, 0.1);
 }
 
+[data-theme="light"] .navbar__toggle {
+  background: var(--bg-card, #ffffff);
+  border-color: var(--border-subtle, rgba(5, 150, 105, 0.25));
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme="light"] .navbar__toggle:hover {
+  background: var(--surface-subtle, rgba(5, 150, 105, 0.08));
+  border-color: var(--accent-mint);
+}
+
 .navbar__toggle span {
   display: block;
   width: 18px;

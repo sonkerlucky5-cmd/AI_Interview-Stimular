@@ -569,15 +569,15 @@ export default function Home() {
                   >
                     <span>{item.q}</span>
                     <span
+                      aria-hidden="true"
                       style={{
                         color: "var(--accent-mint)",
                         fontSize: "1.4rem",
                         lineHeight: 1,
-                        transform: isOpen ? "rotate(45deg)" : "rotate(0deg)",
-                        transition: "transform 0.2s ease",
+                        flexShrink: 0,
                       }}
                     >
-                      +
+                      {isOpen ? "−" : "+"}
                     </span>
                   </button>
                   {isOpen && (

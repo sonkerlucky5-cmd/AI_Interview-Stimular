@@ -17,7 +17,7 @@ export default function NotFound() {
         style={{
           fontSize: "6rem",
           fontWeight: 900,
-          background: "linear-gradient(135deg, #00ffd0, #7b61ff, #ff6ec7)",
+          background: "var(--gradient-primary, linear-gradient(135deg, #00F5B8 0%, #94FF00 100%))",
           WebkitBackgroundClip: "text",
           WebkitTextFillColor: "transparent",
           lineHeight: 1,
@@ -28,22 +28,18 @@ export default function NotFound() {
       </div>
 
       <h1 style={{ fontSize: "2rem", fontWeight: 800, color: "var(--title)", marginBottom: "0.5rem" }}>
-        Lost in Holographic Space
+        Page Not Found
       </h1>
 
       <p style={{ color: "var(--text-muted)", fontSize: "1rem", maxWidth: "450px", marginBottom: "2rem" }}>
-        The page you are looking for does not exist or has been relocated to another dimension.
+        The page you are looking for does not exist or has been relocated.
       </p>
 
       <Link
         to="/"
+        className="btn btn--primary"
         style={{
-          padding: "0.95rem 2rem",
-          borderRadius: "999px",
-          background: "linear-gradient(90deg, #00ffd0, #7b61ff)",
-          color: "#05060f",
-          fontWeight: 800,
-          textDecoration: "none",
+          padding: "0.9rem 2rem",
           fontSize: "1rem",
         }}
       >

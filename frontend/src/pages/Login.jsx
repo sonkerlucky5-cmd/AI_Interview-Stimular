@@ -82,7 +82,7 @@ function Login() {
           margin: "0 auto",
           padding: "clamp(1.75rem, 4vw, 2.5rem) clamp(1.25rem, 3.5vw, 2.25rem)",
           background: "var(--bg-card, rgba(10, 30, 26, 0.85))",
-          border: "1px solid var(--border-glass, rgba(0, 245, 184, 0.25))",
+          border: "var(--border-glass)",
           borderRadius: "var(--radius-lg)",
           boxShadow: "var(--shadow-glass), 0 0 50px rgba(0, 245, 184, 0.12)",
           backdropFilter: "blur(20px)",
@@ -246,9 +246,6 @@ function Login() {
               style={{
                 minHeight: "44px",
                 borderRadius: "var(--radius-sm)",
-                background: "var(--bg-surface, rgba(6, 18, 15, 0.8))",
-                border: "1px solid var(--border-glass, rgba(0, 245, 184, 0.2))",
-                color: "var(--text-main, #FFFFFF)",
               }}
             />
           </label>
@@ -272,9 +269,6 @@ function Login() {
                 style={{
                   minHeight: "44px",
                   borderRadius: "var(--radius-sm)",
-                  background: "var(--bg-surface, rgba(6, 18, 15, 0.8))",
-                  border: "1px solid var(--border-glass, rgba(0, 245, 184, 0.2))",
-                  color: "var(--text-main, #FFFFFF)",
                   paddingRight: "3rem",
                   width: "100%",
                 }}

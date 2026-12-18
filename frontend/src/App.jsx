@@ -166,12 +166,20 @@ function App() {
           <Toaster
             position="top-right"
             containerClassName="nexa-toaster"
+            containerStyle={{ zIndex: 10000 }}
             toastOptions={{
               style: {
-                background: "var(--bg-card, #0c1220)",
-                color: "var(--text-primary, #ecf0ff)",
-                border: "1px solid var(--border-glass, rgba(133, 155, 201, 0.16))",
+                background: "var(--panel-strong, #0e2823)",
+                color: "var(--text-primary, #f5fffc)",
+                border: "var(--border-glass)",
                 borderRadius: "14px",
+                boxShadow: "var(--shadow-glass)",
+              },
+              error: {
+                duration: 5500,
+                style: {
+                  border: "1px solid var(--accent-coral, #e11d48)",
+                },
               },
             }}
           />

@@ -409,17 +409,13 @@ function InterviewRoom() {
 
           <button
             type="button"
+            className="btn btn--danger"
             onClick={handleAbandon}
             style={{
               padding: "0.45rem 1rem",
               fontSize: "0.82rem",
               fontWeight: 700,
               borderRadius: "999px",
-              background: "rgba(255, 75, 75, 0.12)",
-              border: "1px solid rgba(255, 75, 75, 0.3)",
-              color: "#ff6b8a",
-              cursor: "pointer",
-              transition: "all 0.2s ease",
             }}
           >
             Exit Session
@@ -620,7 +616,6 @@ function InterviewRoom() {
                     textAlign: "center",
                     cursor: isSubmitting || !answerText.trim() ? "not-allowed" : "pointer",
                     boxShadow: !answerText.trim() ? "none" : "0 4px 25px rgba(0, 245, 184, 0.4)",
-                    opacity: !answerText.trim() ? 0.5 : 1,
                   }}
                 >
                   {isSubmitting ? (
