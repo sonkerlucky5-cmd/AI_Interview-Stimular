@@ -60,8 +60,20 @@ export default function Reveal({ children, className = "", delay = 0 }) {
       { threshold: 0, rootMargin: "0px 0px -24px 0px" }
     );
 
+    const handleRevealEvent = (event) => {
+      const maxDocY = event?.detail?.maxDocY;
+      if (typeof maxDocY !== "number") return;
+      const nodeDocTop = node.getBoundingClientRect().top + window.scrollY;
+      if (nodeDocTop <= maxDocY) {
+        setIsVisible(true);
+        observer.unobserve(node);
+      }
+    };
+
+    window.addEventListener("nexa:reveal-sections", handleRevealEvent);
     observer.observe(node);
     return () => {
+      window.removeEventListener("nexa:reveal-sections", handleRevealEvent);
       observer.disconnect();
       if (motionQuery) {
         if (typeof motionQuery.removeEventListener === "function") {

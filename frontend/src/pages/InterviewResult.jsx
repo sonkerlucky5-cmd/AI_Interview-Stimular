@@ -335,7 +335,7 @@ function InterviewResult() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
               gap: "1.5rem",
               alignItems: "stretch",
             }}
@@ -616,7 +616,7 @@ function InterviewResult() {
               </div>
 
               {/* Dynamic Feedback Bullets with Neon Glow Icons */}
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "0.75rem", overflowY: "auto", maxHeight: "250px" }}>
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "0.75rem" }}>
                 {activeFeedbackTab === "strengths" ? (
                   aggregatedFeedback.strengths.length > 0 ? (
                     aggregatedFeedback.strengths.map((item, idx) => (

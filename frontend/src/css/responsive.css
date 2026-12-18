@@ -173,14 +173,30 @@
 
   @media (max-width: 1099px) {
     .resume-builder__preview-wrap--design-open {
-      padding-bottom: calc(54dvh + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(56dvh + env(safe-area-inset-bottom, 0px));
     }
 
     .resume-builder__design-sheet {
       max-height: 52dvh;
-      padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
-      padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
       padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+    }
+
+    .resume-design__block,
+    .resume-design__header {
+      padding-left: 0.8rem;
+      padding-right: 0.8rem;
+    }
+
+    .resume-design__preset-card {
+      padding: 0.5rem 0.45rem 0.5rem 0.65rem;
+      min-width: 0;
+    }
+
+    .resume-design__preset-name,
+    .resume-design__preset-tag {
+      overflow-wrap: anywhere;
     }
   }
 

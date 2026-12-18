@@ -1,29 +1,13 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { scrollToSection } from "../utils/scrollToSection";
+import { scrollToSectionWhenReady } from "../utils/scrollToSection";
 
 export default function ScrollToTop() {
   const { pathname, hash } = useLocation();
 
   useEffect(() => {
     if (hash) {
-      let attempts = 0;
-      let rafId = null;
-      let timerId = null;
-
-      const tryScroll = () => {
-        if (scrollToSection(hash) || attempts >= 20) return;
-        attempts += 1;
-        timerId = window.setTimeout(() => {
-          rafId = window.requestAnimationFrame(tryScroll);
-        }, 50);
-      };
-
-      rafId = window.requestAnimationFrame(tryScroll);
-      return () => {
-        if (rafId) window.cancelAnimationFrame(rafId);
-        if (timerId) window.clearTimeout(timerId);
-      };
+      return scrollToSectionWhenReady(hash);
     }
 
     if (window.__lenis) {
