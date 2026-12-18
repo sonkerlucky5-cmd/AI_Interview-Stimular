@@ -535,12 +535,25 @@ export default function ResumeBuilder() {
   const [loadingUploaded, setLoadingUploaded] = useState(false);
   const [importingId, setImportingId] = useState(null);
   const [importNotice, setImportNotice] = useState(false);
+  const [quotaError, setQuotaError] = useState("");
 
   const [design, setDesign] = useState(null);
   const [activePanelTab, setActivePanelTab] = useState("content");
   const [autosaveStatus, setAutosaveStatus] = useState("idle");
   const autosaveTimerRef = useRef(null);
   const latestDocStateRef = useRef(null);
+
+  const reportBuilderError = (err, fallbackMessage) => {
+    const msg = getApiErrorMessage(err, fallbackMessage);
+    const isQuotaOrForbidden =
+      err?.response?.status === 403 || err?.response?.data?.code === "QUOTA_EXCEEDED";
+    if (isQuotaOrForbidden) {
+      setQuotaError(msg);
+      toast.error(msg, { id: "resume-builder-quota-error", duration: 6500 });
+    } else {
+      toast.error(msg);
+    }
+  };
 
   const cancelPendingDesignAutosave = () => {
     if (autosaveTimerRef.current) {
@@ -693,10 +706,11 @@ export default function ResumeBuilder() {
   const handleSave = async () => {
     try {
       setIsSaving(true);
+      setQuotaError("");
       await persistCurrentDocument();
       toast.success("Resume saved.");
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to save resume."));
+      reportBuilderError(err, "Failed to save resume.");
     } finally {
       setIsSaving(false);
     }
@@ -712,6 +726,7 @@ export default function ResumeBuilder() {
     setAutosaveStatus("idle");
     setLastSavedResume(null);
     setImportNotice(false);
+    setQuotaError("");
     setJdResult(null);
   };
 
@@ -758,6 +773,7 @@ export default function ResumeBuilder() {
   const handleImportResume = async (resumeId) => {
     try {
       setImportingId(resumeId);
+      setQuotaError("");
       const res = await importResumeFromUploadedRequest(resumeId);
       const created = res.data;
       if (created) {
@@ -768,7 +784,7 @@ export default function ResumeBuilder() {
         toast.success("Imported resume draft created. Please review every field.");
       }
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to import uploaded resume."));
+      reportBuilderError(err, "Failed to import uploaded resume.");
     } finally {
       setImportingId(null);
     }
@@ -782,6 +798,7 @@ export default function ResumeBuilder() {
 
     try {
       setImprovingKey(key);
+      setQuotaError("");
       let docId = activeId;
       if (!docId) {
         const created = await persistCurrentDocument();
@@ -803,7 +820,7 @@ export default function ResumeBuilder() {
         );
       }
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to improve text."));
+      reportBuilderError(err, "Failed to improve text.");
     } finally {
       setImprovingKey(null);
     }
@@ -816,6 +833,7 @@ export default function ResumeBuilder() {
     }
     try {
       setIsCheckingJd(true);
+      setQuotaError("");
       let docId = activeId;
       if (!docId) {
         const created = await persistCurrentDocument();
@@ -827,7 +845,7 @@ export default function ResumeBuilder() {
       });
       setJdResult(res.data || null);
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to check job description keywords."));
+      reportBuilderError(err, "Failed to check job description keywords.");
     } finally {
       setIsCheckingJd(false);
     }
@@ -836,12 +854,13 @@ export default function ResumeBuilder() {
   const handleUseForJobMatch = async () => {
     try {
       setIsExporting(true);
+      setQuotaError("");
       const savedDoc = await persistCurrentDocument();
       const res = await saveBuilderAsResumeRequest(savedDoc.id);
       setLastSavedResume(res.data);
       toast.success("Saved to Resume Library for job matching and interview prep.");
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to save resume to library."));
+      reportBuilderError(err, "Failed to save resume to library.");
     } finally {
       setIsExporting(false);
     }
@@ -1142,6 +1161,30 @@ export default function ResumeBuilder() {
                 className="btn btn--ghost"
                 style={{ padding: "0.3rem 0.7rem", fontSize: "0.78rem" }}
                 onClick={() => setImportNotice(false)}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {quotaError && (
+            <div
+              role="alert"
+              className="glass-card glass-card--static resume-builder__doc-bar"
+              style={{
+                borderColor: "var(--accent-coral, #e11d48)",
+                background: "rgba(225, 29, 72, 0.08)",
+                padding: "0.85rem 1.2rem",
+              }}
+            >
+              <span style={{ color: "var(--title)", fontSize: "0.9rem", fontWeight: 600 }}>
+                {quotaError}
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                style={{ padding: "0.3rem 0.7rem", fontSize: "0.78rem" }}
+                onClick={() => setQuotaError("")}
               >
                 Dismiss
               </button>
