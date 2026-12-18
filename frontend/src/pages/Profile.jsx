@@ -64,7 +64,7 @@ export default function Profile() {
   };
 
   return (
-    <div style={{ maxWidth: "800px", margin: "0 auto", padding: "2.5rem 1.5rem 5rem" }}>
+    <div className="page" style={{ maxWidth: "800px", margin: "0 auto", padding: "clamp(1.25rem, 3vw, 2.5rem) clamp(0.85rem, 3vw, 1.5rem) 4rem" }}>
       <div style={{ marginBottom: "2.5rem" }}>
         <span
           style={{
@@ -88,7 +88,7 @@ export default function Profile() {
       <div
         className="glass-panel"
         style={{
-          padding: "2.5rem 2rem",
+          padding: "clamp(1.15rem, 3.2vw, 2.5rem) clamp(1rem, 3vw, 2rem)",
           borderRadius: "24px",
           border: "1px solid var(--border-subtle, rgba(255, 255, 255, 0.12))",
         }}
@@ -167,9 +167,9 @@ export default function Profile() {
           </div>
         </div>
 
-        <form onSubmit={handleSave} style={{ display: "grid", gap: "1.5rem" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1.2rem" }}>
-            <div>
+        <form onSubmit={handleSave} style={{ display: "grid", gap: "1.5rem", minWidth: 0 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: "1.2rem" }}>
+            <div style={{ minWidth: 0 }}>
               <label htmlFor="profile-name" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                 Full Name
               </label>
@@ -181,6 +181,9 @@ export default function Profile() {
                 required
                 style={{
                   width: "100%",
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "0.85rem 1rem",
                   borderRadius: "12px",
                   background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
@@ -192,7 +195,7 @@ export default function Profile() {
               />
             </div>
 
-            <div>
+            <div style={{ minWidth: 0 }}>
               <label htmlFor="profile-email" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                 Email Address
               </label>
@@ -203,6 +206,9 @@ export default function Profile() {
                 readOnly
                 style={{
                   width: "100%",
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "0.85rem 1rem",
                   borderRadius: "12px",
                   background: "var(--surface-subtle, rgba(255, 255, 255, 0.03))",
@@ -215,8 +221,8 @@ export default function Profile() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1.2rem" }}>
-            <div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: "1.2rem" }}>
+            <div style={{ minWidth: 0 }}>
               <label htmlFor="profile-role" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                 Target Role Track
               </label>
@@ -228,6 +234,9 @@ export default function Profile() {
                 placeholder="e.g. Frontend Engineer"
                 style={{
                   width: "100%",
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "0.85rem 1rem",
                   borderRadius: "12px",
                   background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
@@ -239,7 +248,7 @@ export default function Profile() {
               />
             </div>
 
-            <div>
+            <div style={{ minWidth: 0 }}>
               <label htmlFor="profile-experience" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
                 Years of Experience
               </label>
@@ -252,6 +261,9 @@ export default function Profile() {
                 onChange={(e) => setDraft((prev) => ({ ...prev, experienceYears: e.target.value }))}
                 style={{
                   width: "100%",
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  boxSizing: "border-box",
                   padding: "0.85rem 1rem",
                   borderRadius: "12px",
                   background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
@@ -264,7 +276,7 @@ export default function Profile() {
             </div>
           </div>
 
-          <div>
+          <div style={{ minWidth: 0 }}>
             <label htmlFor="profile-bio" style={{ display: "block", fontSize: "0.85rem", fontWeight: 600, color: "var(--title)", marginBottom: "0.4rem" }}>
               Short Bio / Goals
             </label>
@@ -275,6 +287,9 @@ export default function Profile() {
               onChange={(e) => setDraft((prev) => ({ ...prev, bio: e.target.value }))}
               style={{
                 width: "100%",
+                minWidth: 0,
+                maxWidth: "100%",
+                boxSizing: "border-box",
                 padding: "0.85rem 1rem",
                 borderRadius: "12px",
                 background: "var(--surface-subtle, rgba(255, 255, 255, 0.05))",
@@ -315,7 +330,7 @@ export default function Profile() {
         className="glass-panel"
         style={{
           marginTop: "2rem",
-          padding: "2rem",
+          padding: "clamp(1.15rem, 3vw, 2rem)",
           borderRadius: "24px",
           border: "1px solid rgba(225, 29, 72, 0.3)",
         }}
@@ -348,6 +363,10 @@ export default function Profile() {
               padding: "0.75rem 1.4rem",
               borderRadius: "9999px",
               fontWeight: 700,
+              maxWidth: "100%",
+              whiteSpace: "normal",
+              textAlign: "center",
+              justifyContent: "center",
             }}
           >
             Delete my account and all data

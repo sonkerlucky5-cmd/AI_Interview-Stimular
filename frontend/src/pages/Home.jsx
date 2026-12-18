@@ -18,7 +18,7 @@ export default function Home() {
   };
 
   return (
-    <div style={{ background: "var(--bg-primary)", color: "var(--text-main)", overflow: "hidden" }}>
+    <div style={{ background: "var(--bg-primary)", color: "var(--text-main)", overflowX: "clip" }}>
       {/* 3D Emerald Torus & Hero Section */}
       <HoloHero />
 
@@ -104,7 +104,7 @@ export default function Home() {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))",
             gap: "2.5rem",
             alignItems: "stretch",
           }}
@@ -114,7 +114,7 @@ export default function Home() {
             <div
               className="glass-panel"
               style={{
-                padding: "3rem 2.5rem",
+                padding: "clamp(1.35rem, 3.5vw, 3rem) clamp(1.1rem, 3vw, 2.5rem)",
                 borderRadius: "28px",
                 height: "100%",
                 display: "flex",
@@ -145,7 +145,7 @@ export default function Home() {
                 <div
                   style={{
                     fontFamily: "var(--font-heading)",
-                    fontSize: "clamp(3.5rem, 5.5vw, 5rem)",
+                    fontSize: "clamp(2.6rem, 5.5vw, 5rem)",
                     fontWeight: 900,
                     lineHeight: 1,
                     color: isLight ? "#0B1713" : "#FFFFFF",
@@ -163,33 +163,35 @@ export default function Home() {
                 </p>
 
                 {/* Sub-Metrics Row */}
-                <div className="responsive-grid-2" style={{ gap: "1.5rem", marginBottom: "2rem" }}>
+                <div className="responsive-grid-2" style={{ gap: "clamp(0.75rem, 2vw, 1.5rem)", marginBottom: "2rem" }}>
                   <div
                     style={{
-                      padding: "1.2rem",
+                      minWidth: 0,
+                      padding: "clamp(0.85rem, 2vw, 1.2rem)",
                       borderRadius: "16px",
                       background: isLight ? "rgba(5, 150, 105, 0.05)" : "rgba(255, 255, 255, 0.03)",
                       border: isLight ? "1px solid rgba(5, 150, 105, 0.16)" : "1px solid rgba(150, 255, 195, 0.1)",
                     }}
                   >
-                    <div style={{ fontSize: "1.35rem", fontWeight: 800, color: isLight ? "var(--accent-lime)" : "#94FF00" }}>Adaptive</div>
+                    <div style={{ fontSize: "clamp(1.05rem, 2.2vw, 1.35rem)", fontWeight: 800, color: isLight ? "var(--accent-lime)" : "#94FF00" }}>Adaptive</div>
                     <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "0.2rem" }}>Dynamic Questioning</div>
                   </div>
                   <div
                     style={{
-                      padding: "1.2rem",
+                      minWidth: 0,
+                      padding: "clamp(0.85rem, 2vw, 1.2rem)",
                       borderRadius: "16px",
                       background: isLight ? "rgba(5, 150, 105, 0.05)" : "rgba(255, 255, 255, 0.03)",
                       border: isLight ? "1px solid rgba(5, 150, 105, 0.16)" : "1px solid rgba(150, 255, 195, 0.1)",
                     }}
                   >
-                    <div style={{ fontSize: "1.35rem", fontWeight: 800, color: isLight ? "var(--accent-mint)" : "#00F5B8" }}>Real-time</div>
+                    <div style={{ fontSize: "clamp(1.05rem, 2.2vw, 1.35rem)", fontWeight: 800, color: isLight ? "var(--accent-mint)" : "#00F5B8" }}>Real-time</div>
                     <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "0.2rem" }}>Rubric Feedback</div>
                   </div>
                 </div>
               </div>
 
-              <Link to="/interview" className="pill-btn-primary" style={{ width: "fit-content" }}>
+              <Link to="/interview" className="pill-btn-primary" style={{ width: "fit-content", maxWidth: "100%" }}>
                 <span>Start Practice</span>
                 <span className="arrow-circle">↗</span>
               </Link>
@@ -197,7 +199,7 @@ export default function Home() {
           </Reveal>
 
           {/* Right Column: 2x2 Feature Cards Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1.5rem" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: "1.5rem" }}>
             {features.map((f, i) => (
               <Reveal key={f.title} delay={i * 100}>
                 <div
@@ -268,7 +270,7 @@ export default function Home() {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))",
             gap: "1.75rem",
           }}
         >
@@ -337,7 +339,7 @@ export default function Home() {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
             gap: "2rem",
             alignItems: "stretch",
           }}

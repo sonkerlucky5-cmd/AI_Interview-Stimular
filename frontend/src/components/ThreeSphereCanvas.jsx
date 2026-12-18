@@ -34,7 +34,7 @@ export default function ThreeSphereCanvas() {
     // Scene & Camera
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    camera.position.set(0, 0.35, 6.0);
+    camera.position.set(0, 0.25, width < 380 ? 7.3 : 6.4);
 
     // Renderer
     let renderer;
@@ -383,6 +383,7 @@ export default function ThreeSphereCanvas() {
       const w = container.clientWidth || 520;
       const h = container.clientHeight || 520;
       camera.aspect = w / h;
+      camera.position.z = w < 380 ? 7.3 : 6.4;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       if (prefersReducedMotion) {
@@ -390,12 +391,20 @@ export default function ThreeSphereCanvas() {
       }
     };
 
+    const resizeObserver =
+      typeof ResizeObserver === "function" ? new ResizeObserver(handleResize) : null;
+    if (resizeObserver) {
+      resizeObserver.observe(container);
+    }
     window.addEventListener("resize", handleResize);
 
     // ── Cleanup ──
     return () => {
       if (animId !== null) {
         cancelAnimationFrame(animId);
+      }
+      if (resizeObserver) {
+        resizeObserver.disconnect();
       }
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("mousemove", handleMouseMove);
@@ -445,8 +454,10 @@ export default function ThreeSphereCanvas() {
       style={{
         position: "relative",
         width: "100%",
+        maxWidth: "100%",
         height: "100%",
         minHeight: "460px",
+        overflow: "hidden",
         display: "grid",
         placeItems: "center",
         pointerEvents: "none",

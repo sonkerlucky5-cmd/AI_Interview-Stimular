@@ -446,7 +446,7 @@ export default function Dashboard() {
             <article
               className="glass-panel"
               style={{
-                padding: "1.8rem 2rem",
+                padding: "clamp(1.1rem, 3vw, 1.8rem) clamp(1rem, 3vw, 2rem)",
                 borderRadius: "24px",
                 border: "1px solid rgba(0, 245, 184, 0.22)",
                 background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
@@ -454,9 +454,10 @@ export default function Dashboard() {
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
+                minWidth: 0,
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "0.75rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.75rem" }}>
                 <div>
                   <span className="eyebrow" style={{ color: "var(--accent-mint)", marginBottom: "0.2rem" }}>
                     Competency Matrix
@@ -496,7 +497,7 @@ export default function Dashboard() {
             <article
               className="glass-panel"
               style={{
-                padding: "1.8rem 2rem",
+                padding: "clamp(1.1rem, 3vw, 1.8rem) clamp(1rem, 3vw, 2rem)",
                 borderRadius: "24px",
                 border: "1px solid rgba(0, 245, 184, 0.22)",
                 background: "var(--bg-card, rgba(10, 30, 26, 0.72))",
@@ -504,9 +505,10 @@ export default function Dashboard() {
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
+                minWidth: 0,
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.2rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.2rem" }}>
                 <div>
                   <span className="eyebrow" style={{ color: "var(--accent-mint)", marginBottom: "0.2rem" }}>
                     Last 7 days
@@ -524,8 +526,8 @@ export default function Dashboard() {
                   display: "flex",
                   alignItems: "flex-end",
                   justifyContent: "space-between",
-                  gap: "0.75rem",
-                  padding: "1rem 0.5rem 0",
+                  gap: "clamp(0.3rem, 1.5vw, 0.75rem)",
+                  padding: "1rem clamp(0.15rem, 1vw, 0.5rem) 0",
                   borderBottom: "1px solid rgba(0, 245, 184, 0.15)",
                 }}
               >
@@ -569,7 +571,7 @@ export default function Dashboard() {
                 ))}
               </div>
 
-              <div style={{ display: "flex", justifyContent: "space-between", marginTop: "1.2rem", fontSize: "0.82rem", color: "var(--text-muted)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", marginTop: "1.2rem", fontSize: "0.82rem", color: "var(--text-muted)" }}>
                 <span>
                   Sessions this week:{" "}
                   <strong style={{ color: "var(--title)" }}>
@@ -586,12 +588,13 @@ export default function Dashboard() {
             <article
               className="glass-panel"
               style={{
-                padding: "1.8rem 2rem",
+                padding: "clamp(1.1rem, 3vw, 1.8rem) clamp(1rem, 3vw, 2rem)",
                 borderRadius: "24px",
                 border: "1px solid rgba(0, 245, 184, 0.28)",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
+                minWidth: 0,
                 background: isLight
                   ? "radial-gradient(circle at top right, rgba(5, 150, 105, 0.08), transparent 60%), var(--bg-card)"
                   : "radial-gradient(circle at top right, rgba(0, 245, 184, 0.12), transparent 60%), rgba(10, 30, 26, 0.8)",

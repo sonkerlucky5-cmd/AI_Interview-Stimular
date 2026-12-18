@@ -22,7 +22,9 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
   const vertexFill = isLight ? "#FFFFFF" : "#030907";
 
   const center = size / 2;
-  const radius = (size / 2) - 48;
+  const radius = (size / 2) - 52;
+  const padX = 66;
+  const padY = 18;
   const numAxes = DIMENSION_CONFIG.length;
   const angleStep = (Math.PI * 2) / numAxes;
 
@@ -60,10 +62,10 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
   const polygonPath = dataPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
 
   return (
-    <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
+    <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", overflow: "hidden" }}>
       <svg
-        viewBox={`0 0 ${size} ${size}`}
-        style={{ width: "100%", maxWidth: `${size}px`, height: "auto", overflow: "visible" }}
+        viewBox={`-${padX} -${padY} ${size + padX * 2} ${size + padY * 2}`}
+        style={{ width: "100%", maxWidth: `${size + padX}px`, height: "auto", overflow: "visible" }}
         role="img"
         aria-label="Skill Performance Radar Chart"
       >
@@ -126,7 +128,7 @@ export default function SkillRadarChart({ dimensions = {}, size = 320 }) {
 
         {/* Vertex markers & dimension labels */}
         {dataPoints.map((pt, i) => {
-          const labelDist = radius + 24;
+          const labelDist = radius + 18;
           const lx = center + labelDist * Math.cos(pt.angle);
           const ly = center + labelDist * Math.sin(pt.angle);
 

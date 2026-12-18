@@ -473,24 +473,26 @@ function MatchResults() {
                         key={m.id}
                         className="glass-card"
                         style={{
-                          padding: "1rem 1.5rem",
+                          padding: "1rem clamp(0.95rem, 3vw, 1.5rem)",
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "0.75rem",
                           cursor: "pointer",
                         }}
                         onClick={() => handleSelectHistoryMatch(m)}
                       >
-                        <div>
-                          <strong style={{ color: "var(--title)", fontSize: "1.05rem" }}>
+                        <div style={{ minWidth: 0, flex: "1 1 180px" }}>
+                          <strong style={{ color: "var(--title)", fontSize: "1.05rem", overflowWrap: "anywhere" }}>
                             {m.job_title}
                           </strong>
-                          <p style={{ margin: "0.2rem 0 0", color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                          <p style={{ margin: "0.2rem 0 0", color: "var(--text-muted)", fontSize: "0.85rem", overflowWrap: "anywhere" }}>
                             Resume: {m.resume_file_name} • {new Date(m.created_at).toLocaleDateString()}
                           </p>
                         </div>
 
-                        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
                           {m.score !== null && m.score !== undefined ? (
                             <span
                               style={{
@@ -512,7 +514,7 @@ function MatchResults() {
                               Insufficient data
                             </span>
                           )}
-                          <span className="btn btn--outline" style={{ padding: "0.3rem 0.7rem", fontSize: "0.8rem" }}>
+                          <span className="btn btn--outline" style={{ padding: "0.3rem 0.7rem", fontSize: "0.8rem", whiteSpace: "nowrap" }}>
                             View Report
                           </span>
                         </div>

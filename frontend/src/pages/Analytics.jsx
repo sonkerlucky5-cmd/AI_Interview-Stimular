@@ -116,9 +116,9 @@ function Analytics() {
             <>
               {/* Stat Cards Grid */}
               <div className="metrics-grid" style={{ marginBottom: "2rem" }}>
-                <article className="glass-card">
+                <article className="glass-card metric-card">
                   <span className="metric-card__label">Average AI Rubric Score</span>
-                  <strong style={{ color: hasAiAverage ? getScoreColor(metrics.averageOverallScore) : "var(--text-muted)" }}>
+                  <strong style={{ display: "block", margin: "0.45rem 0 0.5rem", fontSize: "clamp(1.5rem, 3vw, 2rem)", color: hasAiAverage ? getScoreColor(metrics.averageOverallScore) : "var(--text-muted)" }}>
                     {hasAiAverage ? `${metrics.averageOverallScore}%` : "—"}
                   </strong>
                   <p>
@@ -128,15 +128,15 @@ function Analytics() {
                   </p>
                 </article>
 
-                <article className="glass-card">
+                <article className="glass-card metric-card">
                   <span className="metric-card__label">Completed Interviews</span>
-                  <strong>{metrics.completedCount || 0}</strong>
+                  <strong style={{ display: "block", margin: "0.45rem 0 0.5rem", fontSize: "clamp(1.5rem, 3vw, 2rem)" }}>{metrics.completedCount || 0}</strong>
                   <p>Full mock sessions completed ({metrics.aiScoredSessionCount || 0} AI-scored).</p>
                 </article>
 
-                <article className="glass-card">
+                <article className="glass-card metric-card">
                   <span className="metric-card__label">Session Completion Rate</span>
-                  <strong style={{ color: "var(--teal)" }}>
+                  <strong style={{ display: "block", margin: "0.45rem 0 0.5rem", fontSize: "clamp(1.5rem, 3vw, 2rem)", color: "var(--teal)" }}>
                     {metrics.completionRate || 0}%
                   </strong>
                   <p>{metrics.totalInterviews || 0} total sessions initiated.</p>
@@ -374,13 +374,15 @@ function Analytics() {
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "0.75rem",
                           background: "var(--panel)",
                           padding: "0.75rem 1rem",
                           borderRadius: "8px",
                           border: "1px solid var(--panel-border)",
                         }}
                       >
-                        <div>
+                        <div style={{ minWidth: 0, flex: "1 1 180px" }}>
                           <strong style={{ color: "var(--title)", fontSize: "0.95rem" }}>
                             {item.targetRole}
                           </strong>
@@ -389,7 +391,7 @@ function Analytics() {
                           </span>
                         </div>
 
-                        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
                           <span
                             style={{
                               fontSize: "1.2rem",
@@ -402,7 +404,7 @@ function Analytics() {
                           <Link
                             to={`/interviews/${item.interviewId}/result`}
                             className="btn btn--outline"
-                            style={{ padding: "0.3rem 0.7rem", fontSize: "0.8rem" }}
+                            style={{ padding: "0.3rem 0.7rem", fontSize: "0.8rem", whiteSpace: "nowrap" }}
                           >
                             Scorecard →
                           </Link>
