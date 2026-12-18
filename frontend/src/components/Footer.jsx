@@ -29,7 +29,7 @@ export default function Footer() {
           maxWidth: "1320px",
           margin: "0 auto",
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(230px, 100%), 1fr))",
           gap: "2.5rem",
           marginBottom: "3.5rem",
         }}

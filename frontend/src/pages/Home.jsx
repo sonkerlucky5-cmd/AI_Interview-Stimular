@@ -434,11 +434,11 @@ export default function Home() {
           <div
             className="glass-panel"
             style={{
-              padding: "clamp(2.5rem, 5vw, 4.5rem)",
+              padding: "clamp(1.25rem, 4vw, 4.5rem)",
               borderRadius: "32px",
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-              gap: "3rem",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))",
+              gap: "clamp(1.5rem, 4vw, 3rem)",
               alignItems: "center",
               background: isLight
                 ? "linear-gradient(145deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 253, 244, 0.94) 100%)"
@@ -467,7 +467,7 @@ export default function Home() {
             {/* Rubric Breakdown Grid */}
             <div
               style={{
-                padding: "2.2rem",
+                padding: "clamp(1.1rem, 3vw, 2.2rem)",
                 borderRadius: "24px",
                 background: isLight ? "rgba(247, 250, 248, 0.9)" : "rgba(3, 9, 7, 0.75)",
                 border: isLight ? "1px solid rgba(5, 150, 105, 0.18)" : "1px solid rgba(0, 245, 184, 0.2)",
@@ -603,7 +603,7 @@ export default function Home() {
           <div
             className="glass-panel"
             style={{
-              padding: "4.5rem 2rem",
+              padding: "clamp(1.5rem, 4vw, 4.5rem) clamp(1rem, 3.5vw, 2rem)",
               borderRadius: "32px",
               textAlign: "center",
               background: isLight
@@ -625,7 +625,9 @@ export default function Home() {
                 className="hero-pill-btn hero-pill-btn--primary"
                 style={{
                   display: "inline-flex",
-                  padding: "0.95rem 2.5rem",
+                  maxWidth: "100%",
+                  textAlign: "center",
+                  padding: "0.95rem clamp(1.2rem, 4vw, 2.5rem)",
                   fontSize: "1.05rem",
                   borderRadius: "9999px",
                   background: "var(--accent-mint, #00F5B8)",

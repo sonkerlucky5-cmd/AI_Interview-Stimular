@@ -206,9 +206,10 @@ export default function InterviewSimulationPreview() {
           <div
             style={{
               display: "inline-flex",
+              maxWidth: "100%",
               gap: "0.5rem",
               padding: "0.4rem",
-              borderRadius: "999px",
+              borderRadius: "22px",
               background: isLight ? "rgba(255, 255, 255, 0.9)" : "rgba(10, 30, 26, 0.75)",
               border: isLight ? "1px solid rgba(5, 150, 105, 0.22)" : "1px solid rgba(0, 245, 184, 0.25)",
               boxShadow: isLight ? "0 6px 20px rgba(11, 23, 19, 0.06)" : "none",

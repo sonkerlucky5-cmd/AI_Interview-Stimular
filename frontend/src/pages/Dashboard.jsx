@@ -142,7 +142,7 @@ export default function Dashboard() {
   });
 
   return (
-    <div className="page page--dashboard" style={{ maxWidth: "1320px", margin: "0 auto", padding: "1.25rem 1rem 5rem" }}>
+    <div className="page page--dashboard" style={{ maxWidth: "1320px", width: "100%", margin: "0 auto" }}>
       <div className="dashboard-layout">
         <Sidebar />
 
@@ -603,7 +603,7 @@ export default function Dashboard() {
               }}
             >
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.85rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.85rem" }}>
                   <span
                     style={{
                       fontSize: "0.72rem",
