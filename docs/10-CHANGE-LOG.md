@@ -1,5 +1,39 @@
 # 10 — Change Log
 
+## [Copy Honesty Fix: Real-Time / Live Claims] — 2026-12-20
+- Rewrote misleading `"real-time"` / `"live"` / `"instant"` copy on landing components (`HoloHero.jsx`, `HeroDemoModal.jsx`, `InterviewSimulationPreview.jsx`, `Footer.jsx`, `Home.jsx`, `mockData.js`) to accurately reflect turn-by-turn evaluation and browser WebSpeech dictation / read-aloud, while keeping `"Sample"` and `"Demo preview"` labels on demo widgets.
+- Added regression test in `backend/tests/phase8-ui-audit.test.js` blocking `"LIVE AI EVALUATION"` and related overclaims from returning. No backend, package, layout, or style changes.
+
+- **2026-12-19:** Added `"test": "node --test tests/*.test.js"` script to `backend/package.json`.
+
+## [Batch 3B: Live Browser QA Layout, Overflow & Contrast Fixes] — 2026-12-19
+
+### Approved Scope
+- Frontend-only layout, mobile overflow (`320px`–`768px`), Light-mode contrast, cross-route hash navigation, and landing/builder polish identified by live Chrome QA, plus docs. No backend logic changes, no migrations, no new packages, no `.env` edits, and no git commit/push.
+
+### Added / Changed
+- **1. Design Studio Mobile Bottom Sheet (`components.css`, `pages.css`, `responsive.css`):**
+  - Added opacity-only `@keyframes page-fade-in` for `.page` so no residual `transform` traps `position: fixed` descendants; made `.resume-design__sheet-handle` and `.resume-design__header` sticky at top of the mobile sheet with a `36px` `Done` button and clean `320px` 2-column preset wrapping.
+- **2. Interview Result AI Feedback Card (`InterviewResult.jsx`):**
+  - Removed `maxHeight: "250px"` and `overflowY: "auto"` on the AI Feedback bullets container so feedback grows naturally at all widths (`320`–`1920`); aligned Card 2 (`Skill Breakdown`) bars to top and allowed `Improvements (N)` tab pill text to wrap cleanly at `320px`.
+- **3. Cross-Route Hash Navigation (`scrollToSection.js`, `ScrollToTop.jsx`, `Reveal.jsx`):**
+  - Added `scrollToSectionWhenReady` (waits for lazy `Home` target + 2 stable layout frames, calls `window.__lenis.resize()`, and dispatches `nexa:reveal-sections`) so `Reveal` sections above and within `/#features` and `/#pricing` reveal immediately when landing from `/privacy` or `/login`.
+- **4. Mobile Overflow & Clipping (`320px`–`768px`):**
+  - Fixed `Profile.jsx` (`className="page"`, `min(240px, 100%)` grids, wrapping Delete button), `Dsa.jsx` (`#dsa-search` `minWidth: 0`), `ThreeSphereCanvas.jsx` + `HoloHero.css` (`ResizeObserver`, responsive camera `z`, `overflow: hidden` canvas container), `Home.jsx` (`min(320px/280px/260px/240px, 100%)`, `overflowX: "clip"`), `SkillRadarChart.jsx` (`viewBox` padding `padX=66, padY=18`), `Dashboard.jsx` + `pages.css` (`minmax(0, 1fr)` below `1080px`), `Analytics.jsx` + `components.css` (stacked KPI `<strong>` + wrapping timeline `Scorecard →`), `MatchResults.jsx` (wrapping `View Report` row), and `InterviewRoom.jsx` (compact mobile form padding & button wrapping).
+- **5. Light Mode Contrast (Dark Mode Preserved):**
+  - Added `[data-theme="light"] .navbar__toggle` (`layout.css`), darkened `[data-theme="light"] .btn--danger` (`#9f1239`) and applied `btn btn--danger` to `Exit Session` (`InterviewRoom.jsx`), added readable `[data-theme="light"]` disabled primary button styles (`components.css`), removed invalid double `1px solid var(--border-glass)` on `Login.jsx` & `Register.jsx` cards/inputs, and added `.auth-track-btn` Light/Dark styles (`pages.css`, `Register.jsx`).
+- **6. Landing, 404 & Builder Polish:**
+  - Kept `Watch Demo` on one row on desktop (`HoloHero.css`), made `InterviewSimulationPreview.jsx` artifact header/filename & sample score follow the selected tab, replaced expanded FAQ `+` with `aria-hidden="true"` `−` (`Home.jsx`), linked `Terms of Service` (`/terms`) and `Privacy Policy` (`/privacy`) on `Register.jsx`, updated `NotFound.jsx` to brand emerald/mint tokens, and added opaque `Toaster` error styling (`App.jsx`) + `role="alert"` 403 quota banner/toast (`ResumeBuilder.jsx`).
+
+### Verification
+- **Items 1–5 Browser QA (Chrome DevTools, screenshots-only mode):** Verified PASS across `320x700`, `375x812`, `768x900`, and `1280x800` in both Dark and Light modes.
+- **Item 6 Browser QA & Throwaway Account Cleanup:** `UNVERIFIED` (frontend dev server on `http://localhost:5173` was not running after server restart). Exact DOM `scrollWidth` script checks `UNVERIFIED` (`evaluate_script` permission timed out).
+- **Frontend ESLint & Build:** `npx eslint src --max-warnings=0` (`0` errors, `0` warnings) and `vite build` (`152` modules, built in `1.05s`).
+- **All 18 Backend Suites:** `18/18` passed from both `backend/` and the repo root.
+- **GitHub Push / Commit:** **NOT PERFORMED.**
+
+---
+
 ## [Batch 3A: Live Browser QA Defect Fixes] — 2026-12-17
 
 ### Approved Scope

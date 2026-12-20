@@ -184,7 +184,7 @@ export default function InterviewSimulationPreview() {
               marginBottom: "1rem",
             }}
           >
-            <span>⚡ REAL-TIME SIMULATION ENGINE</span>
+            <span>⚡ DEMO SIMULATION PREVIEW</span>
           </div>
 
           <h2
@@ -342,7 +342,7 @@ export default function InterviewSimulationPreview() {
                     boxShadow: "0 0 8px #94FF00",
                   }}
                 />
-                <span style={{ fontWeight: 700, letterSpacing: "0.05em" }}>LIVE AI EVALUATION</span>
+                <span style={{ fontWeight: 700, letterSpacing: "0.05em" }}>SAMPLE EVALUATION</span>
               </div>
 
               <div
@@ -431,7 +431,7 @@ export default function InterviewSimulationPreview() {
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.9rem" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                     <span style={{ fontSize: "1.1rem" }}>🎙️</span>
-                    <strong style={{ fontSize: "0.85rem", color: "#F5FFFC" }}>Live Speech Transcription</strong>
+                    <strong style={{ fontSize: "0.85rem", color: "#F5FFFC" }}>Sample Dictation Transcript</strong>
                   </div>
 
                   {/* Simulated Waveform Bars */}
@@ -465,7 +465,7 @@ export default function InterviewSimulationPreview() {
                 </p>
               </div>
 
-              {/* AI Real-Time Feedback Coach Insight */}
+              {/* AI Feedback Coach Insight (Sample) */}
               <div
                 style={{
                   padding: "1.35rem",
@@ -486,7 +486,7 @@ export default function InterviewSimulationPreview() {
               </div>
             </div>
 
-            {/* Right Column: Code Studio & Live Rubric Scorecard */}
+            {/* Right Column: Code Snippet & Sample Rubric Scorecard */}
             <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
               {/* Code Snippet Box */}
               <div

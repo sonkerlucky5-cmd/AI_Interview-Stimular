@@ -153,7 +153,7 @@ export default function Footer() {
                 }}
                 style={{ color: "inherit", textDecoration: "none" }}
               >
-                ⚡ Live Terminal Preview
+                ⚡ Sample Terminal Preview
               </Link>
             </li>
           </ul>
@@ -174,10 +174,10 @@ export default function Footer() {
             SYSTEM TELEMETRY
           </h4>
           <p style={{ fontSize: "0.84rem", marginBottom: "0.85rem", color: "var(--text-muted, #9CB5AD)", lineHeight: 1.6 }}>
-            Real-time latency calibration for multi-turn technical engineering interviews.
+            Turn-by-turn evaluation for multi-turn technical engineering interviews.
           </p>
           <div style={{ fontSize: "0.8rem", color: "var(--accent-mint, #00F5B8)", marginBottom: "1.2rem", fontWeight: 600 }}>
-            Evaluation: Real-time rubric feedback
+            Evaluation: Feedback after each answer
           </div>
           <button
             type="button"

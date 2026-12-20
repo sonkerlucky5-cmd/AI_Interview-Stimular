@@ -136,6 +136,47 @@ test("Honest copy: no false Monaco editor or vocal-pacing claims on public landi
   assert.equal(homeSrc.includes("analyze live speech delivery"), false);
 });
 
+test("Honest copy: no misleading real-time, live AI, or streaming overclaims on public landing components", () => {
+  const files = {
+    "data/mockData.js": fs.readFileSync(path.join(frontendPath, "data/mockData.js"), "utf8"),
+    "components/HoloHero.jsx": fs.readFileSync(path.join(frontendPath, "components/HoloHero.jsx"), "utf8"),
+    "components/HeroDemoModal.jsx": fs.readFileSync(path.join(frontendPath, "components/HeroDemoModal.jsx"), "utf8"),
+    "components/InterviewSimulationPreview.jsx": fs.readFileSync(
+      path.join(frontendPath, "components/InterviewSimulationPreview.jsx"),
+      "utf8"
+    ),
+    "components/Footer.jsx": fs.readFileSync(path.join(frontendPath, "components/Footer.jsx"), "utf8"),
+    "pages/Home.jsx": fs.readFileSync(path.join(frontendPath, "pages/Home.jsx"), "utf8"),
+  };
+
+  const bannedPhrases = [
+    "LIVE AI EVALUATION",
+    "REAL-TIME SIMULATION ENGINE",
+    "Live Speech Transcription",
+    "LIVE INTERVIEW SIMULATION DEMO",
+    "Live Interview Simulation Demo",
+    "Real-time latency calibration",
+    "Evaluation: Real-time rubric feedback",
+    "real-time coding intelligence",
+    "transcribed in real-time",
+    "Live Terminal Preview",
+    "Live Mock →",
+  ];
+
+  for (const [relPath, src] of Object.entries(files)) {
+    for (const phrase of bannedPhrases) {
+      assert.equal(src.includes(phrase), false, `Found misleading claim "${phrase}" in ${relPath}`);
+    }
+  }
+
+  assert.equal(files["pages/Home.jsx"].includes(">Real-time</div>"), false);
+  assert.ok(files["components/InterviewSimulationPreview.jsx"].includes("Demo preview"));
+  assert.ok(files["components/InterviewSimulationPreview.jsx"].includes("SAMPLE EVALUATION"));
+  assert.ok(files["components/HeroDemoModal.jsx"].includes("SAMPLE INTERVIEW SIMULATION DEMO"));
+  assert.ok(files["components/HeroDemoModal.jsx"].includes("Sample Rubric Evaluation (Demo)"));
+  assert.ok(files["components/HoloHero.jsx"].includes("Sample Readiness"));
+});
+
 test("Navbar & Footer navigation: router-aware /#section links, no dead #testimonials, /analytics route, no public /admin", () => {
   const navbarSrc = fs.readFileSync(path.join(frontendPath, "components/Navbar.jsx"), "utf8");
   const footerSrc = fs.readFileSync(path.join(frontendPath, "components/Footer.jsx"), "utf8");

@@ -105,7 +105,7 @@ export default function HoloHero() {
           <p className="hero-description">
             Adaptive, realistic and personalized interview practice to help you
             crack your dream job with confidence. Experience interactive mock rounds,
-            deep rubric assessments, and real-time coding intelligence.
+            deep rubric assessments, and structured coding practice.
           </p>
 
           <div className="hero-actions">
@@ -177,7 +177,7 @@ export default function HoloHero() {
               </div>
             </div>
 
-            {/* Floating Telemetry Badge 2: Top-Right (Live AI Evaluation) */}
+            {/* Floating Telemetry Badge 2: Top-Right (AI Rubric Evaluation) */}
             <div className="hero-floating-card hero-floating-card--tr">
               <div className="hero-card-icon-badge hero-card-icon-badge--chart">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

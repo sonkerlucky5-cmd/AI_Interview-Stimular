@@ -5,11 +5,11 @@
 export const faqItems = [
   {
     q: "How does the AI evaluate my interview responses?",
-    a: "Our evaluator uses industry-calibrated engineering rubrics across 5 dimensions: Technical Accuracy, System Depth, Reasoning Structure, Trade-off Analysis, and Communication Clarity. You receive instant constructive score breakdowns and benchmark model responses.",
+    a: "Our evaluator uses industry-calibrated engineering rubrics across 5 dimensions: Technical Accuracy, System Depth, Reasoning Structure, Trade-off Analysis, and Communication Clarity. You receive constructive score breakdowns and benchmark model responses after each answer.",
   },
   {
     q: "Is speech recognition supported in the interview room?",
-    a: "Yes! You can speak your answers directly using browser WebSpeech dictation. Your audio is transcribed in real-time, and zero raw audio files are stored on our servers, ensuring total privacy.",
+    a: "Yes! You can speak your answers directly using browser WebSpeech dictation (and listen to questions via browser read-aloud). Your browser transcribes speech directly into the answer box, and zero raw audio files are stored on our servers.",
   },
   {
     q: "Can I attach my resume or target job description?",

@@ -60,7 +60,7 @@ function HeroDemoModal({ isOpen, onClose }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Live Interview Simulation Demo"
+        aria-label="Sample Interview Simulation Demo"
         className="glass-card glass-card--static"
         style={{
           maxWidth: "760px",
@@ -101,7 +101,7 @@ function HeroDemoModal({ isOpen, onClose }) {
               }}
             />
             <strong style={{ color: isLight ? "var(--title)" : "#fff", fontSize: "0.95rem", letterSpacing: "0.05em" }}>
-              LIVE INTERVIEW SIMULATION DEMO
+              SAMPLE INTERVIEW SIMULATION DEMO
             </strong>
           </div>
           <button

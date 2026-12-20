@@ -72,7 +72,7 @@ export default function Home() {
           DSA Arena →
         </Link>
         <Link to="/interview" style={{ color: "var(--accent-mint-soft)", fontWeight: 700, textDecoration: "none" }}>
-          Live Mock →
+          Start Mock →
         </Link>
       </nav>
 
@@ -185,7 +185,7 @@ export default function Home() {
                       border: isLight ? "1px solid rgba(5, 150, 105, 0.16)" : "1px solid rgba(150, 255, 195, 0.1)",
                     }}
                   >
-                    <div style={{ fontSize: "clamp(1.05rem, 2.2vw, 1.35rem)", fontWeight: 800, color: isLight ? "var(--accent-mint)" : "#00F5B8" }}>Real-time</div>
+                    <div style={{ fontSize: "clamp(1.05rem, 2.2vw, 1.35rem)", fontWeight: 800, color: isLight ? "var(--accent-mint)" : "#00F5B8" }}>Per-answer</div>
                     <div style={{ fontSize: "0.82rem", color: "var(--text-muted)", textTransform: "uppercase", marginTop: "0.2rem" }}>Rubric Feedback</div>
                   </div>
                 </div>
