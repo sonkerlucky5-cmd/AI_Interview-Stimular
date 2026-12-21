@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Reveal from "./Reveal";
 import { useTheme } from "../hooks/useTheme";
@@ -148,6 +148,7 @@ function onWebSocketTick(tick) {
 
 export default function InterviewSimulationPreview() {
   const [activeTab, setActiveTab] = useState("backend");
+  const [isPaused, setIsPaused] = useState(false);
   const { theme } = useTheme();
   const isLight = theme === "light";
   const current = SIMULATION_TRACKS.find((t) => t.id === activeTab) || SIMULATION_TRACKS[0];
@@ -155,9 +156,39 @@ export default function InterviewSimulationPreview() {
     current.scores.reduce((sum, item) => sum + item.val, 0) / Math.max(1, current.scores.length)
   );
 
+  // Auto-cycle sample tracks every 5s unless paused (hover/focus) or reduced motion is enabled
+  useEffect(() => {
+    if (isPaused) return undefined;
+    if (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return undefined;
+    }
+
+    const timer = window.setInterval(() => {
+      setActiveTab((prev) => {
+        const idx = SIMULATION_TRACKS.findIndex((t) => t.id === prev);
+        const nextIdx = (idx + 1) % SIMULATION_TRACKS.length;
+        return SIMULATION_TRACKS[nextIdx].id;
+      });
+    }, 5000);
+
+    return () => window.clearInterval(timer);
+  }, [isPaused, activeTab]);
+
   return (
     <section
       id="simulation-preview"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocus={() => setIsPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setIsPaused(false);
+        }
+      }}
       style={{
         padding: "5rem 4% 6rem",
         maxWidth: "1320px",
